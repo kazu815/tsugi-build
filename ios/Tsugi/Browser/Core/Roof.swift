@@ -34,10 +34,11 @@ struct Roof: Equatable {
 
     /// The mean of a strip of it.
     init?(_ image: UIImage) {
-        var px = [UInt8](repeating: 0, count: 16 * 4)
-        guard let c = image.cgImage, let to = CGContext(data: &px, width: 16, height: 1, bitsPerComponent: 8, bytesPerRow: 64, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        guard let c = image.cgImage, let to = CGContext(data: nil, width: 16, height: 1, bitsPerComponent: 8, bytesPerRow: 64, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         to.interpolationQuality = .medium
         to.draw(c, in: CGRect(x: 0, y: 0, width: 16, height: 1))
+        guard let raw = to.data else { return nil }
+        let px = UnsafeRawBufferPointer(start: raw, count: 64)
         let sum = (0..<3).map { k in (0..<16).reduce(0.0) { $0 + Double(px[$1 * 4 + k]) } / 16 / 255 }
         guard px[3] > 200 else { return nil }
         color = UIColor(red: sum[0], green: sum[1], blue: sum[2], alpha: 1)
