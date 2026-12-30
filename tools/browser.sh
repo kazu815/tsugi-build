@@ -73,7 +73,7 @@ if [ "$1" = film ]; then
   # machine stops, which has happened, only the test at hand is lost, and it is clear which one.
   python3 shield/bench/server.py 8099 >/dev/null 2>&1 & server=$!
   bad=0; shift
-  [ $# -gt 0 ] || set -- OrderTests:120 SplitTests/test1DragATabBeside:150 SplitTests/test2DragALinkBeside:120 SplitTests/test3FourAndTheSameSiteTwice:120 \
+  [ $# -gt 0 ] || set -- OrderTests:120 AwayTests:120 SplitTests/test1DragATabBeside:150 SplitTests/test2DragALinkBeside:120 SplitTests/test3FourAndTheSameSiteTwice:120 \
     SplitTests/test4Tapping:120 SplitTests/test5TheColumn:180 SidewaysTests/test1Sideways:300 SidewaysTests/test2Turning:120 SidewaysTests/test3Windows:240 SidewaysTests/test4Upload:120 \
     WalkTests:240 RingTests/test2SpinningStartsItOnce:150 SkinTests/test3Choosing:90 SkinTests/test1Looks:300 SkinTests/test2Turns:180
   for one in "$@"; do

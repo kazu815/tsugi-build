@@ -23,6 +23,8 @@ struct Playing: Equatable {
     var time = 0
     var length = 0
     var small = false
+    /// In iOS's own full screen for films.
+    var full = false
     var can = true
     var loop = false
     /// Large enough to be what the page is about.
@@ -73,6 +75,9 @@ final class Tab: NSObject, Identifiable {
     /// The name of the event page.js speaks to shield.js with. The page never learns it.
     @ObservationIgnored private let key = "k" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
     @ObservationIgnored private var touched: (href: String, at: Date)?
+    /// A small window with this page's film really stands.
+    @ObservationIgnored var floats = false
+    @ObservationIgnored private var started = Date.distantPast
     @ObservationIgnored private var thin = false
     /// An address Tsugi itself opens: typed, tapped in a list or said yes to.
     @ObservationIgnored private var own: URL?
@@ -333,6 +338,8 @@ final class Tab: NSObject, Identifiable {
     /// What has to be known before the move that follows is judged.
     fileprivate func noted(_ m: [String: Any], from frame: WKFrameInfo) -> Bool {
         let t = m["t"] as? String
+        // At once, because Tsugi may be waiting for it with leaving.
+        if t == "float" { floats = m["on"] as? Bool ?? false; return true }
         guard t == "touch" || t == "page" else { return false }
         if t == "touch" { touched = (m["href"] as? String).map { ($0, .now) } }
         if frame.isMainFrame { thin = m["thin"] as? Bool ?? false }
@@ -368,7 +375,7 @@ final class Tab: NSObject, Identifiable {
             }
             func n(_ k: String) -> Double { (s[k] as? NSNumber)?.doubleValue ?? 0 }
             func b(_ k: String) -> Bool { s[k] as? Bool ?? false }
-            let new = Playing(playing: b("playing"), rate: n("rate"), time: Int(n("time")), length: Int(n("length")), small: b("small"), can: b("can"), loop: b("loop"), big: b("big"))
+            let new = Playing(playing: b("playing"), rate: n("rate"), time: Int(n("time")), length: Int(n("length")), small: b("small"), full: b("full"), can: b("can"), loop: b("loop"), big: b("big"))
             // A small video beside the one that plays doesn't take its place.
             if let playing, playing.playing, playing.big, !new.playing || !new.big, stage?.request.url != frame.request.url { return nil }
             stage = frame
@@ -382,6 +389,12 @@ final class Tab: NSObject, Identifiable {
             if frames.count < 60 { frames.append(frame) }
             if hushed { await call("tsugiVideo.mute(true)", in: frame) }
             if browser.follows(self) { await call("tsugiVideo.mix('ambient')", in: frame) }
+        case "start":
+            // youtube.js: the video that was chosen stands still, because it came too late after the
+            // tap. What the app runs counts as the person's.
+            guard frame.isMainFrame, ShieldCore.site(web?.url) == "youtube.com", web?.window != nil, started < .now - 0.8 else { return nil }
+            started = .now
+            await call("await tsugiStart()", in: frame)
         case "aim":
             guard rapid?.aiming == true, let x = m["x"] as? Double, let y = m["y"] as? Double else { return nil }
             rapid?.aiming = false
@@ -404,6 +417,19 @@ final class Tab: NSObject, Identifiable {
     @discardableResult
     func video(_ call: String) async -> Any? {
         try? await web?.callAsyncJavaScript("return await tsugiVideo.\(call)", arguments: [:], in: stage, contentWorld: .tsugi)
+    }
+
+    /// For when nothing may wait for the answer.
+    func ask(_ call: String) { web?.callAsyncJavaScript("return await tsugiVideo.\(call)", arguments: [:], in: stage, in: .tsugi) { _ in } }
+    /// "inline", "picture-in-picture" or "fullscreen", as the page sees it.
+    func mode() async -> String? { await video("mode()") as? String }
+
+    /// Loads the page anew, and a film goes on from where it was.
+    func again() {
+        let time = playing?.time ?? 0
+        guard ShieldCore.site(url) == "youtube.com", time > 5, let url, var c = URLComponents(url: url, resolvingAgainstBaseURL: false), c.path == "/watch" else { return reload() }
+        c.queryItems = (c.queryItems ?? []).filter { $0.name != "t" } + [URLQueryItem(name: "t", value: "\(time)s")]
+        if let new = c.url { load(new) }
     }
 
     @discardableResult

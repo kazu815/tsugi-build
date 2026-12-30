@@ -45,7 +45,7 @@ window = Gtk.Window(default_width=1000, default_height=760, decorated=False); wi
 class Tab:
     def __init__(self, level="strong"):
         self.level, self.url, self.said, self.windows, self.touched, self.thin, self.tally, self.wall, self.moving = level, "", [], 0, None, False, {}, False, True
-        self.touched_at = 0; self.video = None; self.hits = 0; self.aimed = None; self.key = "k" + str(random.random())[2:]
+        self.touched_at = 0; self.video = None; self.hits = 0; self.starts = 0; self.aimed = None; self.key = "k" + str(random.random())[2:]
         self.ucm = WebKit.UserContentManager()
         if level != "off":
             for f in filters: self.ucm.add_filter(f)
@@ -99,6 +99,7 @@ class Tab:
         elif m["t"] == "touch": self.touched, self.touched_at, self.thin = m["href"], time.time(), m["thin"]
         elif m["t"] == "page": self.thin = m["thin"]
         elif m["t"] == "window": self.said.append(("stop", "window", m["to"]))
+        elif m["t"] == "start": self.starts += 1
         elif m["t"] == "video": self.video = m["state"]
         elif m["t"] == "rapid": self.hits += m["hits"]
         elif m["t"] == "aim": self.aimed = (m["x"], m["y"])

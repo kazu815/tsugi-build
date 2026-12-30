@@ -2,6 +2,11 @@
 // is ended here: muted, sent to its last moment, and skipped.
 (() => {
     if (!/(^|\.)youtube(-nocookie)?\.com$/.test(location.hostname)) return;
+    // WebKit weighs every short timer that is set while a finger comes down: if something new shows
+    // up when it fires, the tap counts as pointing at things and no click follows. Tsugi's own
+    // timers must not be among them, and one that repeats isn't.
+    const later = (f, ms) => { const i = setInterval(() => { clearInterval(i); f(); }, ms); return i; };
+    const native = webkit.messageHandlers.tsugi;
     const SKIP = '.ytp-ad-skip-button-modern,.ytp-skip-ad-button,.ytp-ad-skip-button,.ytp-ad-overlay-close-button,.ytm-skip-ad-button';
     let quieted = null;
     const look = () => {
@@ -12,7 +17,7 @@
             return;
         }
         if (video) {
-            if (!quieted) { quieted = { v: video, muted: video.muted }; webkit.messageHandlers.tsugi.postMessage({ t: 'count', tally: { video: 1 } }); }
+            if (!quieted) { quieted = { v: video, muted: video.muted }; native.postMessage({ t: 'count', tally: { video: 1 } }); }
             video.muted = true;
             if (Number.isFinite(video.duration) && video.currentTime < video.duration - 0.3) video.currentTime = video.duration - 0.1;
         }
@@ -20,6 +25,119 @@
     };
     new MutationObserver(look).observe(document, { subtree: true, attributes: true, attributeFilter: ['class'] });
     setInterval(look, 400);
+
+    // ---- "Experiencing interruptions?" ----
+    // YouTube says so when a video starts late, which it does where ads are missing. Known by its
+    // words or by the help page it leads to; other notices ("saved to Watch later") stay.
+
+    const CUT = 'data-tsugi-cut';
+    const NOTICE = 'yt-notification-action-renderer,ytm-notification-action-renderer,tp-yt-paper-toast,snackbar-container,toast-container,[class*="nackbar"],[class*="oastContainer"]';
+    const LATE = /再生.{0,8}(中断|途切れ)|experiencing interruptions/i;
+    const cut = document.createElement('style');
+    cut.textContent = `[${CUT}]{display:none!important}`;
+    const notices = () => {
+        for (const e of document.querySelectorAll(NOTICE)) {
+            const text = e.textContent || '';
+            const late = text.length < 300 && !e.querySelector('video') && (LATE.test(text) || !!e.querySelector('a[href*="youtube/answer/3037019"]'));
+            if (late === e.hasAttribute(CUT)) continue;
+            if (!late) { e.removeAttribute(CUT); continue; }
+            if (!cut.isConnected) (document.head ?? document.documentElement).append(cut);
+            e.setAttribute(CUT, '');
+            native.postMessage({ t: 'count', tally: { hidden: 1 } });
+        }
+    };
+    // Runs before the change is drawn, so that nothing flashes up.
+    new MutationObserver(notices).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['opened', 'href'] });
+
+    // ---- One tap, one video ----
+
+    const PLAYER = '.html5-video-player,#player-controls,ytm-custom-control';
+    const FILM = /^\/(watch|shorts\/|live\/)/;
+    const film = u => { try { const l = new URL(u, location.href); return /(^|\.)youtube\.com$/.test(l.hostname) && FILM.test(l.pathname) ? l.searchParams.get('v') ?? l.pathname : null; } catch { return null; } };
+    let touch = null, finger = -1e9, made = -1e9, making = false, wanted = null;
+    const inPlayer = e => e.composedPath().some(x => x instanceof Element && x.matches(PLAYER));
+    const linkOf = e => e.composedPath().find(x => x instanceof HTMLAnchorElement && x.href);
+
+    // The mouse that WebKit makes up for a finger opens previews and buttons over the video. They
+    // are what makes a tap count as pointing. A real mouse keeps them, and so does the player.
+    const hover = e => {
+        if (!e.isTrusted || performance.now() - finger > 1500) return;
+        if (touch && !touch.hover) { touch.hover = true; const t = touch; later(() => press(t), 550); }
+        if (!inPlayer(e)) e.stopImmediatePropagation();
+    };
+    for (const t of ['mousemove', 'mouseover', 'mouseenter']) addEventListener(t, hover, true);
+    addEventListener('pointerdown', e => {
+        if (!e.isTrusted) return;
+        if (e.pointerType === 'mouse') { finger = -1e9; touch = null; }
+        if (wanted && inPlayer(e)) wanted = null;
+    }, true);
+    addEventListener('touchstart', e => {
+        if (!e.isTrusted) return;
+        const p = e.touches[0], a = linkOf(e);
+        finger = performance.now();
+        touch = e.touches.length === 1 && a && film(a.href) && !inPlayer(e) ? { a, target: e.composedPath()[0], x: p.clientX, y: p.clientY, at: finger, from: location.href } : null;
+    }, { capture: true, passive: true });
+    addEventListener('touchmove', e => {
+        const p = e.touches[0];
+        if (touch && p && Math.hypot(p.clientX - touch.x, p.clientY - touch.y) > 10) touch = null;
+    }, { capture: true, passive: true });
+    addEventListener('touchcancel', () => { touch = null; }, true);
+    addEventListener('touchend', e => {
+        if (!e.isTrusted) return;
+        finger = performance.now();
+        if (touch && finger - touch.at > 450) touch = null; // held, not tapped
+    }, { capture: true, passive: true });
+    // WebKit saw the tap and still sent no click: the link is pressed for it.
+    const press = t => {
+        if (touch !== t) return;
+        touch = null;
+        if (location.href !== t.from || !t.a.isConnected) return;
+        made = performance.now(); making = true;
+        try { (t.target.isConnected && typeof t.target.click === 'function' ? t.target : t.a).click(); } finally { making = false; }
+    };
+    addEventListener('click', e => {
+        if (!e.isTrusted && !making) return;
+        // The real one, late after all.
+        if (e.isTrusted && performance.now() - made < 700) { made = -1e9; e.preventDefault(); e.stopImmediatePropagation(); return; }
+        touch = null;
+        const a = linkOf(e), id = a && film(a.href);
+        if (id && !e.metaKey && !e.ctrlKey) want(id);
+    }, true);
+
+    // A page may start sound for one second after a tap. When YouTube takes longer to get the
+    // video, it stands still although it was chosen; the app then starts it in the person's name.
+    const want = id => { wanted = { id, until: performance.now() + 20000, still: 0, next: 0, tries: 0 }; };
+    const main = () => {
+        let best = null, most = 40000;
+        for (const v of document.querySelectorAll('.html5-video-player video')) {
+            const r = v.getBoundingClientRect(), n = r.width * r.height;
+            if (n > most) { most = n; best = v; }
+        }
+        return best;
+    };
+    globalThis.tsugiStart = async () => {
+        const v = main();
+        if (!v || !v.paused) return !!v;
+        try { await v.play(); return true; } catch { return false; }
+    };
+    if (window === window.top) {
+        // Opened as a page of its own; one that comes back from before stays as it was.
+        const here = film(location.href);
+        if (here && performance.getEntriesByType('navigation')[0]?.type === 'navigate') want(here);
+        setInterval(() => {
+            if (!wanted) return;
+            const now = performance.now(), v = main();
+            if (now > wanted.until) { wanted = null; return; }
+            if (document.hidden || film(location.href) !== wanted.id || !v || v.readyState < 1) { wanted.still = 0; return; }
+            if (!v.paused) { if (v.readyState > 2) wanted = null; return; }
+            if (v.ended || document.querySelector('.html5-video-player.ad-showing')) return;
+            wanted.still ||= now;
+            if (now - wanted.still < 500 || now < wanted.next) return;
+            if (++wanted.tries > 5) { wanted = null; return; }
+            wanted.next = now + 1000;
+            native.postMessage({ t: 'start' });
+        }, 250);
+    }
 
     // ---- "Watch this in the app" ----
     // Known by what they say and where they stand, because YouTube's own names for them change.
@@ -48,7 +166,7 @@
         for (let x = e; x && x !== document.body; x = x.parentElement) if (/fixed|sticky/.test(getComputedStyle(x).position)) return true;
         return e.getBoundingClientRect().top + scrollY < 100;
     };
-    const put = e => { if (!e.hasAttribute(MARK)) { e.setAttribute(MARK, ''); webkit.messageHandlers.tsugi.postMessage({ t: 'count', tally: { hidden: 1 } }); } };
+    const put = e => { if (!e.hasAttribute(MARK)) { e.setAttribute(MARK, ''); native.postMessage({ t: 'count', tally: { hidden: 1 } }); } };
 
     const prompts = () => {
         if (!document.body) return;
@@ -68,7 +186,7 @@
         for (const e of spots) if (e !== document.body && e !== document.documentElement && !pressed(e) && !e.parentElement?.closest(`[${MARK}]`) && large(e) && bar(e) && stuck(e)) put(e);
     };
     let due = 0;
-    const soon = () => { due ||= setTimeout(() => { due = 0; prompts(); }, 250); };
+    const soon = () => { due ||= later(() => { due = 0; prompts(); }, 250); };
     if (window === window.top) {
         new MutationObserver(soon).observe(document, { subtree: true, childList: true, characterData: true });
         document.addEventListener('DOMContentLoaded', prompts);

@@ -16,12 +16,16 @@
     const parse = u => { try { return new URL(u, document.baseURI); } catch { return null; } };
     const foreign = href => { const u = parse(href); return !!u && /^https?:$/.test(u.protocol) && site(u.hostname) !== mine && site(u.hostname) !== site(location.hostname); };
 
+    // WebKit weighs every short timer set while a finger comes down, and may take the tap for
+    // pointing at things if something new shows up when it fires. One that repeats isn't weighed.
+    const later = (f, ms) => { const i = setInterval(() => { clearInterval(i); f(); }, ms); return i; };
+
     // ---- Counting ----
 
     let tally = {}, telling = 0;
     const count = (what, n = 1) => {
         tally[what] = (tally[what] || 0) + n;
-        telling ||= setTimeout(() => { telling = 0; ask('count', { tally }); tally = {}; }, 250);
+        telling ||= later(() => { telling = 0; ask('count', { tally }); tally = {}; }, 250);
     };
 
     // ---- What the lists hide ----
@@ -495,9 +499,9 @@
     };
     let light = 0, heavy = 0, spent = 0;
     const soon = () => {
-        light ||= setTimeout(() => { light = 0; dress(); inquire(); steps(); frames(); }, 60);
+        light ||= later(() => { light = 0; dress(); inquire(); steps(); frames(); }, 60);
         // The dear part runs less often the longer it takes.
-        if (strong) heavy ||= setTimeout(() => {
+        if (strong) heavy ||= later(() => {
             heavy = 0;
             const t = performance.now();
             try { sweep(); cards(); slots(); } catch { /* a page can be anything */ }

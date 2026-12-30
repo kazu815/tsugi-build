@@ -38,6 +38,7 @@
  {"kind":"動画の広告","name":"YouTubeの形の広告データ","linux":true,"at":"www.youtube.com/watch","wait":3,"js":"!/adPlacements|adSlots/.test(window.first+window.next)&&/streamingData/.test(window.first)&&/streamingData/.test(window.next)","flat":"#x"},
  {"kind":"広告でない邪魔物","name":"YouTubeの「アプリで見る」の帯","linux":true,"at":"www.youtube.com/app","wait":2.5,"js":"!x.offsetHeight&&!b.offsetHeight&&head.offsetHeight>50&&user.offsetHeight>0&&title.offsetHeight>0&&say.offsetHeight>0&&talk.offsetHeight>0"},
  {"kind":"広告でない邪魔物","name":"スマホ用YouTubeのアプリの勧め","linux":true,"at":"m.youtube.com/app","wait":3,"js":"!x.offsetHeight&&!!window.b&&!b.offsetHeight&&title.offsetHeight>0"},
+ {"kind":"広告でない邪魔物","name":"YouTubeの「再生が中断されてますか？」","linux":true,"at":"www.youtube.com/late","wait":2,"js":"seen.length===1&&/保存しました/.test(seen[0])&&!x.offsetHeight&&title.offsetHeight>0"},
  {"kind":"動画の広告","name":"YouTubeで漏れた広告を飛ばす","linux":true,"at":"www.youtube.com/leak","wait":2,"title":"飛ばした"},
 
  {"kind":"広告ブロックの検知","name":"おとりの広告要素","at":"detect-bait.com","wait":1.6,"title":"気づかない"},

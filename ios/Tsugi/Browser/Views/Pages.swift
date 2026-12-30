@@ -183,7 +183,7 @@ struct Settings: View {
                 Picker("検索に使うサイト", selection: $engine) { ForEach(SearchEngine.allCases) { Text($0.name).tag($0.rawValue) } }.pickerStyle(.menu)
             }
             section("動画") {
-                Toggle("アプリを離れたら小窓で続ける", isOn: $small)
+                Toggle("アプリを離れたら小窓で続ける", isOn: $small).onChange(of: small) { Floating.forgive() }
                 Toggle("いくつものタブの音を同時に鳴らす", isOn: $mix)
                 Toggle("音の出る自動再生を許す（新しいタブから）", isOn: $autoplay)
             }

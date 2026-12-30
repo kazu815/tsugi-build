@@ -7,6 +7,9 @@
     const known = new Set();
     let quiet = false, main = null, wished = 0, mine = 0, tapped = -1e9, last = '';
 
+    // One that repeats, because WebKit weighs short timers when it tells a tap from pointing.
+    const later = (f, ms) => { const i = setInterval(() => { clearInterval(i); f(); }, ms); return i; };
+
     const find = root => {
         for (const v of root.querySelectorAll('video,audio')) meet(v);
         for (const e of root.querySelectorAll('*')) if (e.shadowRoot) find(e.shadowRoot);
@@ -32,6 +35,7 @@
             playing: !v.paused && !v.ended, rate: v.playbackRate, time: Math.round(v.currentTime), length: Number.isFinite(v.duration) ? Math.round(v.duration) : 0,
             small: v.webkitPresentationMode === 'picture-in-picture' || document.pictureInPictureElement === v,
             can: !!(v.webkitSupportsPresentationMode?.('picture-in-picture') ?? document.pictureInPictureEnabled),
+            full: v.webkitPresentationMode === 'fullscreen',
             loop: v.loop, muted: v.muted, big: size(v) >= 12000,
         };
         const text = JSON.stringify(state);
@@ -56,6 +60,9 @@
         new MutationObserver(free).observe(v, { attributes: true, attributeFilter: ['disablepictureinpicture'] });
         for (const e of ['play', 'playing', 'loadeddata']) v.addEventListener(e, () => { hold(v); hush(v); say(); });
         for (const e of ['pause', 'ended', 'emptied', 'volumechange', 'durationchange', 'webkitpresentationmodechanged', 'enterpictureinpicture', 'leavepictureinpicture']) v.addEventListener(e, say);
+        // Only these come when the small window really stands; the mode changes with the mere wish.
+        v.addEventListener('enterpictureinpicture', () => native.postMessage({ t: 'float', on: true }).catch(() => {}));
+        v.addEventListener('leavepictureinpicture', () => native.postMessage({ t: 'float', on: false }).catch(() => {}));
         v.addEventListener('ratechange', () => {
             if (wished && v.playbackRate !== wished) {
                 // The person chose another speed in the page's own player, or the page set its own back.
@@ -82,6 +89,7 @@
             else if (on) await v.requestPictureInPicture(); else await document.exitPictureInPicture();
             return true;
         },
+        mode() { return main?.webkitPresentationMode ?? 'inline'; },
         skip(s) { const v = main; if (v) v.currentTime = Math.max(0, Math.min(v.duration || 1e9, v.currentTime + s)); say(); },
         toggle() { const v = main; if (!v) return; if (v.paused) v.play().catch(() => {}); else v.pause(); },
         loop() { if (main) main.loop = !main.loop; say(); },
@@ -93,7 +101,7 @@
     const look = () => { find(document); say(); };
     let soon = 0;
     new MutationObserver(list => {
-        if (!soon && list.some(m => m.addedNodes.length)) soon = setTimeout(() => { soon = 0; look(); }, 150);
+        if (!soon && list.some(m => m.addedNodes.length)) soon = later(() => { soon = 0; look(); }, 150);
     }).observe(document, { subtree: true, childList: true });
     addEventListener('load', look);
     setInterval(() => { if (known.size) say(); }, 1000);

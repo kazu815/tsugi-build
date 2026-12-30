@@ -8,6 +8,7 @@ struct TsugiApp: App {
     init() {
         UNUserNotificationCenter.current().delegate = Banners.shared
         Daily.register()
+        Floating.shared.watch()
         Theme.prepare()
     }
 

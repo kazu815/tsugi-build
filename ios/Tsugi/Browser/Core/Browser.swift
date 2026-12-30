@@ -51,8 +51,6 @@ final class Browser {
 
     @ObservationIgnored private var answer: CheckedContinuation<String?, Never>?
     @ObservationIgnored private var keeping: Task<Void, Never>?
-    /// The tab whose film was made small when Tsugi was left.
-    @ObservationIgnored private var shrunk: UUID?
     /// The page whose sound may stop others.
     @ObservationIgnored private var lead: UUID?
     @ObservationIgnored private var hiding: Task<Void, Never>?
@@ -346,19 +344,9 @@ final class Browser {
 
     // MARK: Leaving and coming back
 
-    func leaving() {
-        keep()
-        guard let tab = ([tab].compactMap { $0 } + seen).first(where: { $0.playing?.playing == true && $0.playing?.big == true }), let p = tab.playing, p.can, !p.small, Wish.on(Wish.small, true) else { return }
-        shrunk = tab.id
-        Task { await tab.video("small(true)") }
-    }
-
-    /// Back in Tsugi, the film returns to its page, unless the person had made it small.
-    func returned() {
-        Shield.shared.renewIfOld()
-        if let shrunk, let t = tabs.first(where: { $0.id == shrunk }) { Task { await t.video("small(false)") } }
-        shrunk = nil
-    }
+    // What becomes of a film is up to `Floating`.
+    func leaving() { keep() }
+    func returned() { Shield.shared.renewIfOld() }
 
     // MARK: Saying and asking
 

@@ -42,6 +42,31 @@ t.js("tsugiTools.original()", WORLD); ok("原文に戻す", "山の天気" in t.
 load(t, "third/darkreader.js", "dark.js"); spin(1)
 c = t.js("getComputedStyle(document.body).backgroundColor"); ok(f"暗い表示（{c}）", sum(int(x) for x in __import__("re").findall(r"\d+", c)[:3]) < 160, c)
 
+# One tap, one video. A finger's events can't be made up as trusted, so those of the bench carry a mark.
+code = (scripts / "youtube.js").read_text().replace("e.isTrusted", "(e.isTrusted || e.bench)")
+def finger(level="off"):
+    t = Tab(level); t.view.load_uri("http://www.youtube.com/home"); spin(8, lambda: not t.moving and not t.view.is_loading()); spin(0.4)
+    t.js(code + "\n0", WORLD)
+    t.js('''globalThis.go=(type,C,at={})=>{const e=new C(type,{bubbles:type!=='mouseenter',cancelable:true,composed:true,clientX:100,clientY:100,...at});e.bench=true;if(/^touch/.test(type))Object.defineProperty(e,'touches',{value:at.none?[]:[{clientX:100+(at.dx||0),clientY:100}]});document.getElementById('s').dispatchEvent(e)};
+        globalThis.down=()=>{go('pointerdown',PointerEvent,{pointerType:'touch'});go('touchstart',Event);go('touchend',Event,{none:true})};globalThis.point=()=>{for(const m of ['mouseover','mouseenter','mousemove'])go(m,MouseEvent)};0''', WORLD)
+    return t
+t = finger(); t.js("down();point();go('click',MouseEvent);0", WORLD); spin(0.9)
+ok("ひと押しで1回だけ開き、かざした扱いにならない", t.js("[clicks,hovers]") == [1, 0], t.js("[clicks,hovers]"))
+t = finger(); t.js("down();point();0", WORLD); spin(0.9)
+ok("WebKitが押したことにしなかった時も開く", t.js("[clicks,hovers]") == [1, 0], t.js("[clicks,hovers]"))
+t.js("go('click',MouseEvent);0", WORLD); spin(0.1); ok("遅れて届いた分は数えない", t.js("clicks") == 1, t.js("clicks"))
+t = finger(); t.js("go('pointerdown',PointerEvent,{pointerType:'touch'});go('touchstart',Event);go('touchmove',Event,{dx:40});go('touchend',Event,{none:true});point();0", WORLD); spin(0.9)
+ok("指を滑らせただけでは開かない", t.js("clicks") == 0)
+t = finger(); t.js("go('pointerdown',PointerEvent,{pointerType:'mouse'});point();0", WORLD); spin(0.9)
+ok("マウスはそのまま", t.js("[clicks,hovers>0]") == [0, True], t.js("[clicks,hovers]"))
+t = Tab(); t.view.load_uri("http://www.youtube.com/still"); spin(8, lambda: not t.moving and not t.view.is_loading()); spin(1.5)
+ok("選んでいない動画は始めない", t.starts == 0, t.starts)
+t = Tab(); t.view.load_uri("http://www.youtube.com/watch?v=7&still"); spin(8, lambda: not t.moving and not t.view.is_loading())
+t.js("v.src='http://cdn.video-ima.com/v.mp4';v.style.cssText='width:640px;height:360px';0"); spin(2.5)
+ok("選んだ動画が止まったままなら頼む", t.starts >= 1, [t.starts, t.js("[v.paused,v.readyState]")])
+n = t.starts; ok("始まる", late(t, "tsugiStart()") is True and t.js("v.paused") is False); spin(1.6); t.js("v.pause();0"); spin(1.6)
+ok("自分で止めた動画は始めない", t.starts <= n + 1 and t.js("v.paused") is True, [n, t.starts])
+
 # A page must not find anything of Tsugi's.
 ok("ページからTsugiに触れられない", t.js("typeof tsugiTools+typeof tsugiVideo+typeof DarkReader+(window.webkit&&webkit.messageHandlers&&webkit.messageHandlers.tsugi?'handler':'')") == "undefined" * 3)
 print(f"\n{bad} failed"); sys.exit(bool(bad))

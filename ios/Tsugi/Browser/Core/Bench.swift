@@ -134,6 +134,9 @@ extension Demo {
         for w in [Wish.side, Wish.sideOpen] where show != "rail" { UserDefaults.standard.removeObject(forKey: w) }
         switch show {
         case "page": open(stone)
+        case "stuck":
+            open(film); await wait(5)
+            if let s = browser.tab?.web?.window?.windowScene { Floating.shared.pretend(s) }
         case "pair": open(stone); await wait(5); open(film)
         case "menu": open(stone); await wait(6); panel(.menu)
         case "shield": open(news); await wait(9); panel(.shield)
