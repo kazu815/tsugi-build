@@ -42,7 +42,10 @@ struct Bar: View {
                     }
                     .buttonStyle(Key(lit: true))
                     .accessibilityLabel("動画の操作")
-                    .transition(.scale(scale: 0.4).combined(with: .opacity))
+                    // Its place is there at once and it only fades in. Growing while the bar made room,
+                    // it stood in the wrong place and ran together with its neighbour.
+                    .modifier(Still())
+                    .transition(.opacity.animation(.easeOut(duration: 0.25)))
                 }
                 Button { panel = nil; browser.overview = true } label: {
                     ZStack {
@@ -60,10 +63,13 @@ struct Bar: View {
         .padding(.horizontal, wide ? 14 : 6)
         .padding(.vertical, 7)
         .animation(.spring(duration: 0.38, bounce: 0.18), value: typing)
-        .animation(.spring(duration: 0.4, bounce: 0.3), value: tab?.playing?.big)
         .background { Ledge(secret: browser.secret).ignoresSafeArea(edges: .top) }
         .overlay(alignment: .bottom) { LoadingCrack(progress: tab?.progress ?? 0, active: tab?.loading == true).offset(y: 3) }
         .zIndex(2)
+    }
+
+    private struct Still: ViewModifier {
+        func body(content: Content) -> some View { if Theme.skin == .liquid { content.glassEffectTransition(.identity) } else { content } }
     }
 
     private func toggle(_ p: BrowserView.Panel) { withAnimation(.spring(duration: 0.35, bounce: 0.2)) { panel = panel == p ? nil : p } }

@@ -53,6 +53,7 @@ struct Session: Codable {
     var tabs: [SavedTab] = []
     var current: UUID?
     var panes: Panes?
+    var kept: [Panes]?
 }
 
 enum SearchEngine: String, CaseIterable, Identifiable {

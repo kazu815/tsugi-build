@@ -31,6 +31,10 @@ final class Browser {
     var tab: Tab? { tabs.first { $0.id == current } }
     /// The pages that share the screen; `current` is one of them.
     private(set) var panes: Panes?
+    /// Split screens that were put away as they stood.
+    private(set) var kept: [Panes] = []
+    /// The pages that share a screen with this one, now or as soon as it is looked at.
+    func band(_ t: UUID) -> Panes? { if let p = panes, p.split, p.has(t) { p } else { kept.first { $0.has(t) } } }
     var seen: [Tab] { (panes?.all ?? [current].compactMap { $0 }).compactMap { id in tabs.first { $0.id == id } } }
     /// What a finger carries over the screen, and where it would land.
     private(set) var carried: Carried?
@@ -73,7 +77,10 @@ final class Browser {
             let s = Memory.shared.session()
             tabs = Order.sorted(s.tabs, { $0.pinned == true }).map { Tab(self, id: $0.id, url: $0.url, title: $0.title, state: $0.state, pinned: $0.pinned == true) }
             current = s.current
-            panes = s.panes.flatMap { Panes($0, among: Set(tabs.map(\.id))) }
+            let open = Set(tabs.map(\.id))
+            panes = s.panes.flatMap { Panes($0, among: open) }
+            for p in s.kept ?? [] { if let p = Panes(p, among: open), p.split { kept.drop(p.all); kept.append(p) } }
+            if let p = panes, p.split { kept.drop(p.all) }
         }
         if tab == nil { current = tabs.last?.id }
         if let current, panes?.has(current) != true { panes = Panes(current) }
@@ -90,10 +97,8 @@ final class Browser {
     func show(_ t: Tab) {
         if let old = tab, old !== t { Task { await old.snap() } }
         secret = t.secret
-        // On screen already: it gets the bar. Otherwise it takes the place of the one that has it.
-        if panes?.has(t.id) != true {
-            if let current, panes?.split == true { panes?.replace(current, with: t.id) } else { panes = Panes(t.id) }
-        }
+        // On screen already: it gets the bar. Otherwise it comes with those it belongs to, or alone.
+        kept.show(t.id, on: &panes)
         current = t.id
         if !t.empty { t.wake() }
         rest(6)
@@ -143,6 +148,7 @@ final class Browser {
         t.drop()
         tabs.remove(at: i)
         if lead == t.id { lead = nil }
+        kept.drop([t.id])
         if let p = panes, p.has(t.id), p.split {
             // A sign-in window gives its place back to the page that asked for it.
             if let o = t.opener, tabs.contains(where: { $0.id == o }), !p.has(o) { panes?.replace(t.id, with: o); if current == t.id { current = o } } else { panes?.remove(t.id) }
@@ -151,6 +157,8 @@ final class Browser {
         }
         if t.secret, !tabs.contains(where: \.secret) { Tab.forget() }
         if current == t.id {
+            // A sign-in window gives back the page that asked for it.
+            if let o = t.opener, let asker = tabs.first(where: { $0.id == o }) { show(asker); return }
             let same = tabs.enumerated().filter { $0.element.secret == t.secret }
             if let next = same.min(by: { abs($0.offset - i) < abs($1.offset - i) })?.element { show(next) } else {
                 secret = false
@@ -207,12 +215,35 @@ final class Browser {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         withAnimation(.spring(duration: 0.5, bounce: 0.24)) {
             panes = p
+            kept.drop(p.all)
+            gather(p)
             current = t.id
             secret = t.secret
         }
         seen.forEach { if !$0.empty { $0.wake() } }
         rest(6)
         keepSoon()
+    }
+
+    /// In the row, too, they stand next to each other.
+    private func gather(_ p: Panes) {
+        guard p.split, let first = tabs.first(where: { p.has($0.id) }) else { return }
+        let mine = p.all.compactMap { id in tabs.first { $0.id == id && $0.pinned == first.pinned } }
+        guard let at = tabs.firstIndex(where: { $0 === first }) else { return }
+        let before = tabs[..<at].filter { t in !mine.contains { $0 === t } }.count
+        tabs.removeAll { t in mine.contains { $0 === t } }
+        tabs.insert(contentsOf: mine, at: before)
+    }
+
+    /// The row of tabs: single ones and those that share a screen, as they stand there.
+    var rows: [[Tab]] {
+        var done: Set<UUID> = [], out: [[Tab]] = []
+        for t in shown where !done.contains(t.id) {
+            let mine = (band(t.id)?.all ?? [t.id]).compactMap { id in shown.first { $0.id == id } }
+            done.formUnion(mine.map(\.id))
+            out.append(mine)
+        }
+        return out
     }
 
     /// Opens beside the page in use; without an address, the same page once more.
@@ -239,9 +270,9 @@ final class Browser {
         withAnimation(.easeOut(duration: 0.2)) { current = t.id; secret = t.secret }
     }
 
-    /// Only this one on the whole screen; the others stay as tabs.
+    /// Only this one on the whole screen for a while; its tab brings the others back.
     func alone(_ t: Tab) {
-        withAnimation(.spring(duration: 0.45, bounce: 0.18)) { panes = Panes(t.id); current = t.id; secret = t.secret }
+        withAnimation(.spring(duration: 0.45, bounce: 0.18)) { kept.enlarge(t.id, on: &panes); current = t.id; secret = t.secret }
         keepSoon()
     }
 
@@ -328,7 +359,7 @@ final class Browser {
     }
 
     #if targetEnvironment(simulator)
-    func replace(with t: Tab) { tabs = [t]; current = t.id; panes = Panes(t.id) }
+    func replace(with t: Tab) { kept = []; tabs = [t]; current = t.id; panes = Panes(t.id) }
     #endif
 
     // MARK: Remembering
@@ -351,7 +382,7 @@ final class Browser {
         let open = tabs.filter { !$0.secret }
         Memory.shared.keep(Session(tabs: open.map { SavedTab(id: $0.id, url: $0.url, title: $0.title, state: $0.state, pinned: $0.pinned) },
                                    current: open.contains { $0.id == current } ? current : open.last?.id,
-                                   panes: panes))
+                                   panes: panes, kept: kept))
     }
 
     // MARK: Leaving and coming back

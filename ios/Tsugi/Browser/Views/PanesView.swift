@@ -98,8 +98,7 @@ private struct Pane: View {
             .animation(.easeOut(duration: 0.2), value: tab.waiting == nil)
         }
         .clipShape(Cut(corner: split ? 14 : 0))
-        .overlay { if split { Cut(corner: 14).stroke(on ? AnyShapeStyle(Theme.goldFill) : AnyShapeStyle(Theme.edge.opacity(0.5)), lineWidth: on ? 1.5 : 1).allowsHitTesting(false) } }
-        .shadow(color: Theme.aura(split && on ? 0.5 : 0), radius: 12)
+        .overlay { if split { Cut(corner: 14).stroke(Theme.edge.opacity(0.5), lineWidth: 1).allowsHitTesting(false) } }
         .simultaneousGesture(TapGesture().onEnded { browser.focus(tab) }, isEnabled: tab.empty)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("pane")

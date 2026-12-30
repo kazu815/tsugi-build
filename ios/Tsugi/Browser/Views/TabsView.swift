@@ -71,6 +71,7 @@ struct TabsView: View {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
                     SiteIcon(tab: t, size: 18)
+                    if browser.band(t.id) != nil { Image(systemName: "rectangle.split.2x1.fill").font(.caption2).foregroundStyle(Theme.gold).accessibilityLabel("分割") }
                     if t.pinned { Image(systemName: "pin.fill").font(.caption2).foregroundStyle(Theme.gold).accessibilityLabel("固定") }
                     Text(t.title.isEmpty ? (t.empty ? "新しいタブ" : t.host) : t.title).font(.footnote.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(1)
                     Spacer(minLength: 34)

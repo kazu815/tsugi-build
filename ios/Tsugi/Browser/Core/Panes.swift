@@ -156,3 +156,35 @@ struct Panes: Codable, Equatable {
     /// Whether each page has room enough to be of use.
     func fits(_ size: CGSize) -> Bool { frames(in: size).values.allSatisfy { $0.width >= Self.narrow && $0.height >= Self.low } }
 }
+
+/// Pages that share the screen belong together. Looking at another tab puts them away as they
+/// stand, and any one of them brings all of them back.
+extension [Panes] {
+    /// Brings a tab on screen: with those it belongs to, or by itself.
+    mutating func show(_ t: UUID, on screen: inout Panes?) {
+        let mine = firstIndex { $0.has(t) }
+        if screen?.has(t) == true {
+            // It was made large for a while; asked for once more, it goes back among the others.
+            if screen?.split != true, let mine { screen = remove(at: mine) }
+            return
+        }
+        let old = screen
+        screen = mine.map { remove(at: $0) } ?? Panes(t)
+        if let old, old.split { append(old) }
+    }
+
+    /// One of them alone for a while. The others wait.
+    mutating func enlarge(_ t: UUID, on screen: inout Panes?) {
+        if let s = screen, s.split { append(s) }
+        screen = Panes(t)
+    }
+
+    /// Nobody belongs to two groups, and one alone is none.
+    mutating func drop(_ gone: [UUID]) {
+        self = compactMap { p in
+            var p = p
+            for t in gone { if p.all == [t] { return nil }; p.remove(t) }
+            return p.split ? p : nil
+        }
+    }
+}

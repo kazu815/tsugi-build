@@ -23,9 +23,11 @@ struct Strip: View {
     @AppStorage(Wish.side) private var side = false
 
     var body: some View {
-        let tabs = browser.shown, pins = Double(tabs.filter(\.pinned).count), rest = Double(tabs.count) - pins
-        let more = room > 420, inside = room - (more ? 92 : 44), gaps = Double(max(0, tabs.count - 1)) * 6
-        let each = min(210, max(room > 300 ? 112 : 84, (inside - pins * 50 - gaps) / max(1, rest)))
+        let rows = browser.rows, pins = Double(rows.filter { $0.count == 1 && $0[0].pinned }.count)
+        let twos = Double(rows.filter { $0.count == 2 }.count), more = room > 420, inside = room - (more ? 92 : 44), gaps = Double(max(0, rows.count - 1)) * 6
+        // Three or four that belong together show only the sites' pictures.
+        let many = rows.filter { $0.count > 2 }.reduce(0.0) { $0 + Joint.width($1.count, 0) }, rest = Double(rows.count(where: { $0.count == 1 && !$0[0].pinned })) + twos * 1.3
+        let each = min(210, max(room > 300 ? 112 : 84, (inside - pins * 50 - many - gaps) / max(1, rest)))
         HStack(spacing: 4) {
             if more {
                 Button("タブを左に並べる", systemImage: "sidebar.left") { withAnimation(.spring(duration: 0.38, bounce: 0.12)) { side = true } }
@@ -33,15 +35,19 @@ struct Strip: View {
             }
             ScrollViewReader { way in
                 ScrollView(.horizontal) {
-                    HStack(spacing: 6) { ForEach(tabs) { t in if t.pinned { pin(t).frame(width: 44) } else { chip(t, slim: each < 104).frame(width: each) } } }
-                        .animation(.spring(duration: 0.35, bounce: 0.2), value: tabs.map(\.id))
+                    HStack(spacing: 6) { ForEach(rows, id: \.first?.id) { r in
+                        if r.count > 1 {
+                            Joint(tabs: r, width: Joint.width(r.count, each * 1.3), shut: shut) { frames[$0.id] = $1 }
+                        } else if let t = r.first { if t.pinned { pin(t).frame(width: 44) } else { chip(t, slim: each < 104).frame(width: each) } }
+                    } }
+                        .animation(.spring(duration: 0.35, bounce: 0.2), value: rows.map { $0.map(\.id) })
                 }
                 .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                 .onChange(of: browser.current, initial: true) { withAnimation(.spring(duration: 0.3)) { way.scrollTo(browser.current, anchor: .center) } }
                 .accessibilityIdentifier("strip")
             }
-            .frame(width: min(inside, pins * 44 + rest * each + gaps))
+            .frame(width: min(inside, pins * 44 + many + rest * each + gaps))
             Button("新しいタブ", systemImage: "plus") { browser.open(nil) }.accessibilityIdentifier("plus")
         }
         .labelStyle(.iconOnly).buttonStyle(Key())
@@ -88,6 +94,102 @@ struct Strip: View {
     private func shut(_ t: Tab) {
         if let f = frames[t.id] { falling = .init(image: nil, frame: f) }
         browser.close(t)
+    }
+}
+
+/// Tabs that share a screen: one plate, cut across between them.
+struct Joint: View {
+    @Environment(Browser.self) private var browser
+    var tabs: [Tab]
+    var width: Double
+    var shut: (Tab) -> Void
+    var frame: (Tab, CGRect) -> Void
+
+    private static var lean: Double { Theme.skin == .comb ? 34 * tan(.pi / 6) : 12 }
+    private static var slit: Double { Theme.skin == .liquid ? 2 : Theme.skin == .lumen ? 2 : 1.6 }
+    /// Each at least as wide as a finger needs.
+    static func width(_ n: Int, _ wish: Double) -> Double { max(Double(n) * (46 + lean) - Double(n - 1) * lean, n == 2 ? wish : 0) }
+
+    var body: some View {
+        let n = Double(tabs.count), each = (width + (n - 1) * (Self.lean - Self.slit)) / n, on = tabs.contains { $0.id == browser.current }
+        let row = HStack(spacing: Self.slit - Self.lean) {
+            ForEach(Array(tabs.enumerated()), id: \.element.id) { i, t in part(t, i, each, on).frame(width: each) }
+        }
+        Group {
+            if Theme.skin == .liquid { row } else {
+                // What shows through the cut is the plate below.
+                row.background { Cut(corner: 9).fill(Theme.goldFill).opacity(on ? 0.95 : 0.45) }
+                    .clipShape(Cut(corner: 9))
+                    .overlay { Cut(corner: 9).stroke(on ? AnyShapeStyle(Theme.goldFill) : AnyShapeStyle(Theme.edge.opacity(0.4)), lineWidth: 1).allowsHitTesting(false) }
+                    .shadow(color: Theme.aura(on ? 0.35 : 0), radius: 8)
+            }
+        }
+        .frame(height: 34)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("joint")
+    }
+
+    private func part(_ t: Tab, _ i: Int, _ each: Double, _ on: Bool) -> some View {
+        let mine = t.id == browser.current, first = i == 0, last = i == tabs.count - 1, words = tabs.count == 2 && each > 96
+        let shape = Slant(first: first, last: last, lean: Self.lean, soft: Theme.skin == .liquid)
+        return HStack(spacing: 0) {
+            Button { browser.show(t) } label: {
+                HStack(spacing: 6) {
+                    ZStack(alignment: .bottomTrailing) {
+                        SiteIcon(tab: t, size: 18)
+                        if t.playing?.playing == true { Image(systemName: "speaker.wave.2.fill").font(.system(size: 8, weight: .black)).foregroundStyle(Theme.gold).offset(x: 6, y: 3) }
+                    }
+                    if words {
+                        Text(t.title.isEmpty ? (t.empty ? "新しいタブ" : t.host) : t.title).font(.footnote.weight(mine ? .bold : .medium)).foregroundStyle(mine ? Theme.text : Theme.quiet).lineLimit(1)
+                        Spacer(minLength: 0)
+                    }
+                }
+                .padding(.leading, words ? (first ? 10 : Self.lean + 4) : 0).padding(.trailing, words && !(mine && last) ? Self.lean : 0)
+                .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(shape)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel((t.title.isEmpty ? t.empty ? "新しいタブ" : t.host : t.title) + "、分割")
+            .accessibilityAddTraits(mine ? .isSelected : [])
+            if mine, words {
+                Button("閉じる", systemImage: "xmark") { shut(t) }
+                    .labelStyle(.iconOnly).font(.system(size: 11, weight: .black)).foregroundStyle(Theme.light)
+                    .frame(width: 26).frame(maxHeight: .infinity).contentShape(.rect).buttonStyle(.plain).padding(.trailing, last ? 2 : Self.lean - 2)
+            }
+        }
+        .frame(height: 34)
+        .modifier(Side(on: on, mine: mine, shape: shape))
+        .modifier(Handle(tab: t, close: { shut(t) }, frame: { frame(t, $0) }))
+    }
+
+    private struct Side: ViewModifier {
+        var on: Bool, mine: Bool
+        var shape: Slant
+        func body(content: Content) -> some View {
+            if Theme.skin == .liquid {
+                // So near to each other, glass draws together like drops about to meet.
+                if on { content.glassEffect(mine ? .regular.interactive().tint(Color.primary.opacity(0.10)) : .regular.interactive(), in: shape) } else { content.background { shape.fill(Color.primary.opacity(0.10)) } }
+            } else {
+                content.background { ZStack { shape.fill(Theme.strip); shape.fill(Theme.skin == .lumen ? Color.white : Theme.stone).opacity(mine ? 1 : 0.45) } }
+            }
+        }
+    }
+}
+
+/// A piece of such a plate: cut like "/" where another one follows.
+struct Slant: Shape {
+    var first: Bool, last: Bool
+    var lean: Double
+    var soft: Bool
+    func path(in r: CGRect) -> Path {
+        let p = [CGPoint(x: r.minX + (first ? 0 : lean), y: r.minY), CGPoint(x: r.maxX, y: r.minY), CGPoint(x: r.maxX - (last ? 0 : lean), y: r.maxY), CGPoint(x: r.minX, y: r.maxY)]
+        var path = Path()
+        guard soft else { path.addLines(p); path.closeSubpath(); return path }
+        // Round outside, only a little where they meet.
+        let round = [first ? r.height / 2 - 0.5 : 7, last ? r.height / 2 - 0.5 : 7, last ? r.height / 2 - 0.5 : 7, first ? r.height / 2 - 0.5 : 7]
+        path.move(to: CGPoint(x: (p[0].x + p[1].x) / 2, y: r.minY))
+        for i in [1, 2, 3, 0] { path.addArc(tangent1End: p[i], tangent2End: p[(i + 1) % 4], radius: round[i]) }
+        path.closeSubpath()
+        return path
     }
 }
 

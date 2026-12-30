@@ -102,6 +102,8 @@
         if (!e.isTrusted) return;
         finger = performance.now();
         if (touch && finger - touch.at > 450) touch = null; // held, not tapped
+        // Nothing may come of it at all, and then nothing would the next time either.
+        if (touch) { const t = touch; later(() => press(t), 800); }
     }, { capture: true, passive: true });
     // WebKit saw the tap and still sent no click: the link is pressed for it.
     const press = t => {
@@ -117,8 +119,19 @@
         if (e.isTrusted && performance.now() - made < 700) { made = -1e9; e.preventDefault(); e.stopImmediatePropagation(); return; }
         touch = null;
         const a = linkOf(e), id = a && film(a.href);
+        if (id && !e.metaKey && !e.ctrlKey && !onKey(e, a)) arrive(a.href, id);
         if (id && !e.metaKey && !e.ctrlKey) { want(id); if (id !== film(location.href) && /^\/watch/.test(a.pathname) && a.target !== '_blank') globalThis.tsugiOpened?.(a, id); }
     }, true);
+
+    // YouTube changes the page by itself, without loading one. When that gets stuck every tap is
+    // seen and none leads anywhere; then the video's page is opened the ordinary way.
+    const onKey = (e, a) => { for (const x of e.composedPath()) { if (x === a) return false; if (x instanceof Element && x.matches('button,[role="button"],yt-icon-button,ytd-menu-renderer,ytd-thumbnail-overlay-toggle-button-renderer')) return true; } return false; };
+    let going = 0;
+    const arrive = (href, id) => {
+        const from = location.href, mine = ++going;
+        if (window !== window.top || id === film(from)) return;
+        later(() => { if (mine === going && location.href === from && !document.hidden) location.assign(href); }, 3000);
+    };
 
     // A page may start sound for one second after a tap. When YouTube takes longer to get the
     // video, it stands still although it was chosen; the app then starts it in the person's name.
