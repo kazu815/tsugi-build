@@ -46,6 +46,19 @@ ok("場所を選ぶタップはゲームに届かない", t.js("n") == 0 and t.a
 t = open_("game-cookie.com", 0.6); t.js("tsugiRapid.hold(true,20)", WORLD)
 xid = window.get_surface().get_xid(); subprocess.run(["xdotool", "mousemove", "--window", str(xid), "300", "300", "mousedown", "1"]); spin(1.5); subprocess.run(["xdotool", "mouseup", "1"]); spin(0.3)
 n = t.js("n"); spin(0.6); ok(f"押している間だけ連打（1.5秒で{n}回）", 22 <= n <= 36 and t.js("n") == n, (n, t.js("n")))
-t.js("tsugiRapid.hold(false)", WORLD); tap(300, 300); ok("切ったあとはふつうのタップ", t.js("n") == n + 1)
+# The finger wanders: each tap lands under it, and the game hears of the move first.
+t.js("window.log=[];for(const k of ['mousemove','click'])document.addEventListener(k,e=>log.push([k,e.clientX,e.clientY,e.isTrusted]),true);window.b2=document.body.appendChild(Object.assign(document.createElement('button'),{textContent:'x'}));b2.style.cssText='position:fixed;left:480px;top:280px;width:120px;height:60px;z-index:9999';window.m2=0;b2.onclick=()=>m2++;0")
+do = lambda *a: subprocess.run(["xdotool", *map(str, a)])
+do("mousemove", "--window", xid, 300, 300, "mousedown", 1); spin(0.5)
+for x in range(300, 541, 12): do("mousemove", "--window", xid, x, 306); spin(0.05)
+spin(0.6); at_, log = t.js("log.at(-1)"), t.js("log"); do("mousemove", "--window", xid, 300, 300); spin(0.4); do("mouseup", 1); spin(0.3)
+clicks = [e for e in log if e[0] == "click"]; now, right = None, True
+for k, x, y, real in log:
+    if k == "mousemove": now = (x, y)
+    elif now != (x, y): right = False
+ok(f"動かすと連打が付いてくる（{len({e[1] for e in clicks})}か所、最後は{at_[1]:.0f}）", len({e[1] for e in clicks}) > 8 and abs(at_[1] - 540) < 4, at_)
+ok("クリックの前に、必ずその場所への移動が届く", right); ok("動かした先のボタンも押せる", t.js("m2") > 5, t.js("m2"))
+ok("動かしても速さは落ちない", len(clicks) > 28, len(clicks)); first = next(i for i, e in enumerate(log) if e[0] == "click"); ok("本物の動きは混ざらない", not any(e[3] for e in log[first:]), [e for e in log if e[3]][:3])
+t.js("tsugiRapid.hold(false)", WORLD); n = t.js("n"); tap(300, 300); ok("切ったあとはふつうのタップ", t.js("n") == n + 1)
 ok("ページから連打の仕組みは見えない", t.js("typeof tsugiRapid") == "undefined")
 print(f"\n{bad} failed"); sys.exit(bool(bad))

@@ -260,13 +260,28 @@ struct PageHost: UIViewRepresentable {
         }
     }
 
-    /// Sees each finger come down and never takes it.
-    final class Spy: UIGestureRecognizer {
+    /// Sees each finger come down and never takes it. Where it goes is of interest only while it taps.
+    final class Spy: UIGestureRecognizer, UIGestureRecognizerDelegate {
         var seen: ((CGPoint) -> Void)?
+        var tapping: (() -> Bool)?
+        /// Where it is now; nil once it is up or off the page.
+        var at: ((CGPoint?) -> Void)?
+        private var one: UITouch?
+
+        private func tell() { if let one, let view { let p = one.location(in: view); at?(view.bounds.contains(p) ? p : nil) } }
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            if one != nil { return }
             if let t = touches.first, let view { seen?(t.location(in: view)) }
-            state = .failed
+            if tapping?() == true { one = touches.first; tell() } else { state = .failed }
         }
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) { if let one, touches.contains(one) { tell() } }
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { if let one, touches.contains(one) { state = .failed } }
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { touchesEnded(touches, with: event) }
+        override func reset() {
+            super.reset()
+            if one != nil { one = nil; at?(nil) }
+        }
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     }
 
     func makeUIView(context: Context) -> Stand {
@@ -275,6 +290,9 @@ struct PageHost: UIViewRepresentable {
         v.clipsToBounds = true
         let spy = Spy()
         spy.cancelsTouchesInView = false
+        spy.delegate = spy
+        spy.tapping = { [weak tab] in tab?.rapid?.hold == true }
+        spy.at = { [weak tab] p in if tab?.rapid?.hold == true { tab?.rapid?.spot = p } }
         spy.delaysTouchesBegan = false
         v.addGestureRecognizer(spy)
         tab.turner.pan(on: v)

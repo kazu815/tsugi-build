@@ -50,6 +50,24 @@
         v.defaultPlaybackRate = wished;
         v.playbackRate = wished;
     };
+    // ---- Live ----
+    // Faster than life, a live film soon reaches what is happening now, and there is nothing after
+    // that: it stops, plays a moment, stops. Shortly before, it goes on at its own speed.
+    const live = v => v.duration > 1e8 || !!v.closest('.html5-video-player')?.querySelector('.ytp-time-display.ytp-live');
+    let stops = [];
+    const edge = () => {
+        const v = main;
+        if (!v || v.paused || v.playbackRate <= 1 || !live(v)) return;
+        const s = v.seekable, end = s.length ? s.end(s.length - 1) : Infinity, left = Number.isFinite(end) && end < 1e8 ? end - v.currentTime : Infinity;
+        const badge = v.closest('.html5-video-player')?.querySelector('.ytp-live-badge'), now = performance.now();
+        stops = stops.filter(t => now - t < 15000);
+        if (left > 2 + (v.playbackRate - 1) * 1.5 && !badge?.classList.contains('ytp-live-badge-is-livehead') && !(badge?.disabled) && stops.length < 2) return;
+        stops = [];
+        wished = 1; hold(v); say();
+        native.postMessage({ t: 'live' }).catch(() => {});
+    };
+    setInterval(edge, 250);
+
     const hush = v => { if (quiet && !v.muted) { v.muted = true; v.tsugiHushed = true; } else if (!quiet && v.tsugiHushed) { v.muted = false; v.tsugiHushed = false; } };
     const meet = v => {
         if (known.has(v)) return;
@@ -71,6 +89,8 @@
             }
             say();
         });
+        // Nothing left to play, although the line is good enough for more.
+        v.addEventListener('waiting', () => { if (v.playbackRate > 1 && !v.seeking) stops.push(performance.now()); });
         hush(v);
         say();
     };

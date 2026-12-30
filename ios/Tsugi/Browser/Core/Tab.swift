@@ -209,6 +209,8 @@ final class Tab: NSObject, Identifiable {
     func dress(_ view: WKWebView? = nil) {
         guard let web = view ?? web else { return }
         web.allowsBackForwardNavigationGestures = !turner.ours
+        // Also for pages that aren't on screen just now.
+        web.overrideUserInterfaceStyle = Look.shared.scheme == .light ? .light : .dark
         web.backgroundColor = UIColor(Theme.bottom)
         web.underPageBackgroundColor = UIColor(Theme.bottom)
         web.scrollView.refreshControl?.tintColor = UIColor(Theme.gold)
@@ -414,6 +416,8 @@ final class Tab: NSObject, Identifiable {
                 playing = new
                 if was != new.playing { browser.conduct() }
             }
+        case "live":
+            if web?.window != nil { browser.say(Notice(kind: .word, words: "ライブに追いつきました。1倍に戻します")) }
         case "frame":
             if frame.isMainFrame { frames = [] }
             if frames.count < 60 { frames.append(frame) }
@@ -434,7 +438,6 @@ final class Tab: NSObject, Identifiable {
         case "rapid":
             guard rapid != nil, let n = (m["hits"] as? NSNumber)?.intValue, (0...100).contains(n) else { return nil }
             rapid?.hits += n
-            if rapid?.hold == true { rapid?.spot = touch }
         case "picked":
             picked = "\(m["name"] as? String ?? "") \(m["size"] as? String ?? "")"
         default: break

@@ -59,6 +59,9 @@ struct Rail: View {
     @AppStorage(Wish.side) private var on = false
     @State private var frames: [UUID: CGRect] = [:]
 
+    /// The tabs that aren't pinned, those of one screen together.
+    private var loose: [[Tab]] { browser.rows.map { r in r.filter { !$0.pinned } }.filter { !$0.isEmpty } }
+
     var body: some View {
         let wide = side.width > Side.slim, pins = browser.shown.filter(\.pinned)
         VStack(spacing: 0) {
@@ -79,7 +82,7 @@ struct Rail: View {
                             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: wide ? 4 : 1), spacing: 6) { ForEach(pins) { small($0) } }
                             Rectangle().fill(Theme.edge.opacity(0.5)).frame(height: 1).padding(.vertical, 3)
                         }
-                        ForEach(browser.rows.compactMap { r in let r = r.filter { !$0.pinned }; return r.isEmpty ? nil : r }, id: \.first?.id) { r in
+                        ForEach(loose, id: \[Tab].[0].id) { r in
                             // Those that share a screen stand closer, on one line of gold.
                             VStack(spacing: r.count > 1 ? 2 : 0) { ForEach(r) { t in if wide { row(t) } else { small(t) } } }
                                 .overlay(alignment: .leading) { if r.count > 1 { Capsule().fill(Theme.goldFill).frame(width: 2.5).padding(.vertical, 8).offset(x: -5.5).allowsHitTesting(false) } }

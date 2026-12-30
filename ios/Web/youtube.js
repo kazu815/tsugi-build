@@ -65,6 +65,20 @@
     // Runs before the change is drawn, so that nothing flashes up.
     new MutationObserver(list => { notices(); boxed(list); }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['opened', 'href'] });
 
+    // ---- Light and dark ----
+    // YouTube asks once, when it opens, whether the iPad is dark. When Tsugi's look changes later
+    // it follows at once, unless the person chose one of the two in YouTube itself.
+    if (window === window.top) {
+        const mq = matchMedia('(prefers-color-scheme: dark)'), root = document.documentElement, is = () => root.hasAttribute('dark');
+        let was = mq.matches;
+        const chosen = () => { const f = parseInt(document.cookie.match(/(?:^|; )PREF=[^;]*?\bf6=([0-9a-f]+)/)?.[1] ?? '0', 16); return !!(f & 0x80400) && !(f & 0x40000000); };
+        mq.addEventListener('change', () => {
+            const followed = is() === was && !chosen();
+            was = mq.matches;
+            if (followed) later(() => { if (is() !== mq.matches) root.toggleAttribute('dark', mq.matches); }, 120);
+        });
+    }
+
     // ---- One tap, one video ----
 
     const PLAYER = '.html5-video-player,#player-controls,ytm-custom-control';
