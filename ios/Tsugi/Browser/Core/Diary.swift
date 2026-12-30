@@ -54,17 +54,22 @@ final class Diary {
 
     func leaving() { left = .now; Pulse.shared.on(false) }
     func returned() {
-        if let left { note(.away, Int(Date.now.timeIntervalSince(left))) }
+        if let left, left < .now - 3 { note(.away, Int(Date.now.timeIntervalSince(left))) }
         left = nil
         Pulse.shared.on(true)
     }
 
+    var lines: [String] {
+        let f = Date.FormatStyle(locale: Locale(identifier: "ja_JP")).month(.twoDigits).day(.twoDigits).hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits)
+        return all.map { $0.at.formatted(f) + "  " + $0.words }
+    }
     /// As text, to be shown to whoever repairs Tsugi.
     var text: String {
-        let f = Date.FormatStyle(locale: Locale(identifier: "ja_JP")).month(.twoDigits).day(.twoDigits).hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits)
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        return "Tsugi \(version)\n" + all.map { "\($0.at.formatted(f))  \($0.words)" }.joined(separator: "\n")
+        return "Tsugi " + version + "\n" + lines.joined(separator: "\n")
     }
+    /// The newest first, for a look at them.
+    var recent: String { lines.suffix(40).reversed().joined(separator: "\n") }
 }
 
 /// Knocks at the main thread once a second and measures how long it takes to answer.

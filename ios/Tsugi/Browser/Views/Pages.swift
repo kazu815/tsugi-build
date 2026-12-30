@@ -235,7 +235,7 @@ struct Settings: View {
                         Button("消す") { log.forget(); diary = false }.buttonStyle(StoneButton())
                     }
                 }
-                if diary { Text(log.all.suffix(40).reversed().map { "\($0.at.formatted(.dateTime.month().day().hour().minute().second().locale(Locale(identifier: "ja_JP"))))  \($0.words)" }.joined(separator: "\n")).font(.footnote).foregroundStyle(Theme.quiet).textSelection(.enabled) }
+                if diary { Text(log.recent).font(.footnote).foregroundStyle(Theme.quiet).textSelection(.enabled) }
             }
             section("拡張機能（試し）") { TrialCard() }
             section("使わせてもらっている物") {
