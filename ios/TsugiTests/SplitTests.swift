@@ -47,7 +47,7 @@ final class SplitTests: XCTestCase {
         let link = app.webViews.links["火山岩"].firstMatch
         XCTAssertTrue(link.waitForExistence(timeout: 30))
         sleep(2)
-        link.press(forDuration: 1.2, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.6)), withVelocity: 500, thenHoldForDuration: 0.7)
+        link.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.6)), withVelocity: 500, thenHoldForDuration: 0.7)
         sleep(4)
         XCTAssertEqual(panes(app).count, 2)
         shot("split-link")
