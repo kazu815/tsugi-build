@@ -28,6 +28,7 @@ struct VideoDeck: View {
             }
         }
         .onAppear { shown = true }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("deck")
     }
 
