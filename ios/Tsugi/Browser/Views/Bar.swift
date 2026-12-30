@@ -86,7 +86,6 @@ struct Bar: View {
             } else { Ledge(secret: browser.secret).ignoresSafeArea(edges: .top) }
         }
         .overlay(alignment: .bottom) { LoadingCrack(progress: tab?.progress ?? 0, active: tab?.loading == true).offset(y: 3) }
-        .zIndex(2)
     }
 
     private struct Still: ViewModifier {

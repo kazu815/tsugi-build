@@ -37,6 +37,8 @@ struct BrowserView: View {
                             .onGeometryChange(for: Double.self, of: { $0.size.height }) { ledge = $0 }
                             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { Tear.shared.zone = CGRect(x: 0, y: 0, width: $0.width, height: $0.maxY) }
                             .transition(.identity)
+                            // The page lies behind it. Said inside the bar it doesn't count out here.
+                            .zIndex(2)
                     }
                     ZStack(alignment: .topLeading) {
                         content(side.width > 0 ? space.size.width - side.taken : nil, dynamic && !browser.bare && ledge > 0 ? ledge + space.safeAreaInsets.top : 0)

@@ -182,6 +182,7 @@ final class Tab: NSObject, Identifiable {
     func wake(_ settings: WKWebViewConfiguration? = nil) -> WKWebView {
         used = .now
         if let web { if ended { revive() }; return web }
+        Pulse.shared.at("ページを起こす")
         let c = settings ?? Self.settings(secret: secret)
         // A window's settings come with its opener's line to the app. Each tab gets its own.
         c.userContentController = WKUserContentController()
@@ -320,6 +321,7 @@ final class Tab: NSObject, Identifiable {
     /// Puts rules and scripts in place for the page about to load.
     private func equip(_ url: URL?) {
         guard let web else { return }
+        Pulse.shared.at("広告の仕掛け")
         let c = web.configuration.userContentController
         let site = ShieldCore.site(url), s = Memory.shared.site(site), level = s.level ?? .strong
         c.removeAllUserScripts()
@@ -623,6 +625,7 @@ final class Tab: NSObject, Identifiable {
         guard let web, room.width > 0, stand == nil || web.superview === stand else { return }
         let new = sheet(for: room, narrow: narrow)
         guard web.bounds.size != new else { return }
+        Pulse.shared.at("ページの大きさ")
         web.bounds.size = new
         stand?.setNeedsLayout()
         stand?.layoutIfNeeded()

@@ -20,6 +20,9 @@ fi
   echo "== $(date +%T) $(sysctl -n vm.swapusage | cut -d' ' -f4-7) load $(sysctl -n vm.loadavg)"; ps -axro %cpu,rss,time,comm | awk 'NR<14 || /Tsugi.app\/Tsugi/' | sed 's#/.*/##'
   ps -axo pid,rss,comm | awk '/Tsugi.app\/Tsugi/ {print $1, $2}' | while read -r p m; do
     [ "$m" -gt 1800000 ] && { echo "TOO MUCH: $m"; t 20 sample "$p" 1 -file "build/screens/heavy-$(date +%s).txt" >/dev/null 2>&1; kill -9 "$p"; }; done
+  # One that stands quite still during a test is looked into as well, up to four times.
+  n=$(ps -axo time,comm | awk '/Tsugi.app\/Tsugi/ {print $1; exit}'); p=$(pgrep -f 'Tsugi.app/Tsugi' | head -1)
+  if [ -n "$n" ] && [ "$n" = "${was:-}" ] && [ "${looks:-0}" -lt 4 ]; then looks=$((${looks:-0}+1)); t 25 sample "$p" 2 -file "build/screens/still-$(date +%H%M%S).txt" >/dev/null 2>&1; fi; was=$n
   sleep 6; done) >>build/screens/load.txt 2>&1 & guard=$!
 # What there is goes out every minute, so that it can be followed from afar.
 (while sleep 60; do tools/save.sh; done) >/dev/null 2>&1 & saver=$!
@@ -79,7 +82,7 @@ if [ "$1" = film ]; then
   for one in "$@"; do
     name=${one%%:*}; say "$name"; echo "$(date +%T) $name" >> build/screens/order.txt; tools/save.sh
     case $name in SkinTests/test2*) xcrun simctl io "$udid" recordVideo --codec h264 --force build/screens/turns.mp4 & film=$!;; esac
-    t "${one#*:}" xcodebuild test-without-building -project ios/Tsugi.xcodeproj -scheme Tsugi -destination "id=$udid" \
+    t "${one#*:}" xcodebuild test-without-building -collect-test-diagnostics never -project ios/Tsugi.xcodeproj -scheme Tsugi -destination "id=$udid" \
       -derivedDataPath build/dd -only-testing:"TsugiTests/$name" >build/tests.log 2>&1 || { bad=1; echo "  $name didn't pass"; tail -c 60000 build/tests.log > "build/screens/${name//\//-}.log"; }
     [ -z "${film:-}" ] || { kill -INT $film; sleep 4; kill -9 $film 2>/dev/null; film=; }
     grep -E "Test Case.*(passed|failed)|error:|crash" build/tests.log | cut -c1-300 | sort -u

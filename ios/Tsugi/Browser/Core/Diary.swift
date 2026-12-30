@@ -14,12 +14,14 @@ final class Diary {
         var at: Date
         var kind: Kind
         var n: Int?
+        /// What the main thread was at.
+        var what: String?
         var id: Date { at }
         var words: String {
             let n = n ?? 0
             return switch kind {
             case .sheet: "透明な窓がかぶさっていたので外した"
-            case .busy: "画面が\(n)秒動けなかった"
+            case .busy: "画面が\(n)秒動けなかった" + (what.map { "（\($0)）" } ?? "")
             case .silent: "ページが\(n)秒返事をしなかった"
             case .renewed: "返事のないページを作り直した"
             case .ended: "ページがiPadに終わらせられた"
@@ -43,11 +45,11 @@ final class Diary {
         all = UserDefaults.standard.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([Entry].self, from: $0) } ?? []
         // It hung and never came back: the last start ended with it.
         let stuck = UserDefaults.standard.integer(forKey: Pulse.key)
-        if stuck > 0 { UserDefaults.standard.removeObject(forKey: Pulse.key); note(.busy, stuck) }
+        if stuck > 0 { UserDefaults.standard.removeObject(forKey: Pulse.key); note(.busy, stuck, UserDefaults.standard.string(forKey: Pulse.key + ".at")) }
     }
 
-    func note(_ kind: Kind, _ n: Int? = nil) {
-        all = (all + [Entry(at: .now, kind: kind, n: n)]).suffix(300)
+    func note(_ kind: Kind, _ n: Int? = nil, _ doing: String? = nil) {
+        all = (all + [Entry(at: .now, kind: kind, n: n, what: doing)]).suffix(300)
         UserDefaults.standard.set(try? JSONEncoder().encode(all), forKey: Self.key)
     }
     func forget() { all = []; UserDefaults.standard.removeObject(forKey: Self.key) }
@@ -81,6 +83,14 @@ final class Pulse: @unchecked Sendable {
     private var asked: DispatchTime?
     private var turn = 0
     private var told = false
+    private let lock = NSLock()
+    private var last: (what: String, at: DispatchTime)?
+
+    /// Left behind before something that could take long, so that a hang can be told apart later.
+    func at(_ what: String) { lock.withLock { last = (what, .now()) } }
+    private var doing: String? {
+        lock.withLock { last.map { $0.what + "から" + String(Int(Double(DispatchTime.now().uptimeNanoseconds - $0.at.uptimeNanoseconds) / 1e9)) + "秒" } }
+    }
 
     func on(_ on: Bool) {
         queue.async { [self] in
@@ -100,7 +110,7 @@ final class Pulse: @unchecked Sendable {
     private func knock() {
         if let asked {
             let late = Int(Double(DispatchTime.now().uptimeNanoseconds - asked.uptimeNanoseconds) / 1e9)
-            if late >= 4 { told = true; UserDefaults.standard.set(late, forKey: Self.key) }
+            if late >= 4 { told = true; UserDefaults.standard.set(late, forKey: Self.key); UserDefaults.standard.set(doing, forKey: Self.key + ".at") }
             return
         }
         let mine = turn, start = DispatchTime.now()
@@ -112,7 +122,7 @@ final class Pulse: @unchecked Sendable {
                 asked = nil
                 if told { told = false; UserDefaults.standard.removeObject(forKey: Self.key) }
             }
-            if late >= 2 { MainActor.assumeIsolated { Diary.shared.note(.busy, Int(late.rounded())) } }
+            if late >= 2 { MainActor.assumeIsolated { Diary.shared.note(.busy, Int(late.rounded()), self.doing) } }
         }
     }
 }

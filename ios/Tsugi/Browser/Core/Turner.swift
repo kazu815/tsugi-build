@@ -149,6 +149,7 @@ final class Turner: NSObject {
     /// The pane as it stands on the screen.
     private func shot() -> CGImage? {
         guard let window = stage.window, stage.bounds.width > 20, stage.bounds.height > 20 else { return nil }
+        Pulse.shared.at("画面の写し")
         let f = stage.convert(stage.bounds, to: nil), format = UIGraphicsImageRendererFormat()
         (format.opaque, format.scale, format.preferredRange) = (true, window.traitCollection.displayScale, .standard)
         return UIGraphicsImageRenderer(size: f.size, format: format).image { _ in

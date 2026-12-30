@@ -162,6 +162,7 @@ extension Demo {
         case "trial":
             page(.settings); await wait(1)
             await Trial.shared.run()
+            try? Trial.shared.steps.map { ($0.good ? "動いた：" : "動かない：") + $0.name + ($0.words.isEmpty ? "" : "、" + $0.words) }.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/trial.txt", atomically: true, encoding: .utf8)
         case "folders", "shelf":
             for w in [Wish.side, Wish.sideOpen] { UserDefaults.standard.set(show == "shelf", forKey: w) }
             open(film); await wait(3)
@@ -193,6 +194,58 @@ extension Demo {
                 browser.focus(browser.tabs[0]); browser.beside(nil); await wait(4)
             }
         case "bed": open(film); await wait(4); Bed.shared.start()
+        case "panes":
+            // What a finger sets going when it carries a tab over a page and lets go, step by step,
+            // and then every page measured: as wide as its pane, whole, with words in their own size.
+            var said: [String] = []
+            func picture(_ name: String) {
+                guard let w = browser.tab?.stand?.window else { return }
+                let f = UIGraphicsImageRendererFormat(); f.scale = 1
+                try? UIGraphicsImageRenderer(size: w.bounds.size, format: f).pngData { _ in w.drawHierarchy(in: w.bounds, afterScreenUpdates: false) }.write(to: URL(filePath: "/tmp/tsugi-shots/panes-\(name).png"))
+            }
+            func measure(_ name: String, _ many: Int) async {
+                await wait(5)
+                if browser.landing != nil || browser.carrying { said.append("NG \(name): still carrying") }
+                if browser.seen.count != many { said.append("NG \(name): \(browser.seen.count) panes, not \(many)") }
+                for t in browser.seen where !t.empty {
+                    guard let web = t.web, let stand = t.stand else { said.append("NG \(name): no page"); continue }
+                    let a = web.frame.size, b = stand.bounds.size
+                    let m = await t.tool("fit()") as? [String: Any] ?? [:]
+                    let have = (m["have"] as? NSNumber)?.doubleValue ?? 0, need = (m["need"] as? NSNumber)?.doubleValue ?? 0
+                    let words = (try? await web.evaluateJavaScript("(e=>e?getComputedStyle(e).fontSize:'')(document.getElementById('small'))")) as? String ?? ""
+                    let good = abs(a.width - b.width) < 1.5 && abs(a.height - b.height) < 1.5 && need <= have * 1.02 && m["tight"] as? Bool != true && (words.isEmpty || words == "11px") && web.scrollView.zoomScale > 0.99
+                    said.append("\(good ? "OK" : "NG") \(name) \(t.title): pane \(Int(b.width)) page \(Int(a.width)) sheet \(Int(web.bounds.width)) need \(Int(need)) of \(Int(have)) tight \(m["tight"] ?? "-") words \(words) zoom \(web.scrollView.zoomScale)")
+                }
+                picture(name)
+            }
+            func drop(_ t: Tab, _ at: CGPoint, _ name: String) async {
+                guard let on = browser.tab?.stand else { return }
+                // The room for all panes, from the first one's upper left corner.
+                let whole = on.window?.bounds.size ?? .zero, corner = on.convert(CGPoint.zero, to: nil)
+                let size = CGSize(width: whole.width - (browser.panes?.split == true ? 0 : corner.x), height: whole.height - (browser.panes?.split == true ? 0 : corner.y))
+                browser.carry(.tab(t.id)); browser.hover(CGPoint(x: size.width * at.x, y: size.height * at.y), in: size)
+                await wait(1.2)
+                if browser.landing == nil { said.append("NG \(name): no mark while carrying") }
+                picture(name + "-carried")
+                browser.land()
+            }
+            for side in [false, true] {
+                UserDefaults.standard.set(side, forKey: Wish.side); UserDefaults.standard.set(side, forKey: Wish.sideOpen)
+                let where_ = side ? "column" : "row"
+                for t in browser.tabs.dropFirst() { browser.close(t) }
+                open(own + "/broad"); await wait(4)
+                let first = browser.tab
+                browser.open(URL(string: own + "/mast")!); await wait(4)
+                if let first { await drop(first, CGPoint(x: 0.93, y: 0.6), where_) }
+                await measure(where_ + "-2", 2)
+                if side { UserDefaults.standard.set(false, forKey: Wish.sideOpen); await measure(where_ + "-shut", 2) }
+                if var p = browser.panes, let w = browser.tab?.stand?.window?.bounds.size { p.pull(.upright, to: CGPoint(x: w.width * 0.36, y: 300), in: w); browser.pull(p); await measure(where_ + "-pulled", 2) }
+                browser.beside(URL(string: stone)!); await wait(3)
+                browser.beside(URL(string: own + "/mast")!); await measure(where_ + "-4", 4)
+                if let t = browser.seen.first { browser.alone(t); await measure(where_ + "-alone", 1) }
+            }
+            for w in [Wish.side, Wish.sideOpen] { UserDefaults.standard.removeObject(forKey: w) }
+            try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/panes.txt", atomically: true, encoding: .utf8)
         case "long":
             // A film for minutes, with Tsugi left and brought back by the test: does it go on, does
             // the main thread, does the page?

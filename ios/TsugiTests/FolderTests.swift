@@ -17,13 +17,15 @@ final class FolderTests: XCTestCase {
     }
 
     func test1AnExtensionRuns() throws {
-        let app = start("trial")
-        let steps = app.descendants(matching: .any).matching(identifier: "trialstep")
-        for _ in 0..<40 where steps.count < 6 { sleep(2) }
-        let said = steps.allElementsBoundByIndex.map(\.label)
+        let file = place.appending(path: "trial.txt")
+        try? FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(at: file)
+        _ = start("trial")
+        for _ in 0..<90 where !FileManager.default.fileExists(atPath: file.path) { sleep(2) }
+        sleep(2)
         shot("trial")
-        try said.joined(separator: "\n").write(to: place.appending(path: "trial.txt"), atomically: true, encoding: .utf8)
-        XCTAssertEqual(said.filter { $0.hasPrefix("動いた") }.count, 6, said.joined(separator: " | "))
+        let said = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertEqual(said.split(separator: "\n").filter { $0.hasPrefix("動いた") }.count, 6, said)
     }
 
     func test2TheRow() {

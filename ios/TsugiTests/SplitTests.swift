@@ -28,9 +28,24 @@ final class SplitTests: XCTestCase {
         print("filled", note, heads, pages)
         for p in pages {
             guard let h = heads.min(by: { abs($0.midX - p.midX) + abs($0.minY - p.minY) < abs($1.midX - p.midX) + abs($1.minY - p.minY) }) else { continue }
-            XCTAssertEqual(p.width, h.width, accuracy: 6, note)
+            // Beside the handle stand four buttons of 36 points.
+            XCTAssertEqual(p.width, h.width + 144, accuracy: 8, note)
             XCTAssertEqual(p.minX, h.minX, accuracy: 6, note)
         }
+    }
+
+    /// Every arrangement, measured by Tsugi itself: asking for each thing on the screen from
+    /// outside takes these Macs too long.
+    func test7EveryPaneMeasured() throws {
+        let file = URL(filePath: "/tmp/tsugi-shots/panes.txt")
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(at: file)
+        _ = start("panes")
+        for _ in 0..<130 where !FileManager.default.fileExists(atPath: file.path) { sleep(2) }
+        let said = try String(contentsOf: file, encoding: .utf8)
+        print(said)
+        XCTAssertFalse(said.contains("NG"), said)
+        XCTAssertGreaterThan(said.split(separator: "\n").count, 16, said)
     }
 
     /// A tab from the row to the right, another one under it, and a line pulled.
