@@ -125,7 +125,7 @@ final class Tab: NSObject, Identifiable {
     @ObservationIgnored private var asking = false
     @ObservationIgnored private var retried: URL?
     /// Where the page is on its way to, and since when. None: it can't simply be asked for again.
-    @ObservationIgnored private var aim: URL?
+    @ObservationIgnored private var ahead: URL?
     @ObservationIgnored private var began: Date?
     @ObservationIgnored private var curing: Task<Void, Never>?
     @ObservationIgnored private var cured: [Date] = []
@@ -891,7 +891,7 @@ extension Tab: WKNavigationDelegate {
         preferences.preferredContentMode = s.mobile == true ? .mobile : s.mobile == false ? .desktop : .recommended
         web.pageZoom = s.zoom ?? 1
         if kind != "back", !same(to, web.url) { turner.leaving() }
-        aim = to.scheme == "https" && (action.request.httpMethod ?? "GET") == "GET" ? to : nil
+        ahead = to.scheme == "https" && (action.request.httpMethod ?? "GET") == "GET" ? to : nil
         return (.allow, preferences)
     }
 
@@ -1014,7 +1014,7 @@ extension Tab: WKNavigationDelegate {
         // Taken from its place by one that has gone.
         if web.window == nil { made += 1 }
         listen()
-        if let since = began, since < .now - 12, underway, web.isLoading, let aim, retried != aim { retried = aim; fetchAnew(aim, since) }
+        if let since = began, since < .now - 12, underway, web.isLoading, let ahead, retried != ahead { retried = ahead; fetchAnew(ahead, since) }
         guard web.url == nil, !web.isLoading, let url, url.scheme != "about" else { idle = 0; return }
         idle += 1
         if idle == 2 { load(url) } else if idle > 4 { idle = 0; waiting = nil; trouble = "ページを開けませんでした。" }
