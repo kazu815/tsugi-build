@@ -37,6 +37,10 @@ jobs:
         # Above the numbers of the private builds, so that a newer one looks newer.
         run: mkdir -p build/screens && BUILD_NUMBER=$((400 + GITHUB_RUN_NUMBER)) tools/build-ipa.sh 2>&1 | tee build/screens/ipa.txt && tools/save.sh
         shell: bash -eo pipefail {0}
+      - if: "!cancelled() && steps.swift.outcome == 'success' && contains(env.WHAT, '[mac probe]')"
+        timeout-minutes: 12
+        run: tools/browser.sh probe 2>&1 | tee build/screens/probe.txt
+        shell: bash -eo pipefail {0}
       - if: "!cancelled() && steps.swift.outcome == 'success' && contains(env.WHAT, '[mac bench]')"
         timeout-minutes: 15
         run: |

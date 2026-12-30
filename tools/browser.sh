@@ -14,11 +14,41 @@ if [ "$1" = compile ]; then
   [ $ok = 0 ] || tail -25 build/compile.log
   exit $ok
 fi
+# Watches over the machine: what takes memory and time goes to load.txt, and an app that takes too
+# much is looked into and ended before it takes the machine with it.
+(set +e; while :; do
+  echo "== $(date +%T) $(sysctl -n vm.swapusage | cut -d' ' -f4-7) load $(sysctl -n vm.loadavg)"; ps -axo rss,%cpu,time,comm | sort -rn | awk 'NR<6 || /Tsugi.app\/Tsugi/' | sed 's#/.*/##'
+  ps -axo pid,rss,comm | awk '/Tsugi.app\/Tsugi/ {print $1, $2}' | while read -r p m; do
+    [ "$m" -gt 1800000 ] && { echo "TOO MUCH: $m"; t 20 sample "$p" 1 -file "build/screens/heavy-$(date +%s).txt" >/dev/null 2>&1; kill -9 "$p"; }; done
+  sleep 3; done) >>build/screens/load.txt 2>&1 & guard=$!
+trap 'kill $guard 2>/dev/null' EXIT
 udid=$(xcrun simctl list devices available | grep -F 'iPad (A' | head -1 | grep -oE '[0-9A-F-]{36}')
-[ -n "$udid" ] || udid=$(xcrun simctl list devices available | grep -F 'iPad' | head -1 | grep -oE '[0-9A-F-]{36}')
+[ -n "$udid" ] || # Watches over the machine: what takes memory and time goes to load.txt, and an app that takes too
+# much is looked into and ended before it takes the machine with it.
+(set +e; while :; do
+  echo "== $(date +%T) $(sysctl -n vm.swapusage | cut -d' ' -f4-7) load $(sysctl -n vm.loadavg)"; ps -axo rss,%cpu,time,comm | sort -rn | awk 'NR<6 || /Tsugi.app\/Tsugi/' | sed 's#/.*/##'
+  ps -axo pid,rss,comm | awk '/Tsugi.app\/Tsugi/ {print $1, $2}' | while read -r p m; do
+    [ "$m" -gt 1800000 ] && { echo "TOO MUCH: $m"; t 20 sample "$p" 1 -file "build/screens/heavy-$(date +%s).txt" >/dev/null 2>&1; kill -9 "$p"; }; done
+  sleep 3; done) >>build/screens/load.txt 2>&1 & guard=$!
+trap 'kill $guard 2>/dev/null' EXIT
+udid=$(xcrun simctl list devices available | grep -F 'iPad' | head -1 | grep -oE '[0-9A-F-]{36}')
 if ! xcrun simctl list devices booted | grep -q "$udid"; then
-  say boot; t 30 xcrun simctl boot "$udid"; t 150 xcrun simctl bootstatus "$udid" >/dev/null
+  say boot; tools/save.sh; t 30 xcrun simctl boot "$udid"; t 150 xcrun simctl bootstatus "$udid" >/dev/null
   t 20 xcrun simctl status_bar "$udid" override --time 9:41
+fi
+if [ "$1" = probe ]; then
+  # Only looks at how the app is doing by itself, a little at a time.
+  python3 shield/bench/server.py 8099 >/dev/null 2>&1 & server=$!
+  say booted; tools/save.sh
+  t 60 xcrun simctl install "$udid" "$app"; say installed; tools/save.sh
+  for args in "-demo home" "-demo browser -show start" "-demo browser -show page" "-demo browser -show film" "-demo browser -show rail"; do
+    n=$(echo "$args" | sed 's/.* //'); say "$args"; t 20 xcrun simctl terminate "$udid" $id 2>/dev/null
+    t 40 xcrun simctl launch "$udid" $id $args; sleep 8
+    p=$(pgrep -f 'Tsugi.app/Tsugi' | head -1); [ -n "$p" ] && t 20 sample "$p" 2 -file "build/screens/sample-$n.txt" >/dev/null 2>&1
+    t 20 xcrun simctl io "$udid" screenshot "build/screens/probe-$n.png" >/dev/null 2>&1; sips -Z 1300 -s format jpeg "build/screens/probe-$n.png" --out "build/screens/probe-$n.jpg" >/dev/null; rm -f "build/screens/probe-$n.png"
+    cp ~/Library/Logs/DiagnosticReports/Tsugi*.ips build/screens/ 2>/dev/null; tools/save.sh
+  done
+  kill $server; exit 0
 fi
 if [ "$1" = bench ]; then
   ONLY=${2:-} python3 shield/bench/server.py 8099 >build/screens/bench.txt 2>build/server.log & server=$!
@@ -54,7 +84,7 @@ if [ "$1" = film ]; then
   exit $bad
 fi
 shift
-python3 shield/bench/server.py 8099 >/dev/null 2>&1 & trap "kill $!" EXIT
+python3 shield/bench/server.py 8099 >/dev/null 2>&1 & trap "kill $! $guard" EXIT
 say install; t 60 xcrun simctl install "$udid" "$app"
 for one in "$@"; do
   name=${one%%:*}; wait=${one#*:}
