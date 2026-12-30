@@ -91,11 +91,27 @@ final class Look {
         withAnimation(.easeInOut(duration: 0.35)) { skin = new }
         UserDefaults.standard.set(new.rawValue, forKey: Self.key)
         for t in Browser.shared.tabs { t.dress() }
-        // iPadOS tells the person itself that the icon has changed.
-        if UIApplication.shared.supportsAlternateIcons, UIApplication.shared.alternateIconName != new.icon {
-            UIApplication.shared.setAlternateIconName(new.icon) { _ in }
+        icon()
+    }
+
+    /// The icon on the Home Screen follows; iPadOS tells the person itself that it has changed.
+    /// iPadOS holds the whole app still when it is asked for the icon's name, or for another icon,
+    /// before the last change is through. So Tsugi keeps the name itself and asks for one at a time.
+    private func icon() {
+        let want = skin.icon ?? "", app = UIApplication.shared, kept = UserDefaults.standard
+        guard !changing, app.supportsAlternateIcons, kept.string(forKey: Self.worn) != want else { return }
+        changing = true
+        app.setAlternateIconName(want.isEmpty ? nil : want) { wrong in
+            Task { @MainActor in
+                self.changing = false
+                guard wrong == nil else { return }
+                kept.set(want, forKey: Self.worn)
+                if (self.skin.icon ?? "") != want { self.icon() }
+            }
         }
     }
+    @ObservationIgnored private var changing = false
+    private static let worn = "skin.icon"
 
     // MARK: What lies behind the glass
 
