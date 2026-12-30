@@ -190,7 +190,20 @@ final class Browser {
     @ObservationIgnored private var since = Date.distantPast
 
     func carry(_ c: Carried) { carried = c; carrier = UUID(); since = .now }
-    func letGo() { withAnimation(.spring(duration: 0.35)) { landing = nil; nest = nil }; carried = nil; over?.wait.cancel(); over = nil }
+    func letGo() {
+        withAnimation(.spring(duration: 0.35)) { emptyHand() }
+        // Should the screen have missed it, it looks once more.
+        Task { try? await Task.sleep(for: .milliseconds(120)); beat += 1 }
+    }
+    private func emptyHand() {
+        if landing != nil { landing = nil }
+        if nest != nil { nest = nil }
+        if carried != nil { carried = nil }
+        over?.wait.cancel()
+        over = nil
+    }
+    /// Counts up to have everything that shows what is carried drawn anew.
+    private(set) var beat = 0
     /// A link that was pressed but never lifted is forgotten.
     var carrying: Bool { carried != nil && since > .now - 60 }
     /// The tab a finger carries.
@@ -207,7 +220,7 @@ final class Browser {
     func hover(_ p: CGPoint, in size: CGSize) {
         guard carrying, let lander, let new = panes?.landing(lander, at: p, in: size) else { return landing = nil }
         if new.frame != landing?.frame {
-            UISelectionFeedbackGenerator().selectionChanged()
+            Buzz.tick()
             withAnimation(.spring(duration: 0.38, bounce: 0.22)) { landing = new }
         }
     }
@@ -229,8 +242,12 @@ final class Browser {
 
     private func settle(_ p: Panes, on t: Tab) {
         Pulse.shared.at("分割")
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        Buzz.hit(.medium)
         withAnimation(.spring(duration: 0.5, bounce: 0.24)) {
+            // Together with the new places. As a change of its own right after this one it was lost
+            // to the screen: SwiftUI, finishing the first, looked at the mark while it was just
+            // being taken away, saw the old one, and was never told again.
+            emptyHand()
             panes = p
             kept.drop(p.all)
             gather(p)
@@ -349,7 +366,7 @@ final class Browser {
             over = (n.id, at < 0.5 ? 0 : 1, false, Task { [weak self] in
                 if case .tabs = n { try? await Task.sleep(for: .milliseconds(450)) } else { try? await Task.sleep(for: .milliseconds(120)) }
                 guard let self, !Task.isCancelled, self.takes(n) else { return }
-                UISelectionFeedbackGenerator().selectionChanged()
+                Buzz.tick()
                 withAnimation(.easeOut(duration: 0.18)) { self.nest = n.id }
                 // A shut folder opens for a finger that waits on it.
                 guard case .folder(let f, _) = n, !f.open else { return }
@@ -369,7 +386,7 @@ final class Browser {
         if nest == n.id { withAnimation(.easeOut(duration: 0.18)) { nest = nil } }
     }
     func nested(_ n: Shelf.Node) {
-        withAnimation(.spring(duration: 0.35, bounce: 0.2)) { if nest == n.id { tuck(into: n) } else if over?.done == false { shift(to: n) } }
+        withAnimation(.spring(duration: 0.35, bounce: 0.2)) { if nest == n.id { tuck(into: n) } else if over?.done == false { shift(to: n) }; emptyHand() }
         letGo()
     }
 
@@ -385,7 +402,7 @@ final class Browser {
 
     private func tuck(into n: Shelf.Node) {
         guard let loaded, takes(n) else { return }
-        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        Buzz.hit(.medium)
         sort(Order.moved(tabs.map(\.id), loaded, to: n.tabs))
         switch (carried, n) {
         case (.folder(let f), .folder(let to, _)): shelf.put(folder: f, in: to.id)

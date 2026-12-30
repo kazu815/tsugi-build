@@ -10,6 +10,8 @@ enum Bench {
     static let port = UInt16(UserDefaults.standard.integer(forKey: "bench"))
     static var on: Bool { port != 0 }
     static var said: [String] = []
+    /// Whether the mark for a drop is on the screen, whatever the browser thinks.
+    static var mark = false
     private static let store = WKWebsiteDataStore.nonPersistent()
 
     static func adjust(_ c: WKWebViewConfiguration) {
@@ -206,6 +208,7 @@ extension Demo {
             func measure(_ name: String, _ many: Int) async {
                 await wait(5)
                 if browser.landing != nil || browser.carrying { said.append("NG \(name): still carrying") }
+                if Bench.mark { said.append("NG \(name): the mark is still on the screen") }
                 if browser.seen.count != many { said.append("NG \(name): \(browser.seen.count) panes, not \(many)") }
                 for t in browser.seen where !t.empty {
                     guard let web = t.web, let stand = t.stand else { said.append("NG \(name): no page"); continue }

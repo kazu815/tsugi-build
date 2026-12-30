@@ -831,7 +831,10 @@ extension Tab {
         c.afterScreenUpdates = false
         guard let image = try? await web.takeSnapshot(configuration: c), self.web === web, let r = Roof(image) else { return }
         if roof != r { roof = r }
-        web.underPageBackgroundColor = top ? r.color : UIColor(Theme.bottom)
+        let under = top ? r.color : UIColor(Theme.bottom)
+        web.underPageBackgroundColor = under
+        // A page that isn't opaque shows this one there.
+        web.backgroundColor = under
     }
 }
 

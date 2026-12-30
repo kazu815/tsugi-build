@@ -96,7 +96,7 @@ struct Floater<C: View>: View {
                 drawn = want
                 let all = forms.merging(measured) { $1 }, new = Seat.nearest(want, all, in: room.size), old = seat ?? s
                 guard new.form != old.form || abs(new.scale - old.scale) > 0.004 else { return }
-                if new.form != old.form { UISelectionFeedbackGenerator().selectionChanged() }
+                if new.form != old.form { Buzz.tick() }
                 // The upper left corner stays where it is.
                 let size = all[new.form] ?? whole, w = size.width * new.scale, h = min(room.height, size.height * new.scale)
                 let corner = CGPoint(x: anchor.x, y: anchor.y), c = Seat.fit(CGPoint(x: corner.x + w / 2, y: corner.y + h / 2), CGSize(width: w, height: h), in: room)
