@@ -13,7 +13,7 @@ jobs:
     if: contains(github.event.head_commit.message, '[mac')
     runs-on: xcode-27
     timeout-minutes: 120
-    env: {WHAT: "${{ github.event.head_commit.message }}"}
+    env: {WHAT: "${{ github.event.head_commit.message }}", TOKEN: "${{ github.token }}"}
     steps:
       - uses: actions/checkout@v7
       - run: test -s tools/seal.pem
@@ -32,24 +32,22 @@ jobs:
         timeout-minutes: 25
         run: mkdir -p build/screens && tools/browser.sh compile 2>&1 | tee build/screens/compile.txt
         shell: bash -eo pipefail {0}
-      - if: contains(env.WHAT, '[mac film]')
+      - if: "!cancelled() && steps.swift.outcome == 'success' && contains(env.WHAT, '[mac ipa]')"
         timeout-minutes: 25
-        run: tools/browser.sh film 2>&1 | tee build/screens/film.txt
+        # Above the numbers of the private builds, so that a newer one looks newer.
+        run: mkdir -p build/screens && BUILD_NUMBER=$((400 + GITHUB_RUN_NUMBER)) tools/build-ipa.sh 2>&1 | tee build/screens/ipa.txt && tools/save.sh
         shell: bash -eo pipefail {0}
       - if: "!cancelled() && steps.swift.outcome == 'success' && contains(env.WHAT, '[mac bench]')"
         timeout-minutes: 15
         run: |
-          tools/browser.sh bench "$(echo "$WHAT" | sed -n 's/^only: //p')"
-      - if: "!cancelled() && steps.swift.outcome == 'success' && contains(env.WHAT, '[mac ipa]')"
-        timeout-minutes: 25
-        # Above the numbers of the private builds, so that a newer one looks newer.
-        run: mkdir -p build/screens && BUILD_NUMBER=$((400 + GITHUB_RUN_NUMBER)) tools/build-ipa.sh 2>&1 | tee build/screens/ipa.txt
+          ok=0; tools/browser.sh bench "$(echo "$WHAT" | sed -n 's/^only: //p')" || ok=1
+          tools/save.sh
+          exit $ok
+      - if: "!cancelled() && steps.swift.outcome == 'success' && contains(env.WHAT, '[mac film]')"
+        timeout-minutes: 55
+        run: |
+          tools/browser.sh film $(echo "$WHAT" | sed -n 's/^tests: //p') 2>&1 | tee build/screens/film.txt
         shell: bash -eo pipefail {0}
       - if: always()
         timeout-minutes: 8
-        env: {TOKEN: "${{ github.token }}"}
-        run: |
-          tools/seal.sh build/sealed
-          cd build/sealed && echo "${{ github.run_id }}" > run.txt && git init -q -b out && git add -A
-          git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Run ${{ github.run_id }}"
-          git push -qf "https://x-access-token:$TOKEN@github.com/${{ github.repository }}" out
+        run: tools/save.sh

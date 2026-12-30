@@ -33,23 +33,25 @@ if [ "$1" = bench ]; then
   exit $ok
 fi
 if [ "$1" = film ]; then
-  # A walk through the browser, filmed, that also opens the signing screen and comes back.
+  # Test by test, each with its own time, and what there is goes out after each: when the whole
+  # machine stops, which has happened, only the test at hand is lost, and it is clear which one.
   python3 shield/bench/server.py 8099 >/dev/null 2>&1 & server=$!
-  t 420 xcodebuild test-without-building -project ios/Tsugi.xcodeproj -scheme Tsugi -destination "id=$udid" \
-    -derivedDataPath build/dd -only-testing:TsugiTests/SidewaysTests -only-testing:TsugiTests/SplitTests -only-testing:TsugiTests/OrderTests >build/tests.log 2>&1; sides=$?
-  for f in /tmp/tsugi-shots/*.png; do sips -Z 1500 -s format jpeg -s formatOptions 85 "$f" --out "build/screens/$(basename "$f" .png).jpg" >/dev/null; done
-  grep -E "Test Case.*(passed|failed)|error:" build/tests.log | cut -c1-300
-  xcrun simctl io "$udid" recordVideo --codec h264 --force build/screens/walk.mp4 & film=$!
-  t 520 xcodebuild test-without-building -project ios/Tsugi.xcodeproj -scheme Tsugi -destination "id=$udid" \
-    -derivedDataPath build/dd -only-testing:TsugiTests/WalkTests -only-testing:TsugiTests/SkinTests >build/tests.log 2>&1; ok=$?
-  for f in /tmp/tsugi-shots/{skin,turn}-*.png; do sips -Z 1500 -s format jpeg -s formatOptions 85 "$f" --out "build/screens/$(basename "$f" .png).jpg" >/dev/null; done
-  kill -INT $film; wait $film; kill $server
-  t 60 avconvert --source build/screens/walk.mp4 --output build/screens/walk.m4v --preset Preset1920x1080 --replace >/dev/null 2>&1 && rm build/screens/walk.mp4
-  grep -E "Test Case.*(passed|failed)|error:" build/tests.log | cut -c1-300
-  t 150 xcodebuild test-without-building -project ios/Tsugi.xcodeproj -scheme Tsugi -destination "id=$udid" \
-    -derivedDataPath build/dd -only-testing:TsugiTests/RingTests/test2SpinningStartsItOnce >build/tests.log 2>&1 || ok=1
-  grep -E "Test Case.*(passed|failed)|error:" build/tests.log | cut -c1-300
-  exit $((ok | sides))
+  bad=0; shift
+  [ $# -gt 0 ] || set -- OrderTests:120 SplitTests/test1DragATabBeside:150 SplitTests/test2DragALinkBeside:120 SplitTests/test3FourAndTheSameSiteTwice:120 \
+    SplitTests/test4Tapping:120 SplitTests/test5TheColumn:180 SidewaysTests/test1Sideways:300 SidewaysTests/test2Turning:120 SidewaysTests/test3Windows:240 SidewaysTests/test4Upload:120 \
+    WalkTests:240 RingTests/test2SpinningStartsItOnce:150 SkinTests/test3Choosing:90 SkinTests/test1Looks:300 SkinTests/test2Turns:180
+  for one in "$@"; do
+    name=${one%%:*}; say "$name"; echo "$(date +%T) $name" >> build/screens/order.txt; tools/save.sh
+    case $name in SkinTests/test2*) xcrun simctl io "$udid" recordVideo --codec h264 --force build/screens/turns.mp4 & film=$!;; esac
+    t "${one#*:}" xcodebuild test-without-building -project ios/Tsugi.xcodeproj -scheme Tsugi -destination "id=$udid" \
+      -derivedDataPath build/dd -only-testing:"TsugiTests/$name" >build/tests.log 2>&1 || { bad=1; echo "  $name didn't pass"; tail -c 60000 build/tests.log > "build/screens/${name//\//-}.log"; }
+    [ -z "${film:-}" ] || { kill -INT $film; sleep 4; kill -9 $film 2>/dev/null; film=; }
+    grep -E "Test Case.*(passed|failed)|error:|crash" build/tests.log | cut -c1-300 | sort -u
+    for f in /tmp/tsugi-shots/*.png; do [ -f "$f" ] && sips -Z 1500 -s format jpeg -s formatOptions 85 "$f" --out "build/screens/$(basename "$f" .png).jpg" >/dev/null && rm "$f"; done
+    cp ~/Library/Logs/DiagnosticReports/Tsugi*.ips build/screens/ 2>/dev/null
+  done
+  kill $server; tools/save.sh
+  exit $bad
 fi
 shift
 python3 shield/bench/server.py 8099 >/dev/null 2>&1 & trap "kill $!" EXIT
