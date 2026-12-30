@@ -30,7 +30,7 @@ def choose(t, which):
     t.js(f"(()=>{{const e=new MouseEvent('click',{{bubbles:true,cancelable:true,composed:true}});e.bench=true;document.getElementById('{which}').dispatchEvent(e)}})();0", WORLD)
 
 t = start(); choose(t, "a"); spin(0.12); shot(t, "1-rising")
-cover = "[...document.documentElement.children].find(x=>x.shadowRoot)"
+cover = "[...document.documentElement.children].find(x=>x.shadowRoot&&!x.className)"
 ok("開く時、新しいページが下から上がってくる", t.js(f"(c=>!!c&&c.shadowRoot.querySelector('.p.up')&&c.shadowRoot.querySelector('h1').textContent)({cover})", WORLD) == "山の朝の映像")
 spin(0.35); shot(t, "2-waiting"); spin(2.2)
 ok("本物が出たら覆いが消える", t.js(f"!{cover}&&location.search", WORLD) == "?v=aaaaaaaaaaa", t.js(f"[!{cover},location.search]", WORLD))
@@ -61,6 +61,20 @@ ok("小窓を押すと戻る", t.js("(r=>Math.round(r.width)===560&&Math.round(r
 choose(t, "b"); spin(0.15); shot(t, "8-changing")
 ok("別の動画を押すと、前のはすぐ止まり、題名が替わる", t.js(f"[v.paused,{cover}?.shadowRoot.querySelector('h1').textContent,!!{cover}?.shadowRoot.querySelector('.p.now')]", WORLD) == [True, "海の夕方の映像", True], t.js(f"[v.paused,{cover}?.shadowRoot.querySelector('h1')?.textContent]", WORLD))
 spin(2.5); ok("新しい動画が流れ、覆いは消える", t.js(f"[!{cover},v.paused,location.search]", WORLD) == [True, False, "?v=bbbbbbbbbbb"], t.js(f"[!{cover},v.paused,location.search]", WORLD))
+# Two columns
+rect = lambda q: t.js(f"(r=>[Math.round(r.left),Math.round(r.top),Math.round(r.width),Math.round(r.bottom)])(document.querySelector('{q}').getBoundingClientRect())")
+spin(0.5); p0 = rect("#movie_player")
+t.js("document.querySelector('#secondary').scrollTop=900;document.querySelector('#under').scrollTop=200;0"); spin(0.3)
+ok("右の一覧と左の説明が別々に動き、動画は動かない", rect("#movie_player") == p0 and t.js("[document.querySelector('#secondary').scrollTop,document.querySelector('#under').scrollTop,scrollY,document.documentElement.scrollHeight<=innerHeight+1]") == [900, 200, 0, True], [rect("#movie_player"), p0, t.js("[document.querySelector('#secondary').scrollTop,document.querySelector('#under').scrollTop,scrollY,document.documentElement.scrollHeight,innerHeight]")])
+t.js("document.querySelector('#under').scrollTop=9999;0"); spin(0.3); shot(t, "91-door")
+door = "[...document.querySelectorAll('.tsugi-door')][0].shadowRoot.querySelector('button')"
+ok("入口に件数と最初のコメント", t.js(f"{door}.textContent", WORLD) == "コメント1,234最初のコメントです", t.js(f"{door}.textContent", WORLD))
+click = lambda b: t.js(f"(()=>{{const e=new MouseEvent('click',{{bubbles:true,cancelable:true,composed:true}});e.bench=true;{b}.dispatchEvent(e)}})();0", WORLD)
+click(door); spin(0.3); shot(t, "92-talk"); s, c = rect("#secondary"), rect("#comments")
+ok("押すと右にコメントが出る", abs(c[0] - s[0]) < 3 and abs(c[2] - s[2]) < 3 and c[1] == s[1] + 48 and t.js("getComputedStyle(comments).visibility") == "visible" and rect("#movie_player") == p0, [s, c])
+t.js("comments.scrollTop=700;0"); ok("コメントだけが動く", t.js("[comments.scrollTop,scrollY]") == [700, 0])
+click("document.querySelector('.tsugi-head').shadowRoot.querySelector('button')"); spin(0.3)
+ok("閉じると一覧が元の位置で戻る", t.js("[getComputedStyle(comments).visibility,getComputedStyle(document.querySelector('#secondary')).visibility,document.querySelector('#secondary').scrollTop]") == ["hidden", "visible", 900])
 t.js("go('touchstart',300,600);0", WORLD); ok("動画の外はページのもの", t.js("go('touchmove',300,700)", WORLD) is False)
 ok("ページからは見えない", t.js("typeof tsugiOpened+typeof tsugiTube+typeof tsugiStart") == "undefined" * 3)
 print(f"\n{bad} failed"); sys.exit(bool(bad))

@@ -39,6 +39,15 @@
         [${HERE}] .ytp-chrome-bottom,[${HERE}] .ytp-chrome-top,[${HERE}] .ytp-gradient-bottom,[${HERE}] .ytp-gradient-top,[${HERE}] .ytp-bezel,[${HERE}] .ytp-bezel-text-wrapper,[${HERE}] .ytp-doubletap-ui-legacy,[${HERE}] .ytp-cued-thumbnail-overlay .ytp-large-play-button{opacity:0!important;pointer-events:none!important}
         [${HERE}] .ytp-settings-menu{top:56px!important;bottom:auto!important;right:12px!important;max-height:calc(100% - 70px)!important;z-index:80!important}
         [${HERE}="bare"] .caption-window.ytp-caption-window-bottom{margin-bottom:12px!important}
+        [data-tsugi-split]{overflow:hidden!important}
+        [data-tsugi-split]>body{overflow:hidden!important;height:100vh!important;min-height:0!important;position:relative!important}
+        [data-tsugi-left]{display:flex!important;flex-direction:column!important;height:var(--tsugi-high)!important;min-height:0!important;overflow:hidden!important}
+        [data-tsugi-left]>*{flex:none}
+        [data-tsugi-below]{flex:1 1 0!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain!important;padding-bottom:28px!important}
+        [data-tsugi-right]{height:var(--tsugi-high)!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain!important;padding-bottom:28px!important;box-sizing:border-box!important}
+        [data-tsugi-talk]{position:fixed!important;box-sizing:border-box!important;margin:0!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain!important;padding:0 12px 28px!important;background:var(--tsugi-bg)!important;z-index:2005!important}
+        [data-tsugi-talk="shut"]{visibility:hidden!important;opacity:0!important;pointer-events:none!important}
+        [data-tsugi-split="talk"] [data-tsugi-right]{visibility:hidden!important}
         [data-tsugi-docked]{position:fixed!important;z-index:2100!important;margin:0!important;border-radius:28px!important;overflow:hidden!important;box-shadow:0 12px 40px #000a!important}`);
     const dress = () => { if (!document.adoptedStyleSheets.includes(sheet)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; };
 
@@ -389,8 +398,7 @@
             const two = innerWidth >= 1000, w = innerWidth - (two ? 24 * 3 + 402 : 48);
             return { v: [24, top + 24, w, w * 9 / 16], h: [24, top + 24 + w * 9 / 16 + 12, w], s: two ? [24 * 2 + w, top + 24, 402] : null };
         })();
-        const paint = [document.querySelector('ytd-app'), document.body, document.documentElement].map(x => x && /\d+/.test(getComputedStyle(x).backgroundColor) && getComputedStyle(x).backgroundColor.match(/[\d.]+/g).map(Number)).find(c => c && c[3] !== 0);
-        const dark = document.documentElement.hasAttribute('dark') || !!paint && paint[0] + paint[1] + paint[2] < 380;
+        const dark = paints();
         const host = el('div'), root = host.attachShadow({ mode: 'closed' }), look = new CSSStyleSheet();
         look.replaceSync(COVER); root.adoptedStyleSheets = [look];
         host.style.top = `${top}px`;
@@ -425,13 +433,108 @@
         }, 80) };
     };
 
+    // ---- Two columns that move by themselves, and the comments beside the film ----
+    // The film stands still. Below it the title and the words about it move, on the right the list;
+    // the comments come over that list. YouTube's elements stay where they are in the page, so that
+    // everything in them goes on working: only their place on the screen is another.
+
+    const TALK = `
+        :host{all:initial;display:block;font:14px/20px -apple-system,system-ui,sans-serif;color:var(--fg)}
+        button{all:unset;box-sizing:border-box;cursor:pointer;-webkit-tap-highlight-color:transparent}
+        .door{display:block;width:100%;background:var(--g);border-radius:12px;padding:11px 14px;margin:12px 0}
+        .door:active,.head button:active{opacity:.6}
+        b{font-weight:700}.n{opacity:.65;margin-left:8px}
+        p{margin:5px 0 0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+        .head{position:fixed;display:flex;align-items:center;height:48px;box-sizing:border-box;padding:0 4px 0 14px;background:var(--bg);z-index:2006;font-size:17px}
+        .head span{flex:1}
+        .head button{width:44px;height:44px;display:grid;place-items:center}
+        svg{width:22px;height:22px;fill:var(--fg)}`;
+    let split = null, tried = false;
+    const paints = () => {
+        const c = [document.querySelector('ytd-app'), document.body, document.documentElement].map(x => x && getComputedStyle(x).backgroundColor.match(/[\d.]+/g)?.map(Number)).find(c => c && c[3] !== 0);
+        return document.documentElement.hasAttribute('dark') || !!c && c[0] + c[1] + c[2] < 380;
+    };
+    const tint = e => { const d = paints(); for (const [k, v] of [['--bg', d ? '#0f0f0f' : '#fff'], ['--fg', d ? '#f1f1f1' : '#0f0f0f'], ['--g', d ? '#272727' : '#f2f2f2']]) e.style.setProperty(k, v); return d; };
+    const childWith = (parent, inside) => [...parent.children].find(c => c === inside || c.contains(inside)) ?? null;
+    const unsplit = () => {
+        if (!split) return;
+        for (const n of ['left', 'below', 'right', 'talk']) for (const e of document.querySelectorAll(`[data-tsugi-${n}]`)) e.removeAttribute(`data-tsugi-${n}`);
+        document.documentElement.removeAttribute('data-tsugi-split');
+        for (const s of ['left', 'top', 'width', 'height']) if (split.talk) split.talk.style[s] = '';
+        split.door.remove(); split.head.remove();
+        split = null;
+    };
+    const divide = () => {
+        const flexy = document.querySelector('ytd-watch-flexy'), title = flexy?.querySelector('ytd-watch-metadata'), film = flexy?.querySelector('#movie_player');
+        if (!on() || !film || !title || !title.offsetHeight || document.fullscreenElement) return unsplit();
+        if (flexy.hasAttribute('theater') && !tried) { tried = true; press('.ytp-size-button'); return; }
+        const left = title.closest('#primary-inner') ?? title.closest('#primary');
+        const below = left && childWith(left, title), top = left && childWith(left, film);
+        // Built in another way than it's known: then the page stays one piece.
+        if (!below || !top || below === top || flexy.hasAttribute('theater')) return unsplit();
+        const right = [...flexy.querySelectorAll('#secondary')].find(e => e.offsetWidth > 100 && !left.contains(e)) ?? null;
+        const talk = flexy.querySelector('ytd-comments#comments,ytd-comments');
+        if (!split) {
+            const make = cls => { const host = el('div'), root = host.attachShadow({ mode: 'closed' }), look = new CSSStyleSheet(); look.replaceSync(TALK); root.adoptedStyleSheets = [look]; host.className = cls; return [host, root]; };
+            const [door, dr] = make('tsugi-door'), [head, hr] = make('tsugi-head');
+            const tapped = f => e => { if (e.isTrusted || e.bench) { e.preventDefault(); e.stopPropagation(); f(); } };
+            const b = el('button', 'door', el('b', '', 'コメント'), el('span', 'n'), el('p'));
+            b.setAttribute('aria-label', 'コメントを横に開く'); b.addEventListener('click', tapped(() => talkTo(true)));
+            const x = el('button', '', icon(PATHS.close)); x.setAttribute('aria-label', 'コメントを閉じる'); x.addEventListener('click', tapped(() => talkTo(false)));
+            const h = el('div', 'head', el('span', '', el('b', '', 'コメント'), el('span', 'n')), x);
+            dr.append(b); hr.append(h);
+            split = { door, head, b, h, open: false, id: '' };
+            document.documentElement.append(head);
+            scrollTo(0, 0);
+        }
+        Object.assign(split, { left, below, right, talk });
+        const mark = (e, n, v = '') => { if (e && e.getAttribute(`data-tsugi-${n}`) !== v) e.setAttribute(`data-tsugi-${n}`, v); };
+        mark(document.documentElement, 'split', split.open ? 'talk' : 'on');
+        mark(left, 'left'); mark(below, 'below'); mark(right, 'right');
+        const high = Math.max(200, innerHeight - Math.max(0, left.getBoundingClientRect().top + scrollY));
+        document.documentElement.style.setProperty('--tsugi-high', `${Math.round(high)}px`);
+        const dark = tint(split.door); tint(split.head);
+        document.documentElement.style.setProperty('--tsugi-bg', dark ? '#0f0f0f' : '#fff');
+        const after = childWith(below, title);
+        if (split.door.previousSibling !== after) after.after(split.door);
+        split.door.style.display = talk ? 'block' : 'none';
+        const id = new URLSearchParams(location.search).get('v') ?? '';
+        if (id !== split.id) { split.id = id; split.open = false; below.scrollTop = 0; if (right) right.scrollTop = 0; if (talk) talk.scrollTop = 0; }
+        lie();
+        tell();
+    };
+    // Where the comments lie: over the list, or, with one column, over everything below the film.
+    const lie = () => {
+        const { talk, head, h, open, right, below } = split, r = (right ?? below).getBoundingClientRect();
+        head.style.display = open ? 'block' : 'none';
+        if (!talk) return;
+        const v = open ? 'open' : 'shut';
+        if (talk.getAttribute('data-tsugi-talk') !== v) talk.setAttribute('data-tsugi-talk', v);
+        const want = { left: r.left, top: r.top + (open ? 48 : 0), width: r.width, height: Math.max(80, innerHeight - r.top - (open ? 48 : 0)) };
+        Object.assign(h.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px` });
+        const set = (x, y) => { const s = { left: `${Math.round(x)}px`, top: `${Math.round(y)}px`, width: `${Math.round(want.width)}px`, height: `${Math.round(want.height)}px` }; for (const k in s) if (talk.style[k] !== s[k]) talk.style[k] = s[k]; };
+        set(want.left + (split.ox ?? 0), want.top + (split.oy ?? 0));
+        // A box around it may shift what is fixed; what is measured counts.
+        const got = talk.getBoundingClientRect();
+        if (Math.abs(got.left - want.left) > 1.5 || Math.abs(got.top - want.top) > 1.5) { split.ox = (split.ox ?? 0) + want.left - got.left; split.oy = (split.oy ?? 0) + want.top - got.top; set(want.left + split.ox, want.top + split.oy); }
+    };
+    const tell = () => {
+        const { talk, b, h } = split;
+        const n = (talk?.querySelector('#count')?.textContent.match(/[\d,.]+\s*[万億KMk]?/) ?? [''])[0].trim();
+        const one = talk?.querySelector('#content-text')?.textContent.replace(/\s+/g, ' ').trim().slice(0, 160) ?? '';
+        for (const e of [b.querySelector('.n'), h.querySelector('.n')]) if (e.textContent !== n) e.textContent = n;
+        const p = b.querySelector('p');
+        if (p.textContent !== one) { p.textContent = one; p.style.display = one ? '' : 'none'; }
+    };
+    const talkTo = open => { if (!split) return; split.open = open; divide(); };
+
     let due = 0;
-    const soon = () => { due ||= setInterval(() => { clearInterval(due); due = 0; settle(); }, 200); };
+    const soon = () => { due ||= setInterval(() => { clearInterval(due); due = 0; settle(); divide(); }, 200); };
     new MutationObserver(soon).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
-    document.addEventListener('fullscreenchange', () => { state(); tick(); });
-    addEventListener('resize', () => { if (dock) grow(); });
+    document.addEventListener('fullscreenchange', () => { state(); tick(); divide(); });
+    addEventListener('resize', () => { if (dock) grow(); if (split) { split.ox = split.oy = 0; } divide(); });
     addEventListener('popstate', () => { if (dock) grow(); uncover(); });
     document.addEventListener('yt-navigate-finish', () => { if (dock) grow(); settle(); setTimeout(measure, 1500); });
-    setInterval(() => { if (!document.hidden) { settle(); if (dock && !on()) grow(); } }, 1000);
+    setInterval(() => { if (!document.hidden) { settle(); divide(); if (dock && !on()) grow(); } }, 1000);
     settle();
 })();
