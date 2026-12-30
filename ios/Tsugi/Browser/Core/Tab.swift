@@ -103,6 +103,7 @@ final class Tab: NSObject, Identifiable {
     @ObservationIgnored var opener: UUID?
     /// Where the last finger came down on the page.
     @ObservationIgnored var touch = CGPoint.zero
+    @ObservationIgnored private var pace: Double?
     @ObservationIgnored private var sizing = 0
     @ObservationIgnored private var narrow = false
     /// Magnified by the person: not undone while they look.
@@ -416,6 +417,15 @@ final class Tab: NSObject, Identifiable {
                 playing = new
                 if was != new.playing { browser.conduct() }
             }
+        case "pace":
+            // The speed the person chose goes on from film to film on this site. Of a private tab
+            // nothing is written down.
+            if let r = (m["set"] as? NSNumber)?.doubleValue {
+                guard (0.1...16).contains(r) else { return nil }
+                if secret { pace = r } else { Memory.shared.change(site) { $0.pace = r == 1 ? nil : r } }
+                return nil
+            }
+            return secret ? pace : Memory.shared.site(site).pace ?? 1
         case "live":
             if web?.window != nil { browser.say(Notice(kind: .word, words: "ライブに追いつきました。1倍に戻します")) }
         case "frame":

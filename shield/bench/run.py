@@ -42,6 +42,7 @@ FRAMES = ("unknown-widgets.com", "ad.doubleclick.net")
 WORLD = "tsugi"
 window = Gtk.Window(default_width=1000, default_height=760, decorated=False); window.present()
 
+PACE = [1]
 class Tab:
     def __init__(self, level="strong"):
         self.level, self.url, self.said, self.windows, self.touched, self.thin, self.tally, self.wall, self.moving = level, "", [], 0, None, False, {}, False, True
@@ -101,6 +102,9 @@ class Tab:
         elif m["t"] == "window": self.said.append(("stop", "window", m["to"]))
         elif m["t"] == "start": self.starts += 1
         elif m["t"] == "video": self.video = m["state"]
+        elif m["t"] == "pace":
+            if "set" in m: PACE[0] = m["set"]
+            else: out = PACE[0]
         elif m["t"] == "rapid": self.hits += m["hits"]
         elif m["t"] == "aim": self.aimed = (m["x"], m["y"])
         elif m["t"] == "wall": self.wall = True

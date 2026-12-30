@@ -20,6 +20,8 @@ struct SiteSettings: Codable, Equatable {
     var level: Level?
     var dark: Bool?
     var zoom: Double?
+    /// How fast its films play.
+    var pace: Double?
     var mobile: Bool?
     /// Selectors the person chose to hide.
     var hidden: [String] = []
