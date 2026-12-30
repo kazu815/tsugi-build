@@ -18,9 +18,9 @@ struct StartPage: View {
         GeometryReader { space in
             let wide = space.size.width > 700, high = space.size.height
             ScrollView {
-                if space.size.flat {
-                    // The time on the left, where to go on the right.
-                    HStack(spacing: 0) {
+                if space.size.flat, space.size.width > 640 {
+                    // The time on the left, where to go on the right. Neither side touches the line.
+                    HStack(spacing: 30) {
                         VStack(spacing: high * 0.07) {
                             clock(min(118, space.size.width * 0.088, high * 0.2))
                             stats
@@ -32,7 +32,7 @@ struct StartPage: View {
                             .opacity(shown ? 0.9 : 0).animation(.easeOut(duration: 0.7), value: shown)
                         VStack(spacing: 30) {
                             slab
-                            marks(space.size.width * 0.5 - 72, true)
+                            marks(space.size.width * 0.5 - 102, true)
                             preparing
                         }
                         .frame(maxWidth: .infinity)
