@@ -55,6 +55,10 @@ final class Tab: NSObject, Identifiable {
     var stopped: Int { tally.values.reduce(0, +) }
     var playing: Playing?
     var trouble: String?
+    /// Since when there is nothing to see although a page was asked for.
+    var waiting: Date?
+    /// Counts the views made for this tab and those that lost their place, so that the screen takes up the right one.
+    private(set) var made = 0
     /// The page asked for the blocker to be switched off.
     var wall = false
     var picking = false
@@ -68,6 +72,14 @@ final class Tab: NSObject, Identifiable {
     @ObservationIgnored private(set) lazy var turner = Turner(self)
 
     @ObservationIgnored private(set) var web: WKWebView?
+    /// The newest place on screen for the page. An older one that is just fading away must not take it back.
+    @ObservationIgnored weak var stand: UIView?
+    /// Asked for by Tsugi and not yet judged.
+    @ObservationIgnored private var asked = false
+    @ObservationIgnored private var idle = 0
+    /// It became a download or was stopped on purpose: nothing more will come.
+    @ObservationIgnored private var settled = false
+    @ObservationIgnored private var ends: [Date] = []
     /// Where the video is.
     @ObservationIgnored private var stage: WKFrameInfo?
     @ObservationIgnored private var asleep: Data?
@@ -82,6 +94,8 @@ final class Tab: NSObject, Identifiable {
     /// An address Tsugi itself opens: typed, tapped in a list or said yes to.
     @ObservationIgnored private var own: URL?
     @ObservationIgnored private var underway = false
+    /// iOS ended the page's process while nobody was looking.
+    @ObservationIgnored private var ended = false
     @ObservationIgnored private var guarded: Set<String> = []
     @ObservationIgnored private var tools = false
     @ObservationIgnored private var frames: [WKFrameInfo] = []
@@ -141,7 +155,7 @@ final class Tab: NSObject, Identifiable {
     @discardableResult
     func wake(_ settings: WKWebViewConfiguration? = nil) -> WKWebView {
         used = .now
-        if let web { return web }
+        if let web { if ended { revive() }; return web }
         let c = settings ?? Self.settings(secret: secret)
         // A window's settings come with its opener's line to the app. Each tab gets its own.
         c.userContentController = WKUserContentController()
@@ -166,14 +180,20 @@ final class Tab: NSObject, Identifiable {
             web.observe(\.url) { [weak self] w, _ in MainActor.assumeIsolated { self?.moved(w) } },
         ]
         self.web = web
+        made += 1
         if settings == nil {
+            if url != nil { waiting = .now }
             if let asleep {
                 self.asleep = nil
                 Task {
                     await Shield.shared.prepare()
+                    guard self.web === web else { return }
                     equip(url)
-                    own = url
+                    (own, asked) = (url, true)
                     web.interactionState = asleep
+                    // What was kept may hold no page at all, for one that was left before it came.
+                    try? await Task.sleep(for: .seconds(1))
+                    if self.web === web, web.url == nil, !web.isLoading, let url { load(url) }
                 }
             } else if let url {
                 load(url)
@@ -204,6 +224,7 @@ final class Tab: NSObject, Identifiable {
         web?.configuration.userContentController.removeAllScriptMessageHandlers()
         web?.removeFromSuperview()
         web = nil
+        waiting = nil
         stage = nil
         playing = nil
         loading = false
@@ -230,11 +251,14 @@ final class Tab: NSObject, Identifiable {
     func load(_ url: URL) {
         self.url = url
         trouble = nil
+        settled = false
         own = url
         let web = wakeQuiet()
         Task {
             await Shield.shared.prepare()
-            guard self.own == url else { return }
+            guard self.own == url, self.web === web else { return }
+            if web.url == nil { waiting = waiting ?? .now }
+            asked = true
             web.load(URLRequest(url: url))
         }
     }
@@ -622,7 +646,7 @@ extension Tab: WKNavigationDelegate {
         case .formSubmitted, .formResubmitted: "form"
         case .backForward: "back"
         case .reload: "reload"
-        default: own == to ? "typed" : "script"
+        default: meant(to) ? "typed" : "script"
         }
         if kind != "typed" {
             // For addresses the app opens there is no source, whatever the type says.
@@ -645,6 +669,15 @@ extension Tab: WKNavigationDelegate {
         web.pageZoom = s.zoom ?? 1
         if kind != "back", !same(to, web.url) { turner.leaving() }
         return (.allow, preferences)
+    }
+
+    /// Whether this is the address Tsugi itself has just asked for. WebKit writes some of them
+    /// differently ("https://a.jp" becomes "https://a.jp/"), so the first question after asking is
+    /// about it as long as the host fits.
+    private func meant(_ to: URL) -> Bool {
+        guard let own else { return false }
+        defer { asked = false }
+        return own == to || asked && own.host()?.lowercased() == to.host()?.lowercased()
     }
 
     /// Only the part behind the # differs: the page stays.
@@ -677,6 +710,7 @@ extension Tab: WKNavigationDelegate {
     func webView(_ web: WKWebView, didCommit navigation: WKNavigation!) {
         underway = false
         own = nil
+        waiting = nil
         turner.landed = true
         (tally, wall, thin, translated, readable, picking, picked) = ([:], false, false, false, false, false, nil)
         (playing, stage, touched, dialogs, tools) = (nil, nil, nil, 0, false)
@@ -706,7 +740,9 @@ extension Tab: WKNavigationDelegate {
         own = nil
         let e = error as NSError
         // Stopped by the person, by the shield or because it became a download.
-        if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled || e.domain == "WebKitErrorDomain" && [102, 204, 104].contains(e.code) { return }
+        if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
+        waiting = nil
+        if e.domain == "WebKitErrorDomain", [102, 204, 104].contains(e.code) { settled = true; return }
         trouble = switch e.code {
         case NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost, NSURLErrorDataNotAllowed: "インターネットにつながっていません。"
         case NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed: "このサイトは見つかりませんでした。アドレスを確かめてください。"
@@ -719,7 +755,31 @@ extension Tab: WKNavigationDelegate {
 
     func webViewWebContentProcessDidTerminate(_ web: WKWebView) {
         playing = nil
-        web.reload()
+        floats = false
+        // iOS ends pages that need too much memory, most of all those nobody is looking at. Such a
+        // one is loaded again when it's wanted; reloading all of them would only end the next.
+        guard UIApplication.shared.applicationState == .active, browser.seen.contains(where: { $0 === self }) else { ended = true; return }
+        ends = ends.filter { $0 > .now - 60 } + [.now]
+        if ends.count > 3 { ends = []; waiting = nil; trouble = "このページはiPadのメモリを使いすぎて、続けて終わってしまいました。"; return }
+        revive()
+    }
+
+    /// A page whose process has ended shows nothing. WebKit only reloads one that had already come.
+    private func revive() {
+        ended = false
+        waiting = .now
+        if web?.url == nil { if let url { load(url) } } else { web?.reload() }
+    }
+
+    /// Looks after a page on screen: every way it could stay empty without anybody noticing ends here.
+    func tend() {
+        guard !empty, trouble == nil, !settled, let web, Shield.shared.ready else { idle = 0; return }
+        if ended { return revive() }
+        // Taken from its place by one that has gone.
+        if web.window == nil { made += 1 }
+        guard web.url == nil, !web.isLoading, let url, url.scheme != "about" else { idle = 0; return }
+        idle += 1
+        if idle == 2 { load(url) } else if idle > 4 { idle = 0; waiting = nil; trouble = "ページを開けませんでした。" }
     }
 }
 

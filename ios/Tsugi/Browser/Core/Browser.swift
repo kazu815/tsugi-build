@@ -54,6 +54,7 @@ final class Browser {
     /// The page whose sound may stop others.
     @ObservationIgnored private var lead: UUID?
     @ObservationIgnored private var hiding: Task<Void, Never>?
+    @ObservationIgnored private var tending: Task<Void, Never>?
 
     private init() {
         #if targetEnvironment(simulator)
@@ -345,8 +346,17 @@ final class Browser {
     // MARK: Leaving and coming back
 
     // What becomes of a film is up to `Floating`.
-    func leaving() { keep() }
-    func returned() { Shield.shared.renewIfOld() }
+    func leaving() { keep(); tending?.cancel(); tending = nil }
+    func returned() {
+        Shield.shared.renewIfOld()
+        tending?.cancel()
+        tending = Task {
+            while !Task.isCancelled {
+                seen.forEach { $0.tend() }
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
 
     // MARK: Saying and asking
 

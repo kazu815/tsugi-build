@@ -274,19 +274,22 @@ struct Slab: ButtonStyle {
 /// Light that passes over a slab every few seconds.
 struct Sweep: ViewModifier {
     @Environment(\.accessibilityReduceMotion) private var still
-    @State private var on = false
+    @State private var since = Date.now
     func body(content: Content) -> some View {
         content.overlay {
             if !still, Theme.skin == .obsidian {
-                GeometryReader { g in
-                    LinearGradient(colors: [.clear, Theme.light.opacity(0.22), .clear], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: 120)
-                        .rotationEffect(.degrees(18))
-                        .offset(x: on ? g.size.width + 160 : -280)
+                // By the clock: a view with an animation that never ends is never taken away.
+                TimelineView(.animation) { time in
+                    let t = max(0, time.date.timeIntervalSince(since).truncatingRemainder(dividingBy: 7) - 3) / 4, way = t * t * (3 - 2 * t)
+                    GeometryReader { g in
+                        LinearGradient(colors: [.clear, Theme.light.opacity(0.22), .clear], startPoint: .leading, endPoint: .trailing)
+                            .frame(width: 120)
+                            .rotationEffect(.degrees(18))
+                            .offset(x: -280 + (g.size.width + 440) * way)
+                    }
                 }
                 .clipShape(Cut(corner: 18))
                 .allowsHitTesting(false)
-                .onAppear { withAnimation(.easeInOut(duration: 1.6).delay(1.2).repeatForever(autoreverses: false).speed(0.4)) { on = true } }
             }
         }
     }

@@ -20,10 +20,11 @@ final class Shield {
     private(set) var problem: String?
 
     @ObservationIgnored private var preparing: Task<Void, Never>?
+    @ObservationIgnored private var soon = false
     @ObservationIgnored private var scripts: [String: String] = [:]
 
     nonisolated static let web = Bundle.main.resourceURL!.appending(path: "Web", directoryHint: .isDirectory)
-    private static let own = Memory.folder.appending(path: "Shield", directoryHint: .isDirectory)
+    nonisolated private static let own = Memory.folder.appending(path: "Shield", directoryHint: .isDirectory)
 
     /// A script from the app itself.
     func script(_ name: String) -> String {
@@ -39,15 +40,48 @@ final class Shield {
         if preparing == nil {
             preparing = Task {
                 // The newer of what came with the app and what was fetched since.
-                let folder = Self.stamp(Self.own) > Self.stamp(Self.web) ? Self.own : Self.web
-                if await !use(folder), folder != Self.web { _ = await use(Self.web) }
+                let new = Self.stamp(Self.own) > Self.stamp(Self.web) ? Self.own : Self.web, old = new == Self.web ? Self.own : Self.web
+                // Compiling takes a minute or more, in which no page could open. If the older ones
+                // are still compiled, they do until the newer ones are.
+                if await !compiled(new), await compiled(old), await use(old) {
+                    preparing = nil
+                    Task { try? await Task.sleep(for: .seconds(20)); if await use(new) { keep() } }
+                    return
+                }
+                if await !use(new), new != Self.web { _ = await use(Self.web) }
                 preparing = nil
+                keep()
             }
         }
         await preparing?.value
     }
 
-    private static func stamp(_ folder: URL) -> Int {
+    /// Whether every rule of this folder lies ready in WebKit's store.
+    private func compiled(_ folder: URL) async -> Bool {
+        let stamp = Self.stamp(folder), known = Set(await WKContentRuleListStore.default()?.availableIdentifiers() ?? [])
+        let n = (0..<20).count(where: { FileManager.default.fileExists(atPath: folder.appending(path: "rules-\($0).json").path(percentEncoded: false)) })
+        return stamp > 0 && n > 0 && (0..<n).allSatisfy { known.contains("tsugi-\(stamp)-\($0)") }
+    }
+
+    /// Those that came with this Tsugi are gone once the next one is put over it. A copy lets that
+    /// one open pages at once.
+    private func keep() {
+        guard ready, Self.stamp(Self.web) > Self.stamp(Self.own) else { return }
+        Task.detached(priority: .background) {
+            let files = FileManager.default, new = URL.temporaryDirectory.appending(path: "shield-\(UUID().uuidString)", directoryHint: .isDirectory)
+            do {
+                try files.createDirectory(at: new, withIntermediateDirectories: true)
+                for name in try files.contentsOfDirectory(atPath: Self.web.path(percentEncoded: false)) where Self.data(name) {
+                    try files.copyItem(at: Self.web.appending(path: name), to: new.appending(path: name))
+                }
+                try? files.removeItem(at: Self.own)
+                try files.moveItem(at: new, to: Self.own)
+            } catch { try? files.removeItem(at: new) }
+        }
+    }
+    nonisolated private static func data(_ name: String) -> Bool { ["engine.dat", "resources.json", "stamp.txt", "lists.json"].contains(name) || name.hasPrefix("rules-") }
+
+    nonisolated private static func stamp(_ folder: URL) -> Int {
         (try? String(contentsOf: folder.appending(path: "stamp.txt"), encoding: .utf8)).flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? 0
     }
 
@@ -90,7 +124,17 @@ final class Shield {
 
     /// Once a day, on a connection that costs nothing.
     func renewIfOld() {
-        guard ready, !renewing, date.map({ $0 < .now - 20 * 3600 }) ?? true else { return }
+        guard ready, !renewing, !soon, date.map({ $0 < .now - 20 * 3600 }) ?? true else { return }
+        // It takes a lot of memory and work, and just now the person wants to see a page.
+        soon = true
+        Task {
+            try? await Task.sleep(for: .seconds(60))
+            soon = false
+            if UIApplication.shared.applicationState == .active, !Browser.shared.tabs.contains(where: { $0.playing?.playing == true }) { renewNow() }
+        }
+    }
+
+    private func renewNow() {
         let monitor = NWPathMonitor()
         monitor.pathUpdateHandler = { path in
             monitor.cancel()

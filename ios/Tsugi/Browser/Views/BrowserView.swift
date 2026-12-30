@@ -89,7 +89,7 @@ struct BrowserView: View {
         .translationTask(translation) { session in await translate(session) }
         .task {
             await Shield.shared.prepare()
-            Shield.shared.renewIfOld()
+            browser.returned()
             if let t = browser.tab, !t.empty { t.wake() }
             #if targetEnvironment(simulator)
             await Bench.run(browser)
@@ -214,6 +214,29 @@ struct BrowserView: View {
     }
 }
 
+struct Waiting: View {
+    var tab: Tab
+    var since: Date
+    var body: some View {
+        TimelineView(.periodic(from: since, by: 0.5)) { time in
+            let gone = time.date.timeIntervalSince(since), shield = Shield.shared
+            VStack(spacing: 18) {
+                if !shield.ready, shield.problem == nil {
+                    Text("広告を止める準備をしています。終わりしだい開きます").font(.headline)
+                    LoadingCrack(progress: max(0.06, shield.progress), active: true).frame(maxWidth: 320)
+                } else if gone > 8 {
+                    Text("\(tab.host)から返事がまだありません").font(.headline)
+                    Button("もう一度試す") { tab.waiting = .now; tab.reload() }.buttonStyle(GoldButton())
+                }
+            }
+            .multilineTextAlignment(.center).padding(40)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .foregroundStyle(Theme.light)
+    }
+}
+
+/// The page couldn't be opened.
 struct Trouble: View {
     var text: String
     var again: () -> Void

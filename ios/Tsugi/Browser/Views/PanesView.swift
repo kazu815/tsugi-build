@@ -82,6 +82,7 @@ private struct Pane: View {
             ZStack {
                 if tab.empty { StartPage(calm: split, search: search) } else {
                     PageHost(tab: tab, size: CGSize(width: size.width, height: max(0, size.height - (split ? Self.head : 0))), narrow: split || tight)
+                    if let since = tab.waiting, tab.trouble == nil { Waiting(tab: tab, since: since).transition(.opacity) }
                     if let t = tab.trouble { Trouble(text: t) { tab.reload() } }
                 }
                 if tab.rapid != nil { RapidField(tab: tab) }
@@ -94,6 +95,7 @@ private struct Pane: View {
             }
             .clipped()
             .animation(.spring(duration: 0.38, bounce: 0.18), value: tab.empty)
+            .animation(.easeOut(duration: 0.2), value: tab.waiting == nil)
         }
         .clipShape(Cut(corner: split ? 14 : 0))
         .overlay { if split { Cut(corner: 14).stroke(on ? AnyShapeStyle(Theme.goldFill) : AnyShapeStyle(Theme.edge.opacity(0.5)), lineWidth: on ? 1.5 : 1).allowsHitTesting(false) } }
@@ -179,10 +181,19 @@ private struct Grip: View {
 /// Shows where the page would stand.
 private struct Landing: View {
     var l: Panes.Landing
-    @State private var warm = false
+    // The glow follows the clock. An animation that repeats for ever never ends, and with it
+    // SwiftUI never took this view away again after the drop.
     var body: some View {
+        TimelineView(.animation) { time in glow(0.5 + 0.5 * sin(time.date.timeIntervalSinceReferenceDate * 4.5)) }
+            .frame(width: max(0, l.frame.width - 8), height: max(0, l.frame.height - 8))
+            .position(x: l.frame.midX, y: l.frame.midY)
+            .allowsHitTesting(false)
+            .transition(.opacity)
+            .accessibilityIdentifier("landing")
+    }
+    private func glow(_ warm: Double) -> some View {
         ZStack {
-            Cut(corner: 16).fill(Theme.gold.opacity(warm ? 0.26 : 0.14))
+            Cut(corner: 16).fill(Theme.gold.opacity(0.14 + 0.12 * warm))
             Cut(corner: 16).stroke(Theme.goldFill, lineWidth: 2)
             VStack(spacing: 10) {
                 Image(systemName: icon).font(.system(size: 38, weight: .semibold))
@@ -190,12 +201,7 @@ private struct Landing: View {
             }
             .foregroundStyle(Theme.goldFill)
         }
-        .shadow(color: Theme.aura(0.8), radius: warm ? 26 : 12)
-        .frame(width: max(0, l.frame.width - 8), height: max(0, l.frame.height - 8))
-        .position(x: l.frame.midX, y: l.frame.midY)
-        .allowsHitTesting(false)
-        .transition(.scale(scale: 0.8).combined(with: .opacity))
-        .onAppear { withAnimation(.easeInOut(duration: 0.7).repeatForever()) { warm = true } }
+        .shadow(color: Theme.aura(0.8), radius: 12 + 14 * warm)
     }
     private var icon: String {
         switch l.side { case .left: "rectangle.lefthalf.filled"; case .right: "rectangle.righthalf.filled"; case .top: "rectangle.tophalf.filled"; case .bottom: "rectangle.bottomhalf.filled"; case .middle: "arrow.triangle.swap" }
@@ -273,14 +279,21 @@ struct PageHost: UIViewRepresentable {
         spy.delaysTouchesBegan = false
         v.addGestureRecognizer(spy)
         tab.turner.pan(on: v)
+        tab.stand = v
         return v
     }
 
     func updateUIView(_ v: Stand, context: Context) {
+        // Read, so that a new view is taken up at once.
+        _ = tab.made
+        // An older place, still fading away while a newer one is on screen already.
+        if let new = tab.stand, new !== v, new.window != nil { return }
         let web = tab.web ?? tab.wake()
         (v.gestureRecognizers?.first as? Spy)?.seen = { [weak tab, browser] p in
             guard let tab else { return }
             tab.touch = p
+            // A finger on the page: whatever was carried has long been let go.
+            if browser.landing != nil { browser.letGo() }
             browser.focus(tab)
         }
         if web.superview !== v {

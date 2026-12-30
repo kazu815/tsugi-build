@@ -23,7 +23,7 @@ struct Sway {
 
     private let from: CGPoint
     /// No finger: it runs across by itself.
-    private let alone: Bool
+    let alone: Bool
     /// Where the favourite was and how large.
     private let seed: Double
     private var age = 0.0

@@ -149,7 +149,7 @@ struct StartPage: View {
         let shield = Shield.shared
         if !shield.ready, shield.problem == nil {
             VStack(spacing: 10) {
-                Text("広告を止める準備をしています（初回だけ）").font(.subheadline).foregroundStyle(Theme.light)
+                Text("広告を止める準備をしています（初回と更新のあとだけ）").font(.subheadline).foregroundStyle(Theme.light)
                 LoadingCrack(progress: max(0.06, shield.progress), active: true).frame(maxWidth: 320)
             }
             .transition(.opacity)

@@ -27,6 +27,7 @@ final class SplitTests: XCTestCase {
         }
         carry(0.06, to: CGVector(dx: 0.93, dy: 0.6))
         XCTAssertEqual(panes(app).count, 2)
+        XCTAssertFalse(app.descendants(matching: .any)["landing"].exists, "the mark for the drop goes once it has landed")
         shot("split-2")
         carry(0.5, to: CGVector(dx: 0.8, dy: 0.93))
         let three = panes(app)

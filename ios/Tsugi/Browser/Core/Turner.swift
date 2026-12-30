@@ -17,6 +17,7 @@ final class Turner: NSObject {
     private var last = 0.0
     private var arrive: (() -> Void)?
     private var ending = false
+    private var turn = 0
     /// The page that was set off for has begun to show.
     var landed = false
     /// Pages this tab has shown, by their place in its history. A few, because each is as large as the screen.
@@ -82,6 +83,7 @@ final class Turner: NSObject {
             // The page sets off while the last of it is still being drawn.
             if sway?.goal == true { arrive?() }
             arrive = nil
+            limit()
         default: break
         }
     }
@@ -102,6 +104,20 @@ final class Turner: NSObject {
         // The first frame is the old page as it was, so nothing blinks.
         v.draw()
         v.isPaused = false
+        if !s.held || s.alone { limit() }
+    }
+
+    /// Whatever happens to the drawing, the page doesn't stay behind it.
+    private func limit() {
+        turn += 1
+        let mine = turn
+        Task {
+            try? await Task.sleep(for: .seconds(5))
+            guard mine == turn, sway != nil else { return }
+            glass?.isPaused = true
+            glass?.removeFromSuperview()
+            (sway, textures, arrive, ending) = (nil, [], nil, false)
+        }
     }
 
     /// The new page's picture stays until the page itself is there.
