@@ -21,7 +21,7 @@ fi
   ps -axo pid,rss,comm | awk '/Tsugi.app\/Tsugi/ {print $1, $2}' | while read -r p m; do
     [ "$m" -gt 1800000 ] && { echo "TOO MUCH: $m"; t 20 sample "$p" 1 -file "build/screens/heavy-$(date +%s).txt" >/dev/null 2>&1; kill -9 "$p"; }; done
   # One that stands quite still during a test is looked into as well, up to four times.
-  n=$(ps -axo time,comm | awk '/Tsugi.app\/Tsugi/ {print $1; exit}'); p=$(pgrep -f 'Tsugi.app/Tsugi' | head -1)
+  n=$(ps -axo time,comm | awk '/Tsugi.app\/Tsugi/ {sub(/\..*/, "", $1); print $1; exit}'); p=$(pgrep -f 'Tsugi.app/Tsugi' | head -1)
   if [ -n "$n" ] && [ "$n" = "${was:-}" ] && [ "${looks:-0}" -lt 4 ]; then looks=$((${looks:-0}+1)); t 25 sample "$p" 2 -file "build/screens/still-$(date +%H%M%S).txt" >/dev/null 2>&1; fi; was=$n
   sleep 9; done) >>build/screens/load.txt 2>&1 & guard=$!
 # What there is goes out every minute, so that it can be followed from afar.

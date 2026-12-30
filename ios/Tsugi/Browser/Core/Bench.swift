@@ -196,7 +196,7 @@ extension Demo {
                 browser.focus(browser.tabs[0]); browser.beside(nil); await wait(4)
             }
         case "bed": open(film); await wait(4); Bed.shared.start()
-        case "panes":
+        case "panes", "skins":
             // What a finger sets going when it carries a tab over a page and lets go, step by step,
             // and then every page measured: as wide as its pane, whole, with words in their own size.
             var said: [String] = []
@@ -232,7 +232,18 @@ extension Demo {
                 picture(name + "-carried")
                 browser.land()
             }
-            for side in [false, true] {
+            if show == "skins" {
+                for skin in Skin.allCases {
+                    Look.shared.wear(skin); await wait(2)
+                    for t in browser.tabs.dropFirst() { browser.close(t) }
+                    open(own + "/broad"); await wait(3)
+                    let first = browser.tab
+                    browser.open(URL(string: own + "/mast")!); await wait(3)
+                    if let first { await drop(first, CGPoint(x: 0.93, y: 0.6), skin.rawValue) }
+                    await measure(skin.rawValue, 2)
+                }
+                Look.shared.wear(.obsidian)
+            } else { for side in [false, true] {
                 UserDefaults.standard.set(side, forKey: Wish.side); UserDefaults.standard.set(side, forKey: Wish.sideOpen)
                 let where_ = side ? "column" : "row"
                 for t in browser.tabs.dropFirst() { browser.close(t) }
@@ -246,7 +257,7 @@ extension Demo {
                 browser.beside(URL(string: stone)!); await wait(3)
                 browser.beside(URL(string: own + "/mast")!); await measure(where_ + "-4", 4)
                 if let t = browser.seen.first { browser.alone(t); await measure(where_ + "-alone", 1) }
-            }
+            } }
             for w in [Wish.side, Wish.sideOpen] { UserDefaults.standard.removeObject(forKey: w) }
             try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/panes.txt", atomically: true, encoding: .utf8)
         case "long":

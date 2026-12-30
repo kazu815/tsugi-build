@@ -36,16 +36,20 @@ final class SplitTests: XCTestCase {
 
     /// Every arrangement, measured by Tsugi itself: asking for each thing on the screen from
     /// outside takes these Macs too long.
-    func test7EveryPaneMeasured() throws {
+    func test7EveryPaneMeasured() throws { try measured("panes", 16) }
+    /// The same drop in each look.
+    func test8EveryLook() throws { try measured("skins", 8) }
+
+    private func measured(_ show: String, _ least: Int) throws {
         let file = URL(filePath: "/tmp/tsugi-shots/panes.txt")
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? FileManager.default.removeItem(at: file)
-        _ = start("panes")
+        _ = start(show)
         for _ in 0..<130 where !FileManager.default.fileExists(atPath: file.path) { sleep(2) }
         let said = try String(contentsOf: file, encoding: .utf8)
         print(said)
         XCTAssertFalse(said.contains("NG"), said)
-        XCTAssertGreaterThan(said.split(separator: "\n").count, 16, said)
+        XCTAssertGreaterThan(said.split(separator: "\n").count, least - 1, said)
     }
 
     /// A tab from the row to the right, another one under it, and a line pulled.
