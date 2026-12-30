@@ -111,7 +111,7 @@ struct Bar: View {
             }
         }
         .frame(height: 42)
-        .modifier(Field(typing: typing))
+        .modifier(Slot(typing: typing))
         // A sweep along the slab goes to the next tab.
         .gesture(DragGesture(minimumDistance: 30).onEnded { g in
             guard !typing, abs(g.translation.width) > 60, abs(g.translation.width) > abs(g.translation.height) * 2 else { return }
@@ -138,7 +138,7 @@ private struct Ledge: View {
     }
 }
 
-private struct Field: ViewModifier {
+private struct Slot: ViewModifier {
     var typing: Bool
     func body(content: Content) -> some View {
         if Theme.skin == .liquid { content.glassEffect(.regular.interactive(), in: .capsule) } else {

@@ -90,7 +90,7 @@ struct WallChooser: View {
                 guard let photo = Look.shared.photo else { return }
                 let start = began ?? trying ?? Look.shared.place
                 began = start
-                trying = start.moved(by: g.first?.translation ?? .zero, spread: g.second?.magnification ?? 1, at: g.second?.startLocation ?? g.first?.startLocation ?? .zero, photo: photo.size, in: room)
+                trying = start.moved(by: g.first?.translation ?? .zero, spread: g.second.map { Double($0.magnification) } ?? 1, at: g.second?.startLocation ?? g.first?.startLocation ?? .zero, photo: photo.size, in: room)
             }
             .onEnded { _ in began = nil }
     }
