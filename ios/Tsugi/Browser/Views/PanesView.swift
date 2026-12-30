@@ -39,7 +39,7 @@ struct PanesView: View {
                             }
                         }
                     }
-                    if let l = browser.landing { Landing(l: l) }
+                    Landing(l: browser.landing)
                     DropCatcher(browser: browser)
                 }
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -230,33 +230,39 @@ private struct Grip: View {
     }
 }
 
-/// Shows where the page would stand.
+/// Shows where the page would stand. It is always there and only seen while something is carried:
+/// SwiftUI kept a mark that was taken away for good on the screen now and then, over the new page.
 private struct Landing: View {
-    var l: Panes.Landing
-    // The glow follows the clock. An animation that repeats for ever never ends, and with it
-    // SwiftUI never took this view away again after the drop.
+    var l: Panes.Landing?
     var body: some View {
-        TimelineView(.animation) { time in glow(0.5 + 0.5 * sin(time.date.timeIntervalSinceReferenceDate * 4.5)) }
-            .frame(width: max(0, l.frame.width - 8), height: max(0, l.frame.height - 8))
-            .position(x: l.frame.midX, y: l.frame.midY)
-            .allowsHitTesting(false)
-            .transition(.opacity)
-            .accessibilityIdentifier("landing")
+        let f = l?.frame ?? .zero
+        ZStack {
+            if let l { TimelineView(.animation) { time in glow(l.side, 0.5 + 0.5 * sin(time.date.timeIntervalSinceReferenceDate * 4.5)) }.transition(.identity) }
+        }
+        .frame(width: max(0, f.width - 8), height: max(0, f.height - 8))
+        .position(x: f.midX, y: f.midY)
+        .opacity(l == nil ? 0 : 1)
+        .allowsHitTesting(false)
+        // Gone at once, without a way of going that could be left half done.
+        .transaction { if l == nil { $0.animation = nil; $0.disablesAnimations = true } }
+        .accessibilityElement(children: .ignore)
+        .accessibilityHidden(l == nil)
+        .accessibilityIdentifier(l == nil ? "" : "landing")
     }
-    private func glow(_ warm: Double) -> some View {
+    private func glow(_ side: Panes.Side, _ warm: Double) -> some View {
         ZStack {
             Cut(corner: 16).fill(Theme.gold.opacity(0.14 + 0.12 * warm))
             Cut(corner: 16).stroke(Theme.goldFill, lineWidth: 2)
             VStack(spacing: 10) {
-                Image(systemName: icon).font(.system(size: 38, weight: .semibold))
-                Text(l.side == .middle ? "入れ替える" : "ここに並べる").font(.headline)
+                Image(systemName: icon(side)).font(.system(size: 38, weight: .semibold))
+                Text(side == .middle ? "入れ替える" : "ここに並べる").font(.headline)
             }
             .foregroundStyle(Theme.goldFill)
         }
         .shadow(color: Theme.aura(0.8), radius: 12 + 14 * warm)
     }
-    private var icon: String {
-        switch l.side { case .left: "rectangle.lefthalf.filled"; case .right: "rectangle.righthalf.filled"; case .top: "rectangle.tophalf.filled"; case .bottom: "rectangle.bottomhalf.filled"; case .middle: "arrow.triangle.swap" }
+    private func icon(_ side: Panes.Side) -> String {
+        switch side { case .left: "rectangle.lefthalf.filled"; case .right: "rectangle.righthalf.filled"; case .top: "rectangle.tophalf.filled"; case .bottom: "rectangle.bottomhalf.filled"; case .middle: "arrow.triangle.swap" }
     }
 }
 
@@ -305,6 +311,7 @@ struct PageHost: UIViewRepresentable {
 
     final class Stand: UIView {
         weak var web: WKWebView?
+        weak var tab: Tab?
         var lift = 0.0
         override func safeAreaInsetsDidChange() { super.safeAreaInsetsDidChange(); setNeedsLayout() }
         override func layoutSubviews() {
@@ -313,7 +320,9 @@ struct PageHost: UIViewRepresentable {
             let s = bounds.width / web.bounds.width
             web.transform = abs(s - 1) < 0.002 ? .identity : CGAffineTransform(scaleX: s, y: s)
             web.center = CGPoint(x: web.frame.width / 2, y: web.frame.height / 2)
-            (web as? PageView)?.lie(under: lift, foot: safeAreaInsets.bottom)
+            // The page counts in the points of its own sheet.
+            let k = tab?.grain ?? 1
+            (web as? PageView)?.lie(under: lift * k, foot: safeAreaInsets.bottom * k)
         }
     }
 
@@ -356,6 +365,7 @@ struct PageHost: UIViewRepresentable {
         spy.delaysTouchesBegan = false
         v.addGestureRecognizer(spy)
         tab.turner.pan(on: v)
+        v.tab = tab
         tab.stand = v
         return v
     }
@@ -378,7 +388,7 @@ struct PageHost: UIViewRepresentable {
             web.transform = .identity
             web.autoresizingMask = []
             // Seen for the first time in this place: no old picture to keep.
-            if tab.url != nil, web.url == nil, size.width > 0 { web.bounds.size = size }
+            if tab.url != nil, web.url == nil, size.width > 0 { tab.place(size, narrow: narrow) }
             v.web = web
             v.addSubview(web)
         }

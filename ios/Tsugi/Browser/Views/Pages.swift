@@ -151,8 +151,9 @@ struct Settings: View {
     @AppStorage(Wish.engine) private var engine = SearchEngine.google.rawValue
     @AppStorage(Wish.autoplay) private var autoplay = false
     @AppStorage(Wish.tube) private var tube = true
-    @AppStorage(Wish.small) private var small = true
+    @AppStorage(Wish.pip) private var pip = true
     @AppStorage(Wish.restore) private var restore = true
+    @State private var diary = false
     @AppStorage(Wish.mix) private var mix = true
     @AppStorage(Wish.side) private var side = false
     @AppStorage(Wish.roof) private var dynamic = true
@@ -187,7 +188,7 @@ struct Settings: View {
                 Picker("検索に使うサイト", selection: $engine) { ForEach(SearchEngine.allCases) { Text($0.name).tag($0.rawValue) } }.pickerStyle(.menu)
             }
             section("動画") {
-                Toggle("アプリを離れたら小窓で続ける", isOn: $small).onChange(of: small) { Floating.forgive() }
+                Toggle("小窓にするボタンを出す", isOn: $pip)
                 Toggle("YouTubeをアプリ版に近い操作にする", isOn: $tube)
                 Toggle("いくつものタブの音を同時に鳴らす", isOn: $mix)
                 Toggle("音の出る自動再生を許す（新しいタブから）", isOn: $autoplay)
@@ -223,6 +224,18 @@ struct Settings: View {
             section("記録") {
                 Text("履歴、ブックマーク、タブはこのiPadの中だけに置き、どこにも送りません。").font(.subheadline).foregroundStyle(Theme.quiet)
                 Button(cleared ? "消しました" : "Cookieとサイトのデータを消す") { clearing = true }.buttonStyle(StoneButton()).disabled(cleared)
+            }
+            section("不具合の記録") {
+                Text("固まった時や読み込みが止まった時に、何が起きて、どう直したかをこのiPadの中だけに残します。サイトの名前やアドレスは入りません。").font(.subheadline).foregroundStyle(Theme.quiet)
+                let log = Diary.shared
+                HStack {
+                    Button(diary ? "閉じる" : "見る（\(log.all.count)件）") { withAnimation { diary.toggle() } }.buttonStyle(StoneButton()).disabled(log.all.isEmpty)
+                    if !log.all.isEmpty {
+                        ShareLink(item: log.text) { Text("書き出す") }.buttonStyle(StoneButton())
+                        Button("消す") { log.forget(); diary = false }.buttonStyle(StoneButton())
+                    }
+                }
+                if diary { Text(log.all.suffix(40).reversed().map { "\($0.at.formatted(.dateTime.month().day().hour().minute().second().locale(Locale(identifier: "ja_JP"))))  \($0.words)" }.joined(separator: "\n")).font(.footnote).foregroundStyle(Theme.quiet).textSelection(.enabled) }
             }
             section("拡張機能（試し）") { TrialCard() }
             section("使わせてもらっている物") {

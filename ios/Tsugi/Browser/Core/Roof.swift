@@ -53,10 +53,11 @@ extension EnvironmentValues {
 
 /// A pane's outline, open to the top as far as its page reaches up.
 struct Raised: Shape {
-    var corner: CGFloat
+    var cut: Cut
     var up: Double
+    @MainActor init(corner: CGFloat, up: Double) { (cut, self.up) = (Cut(corner: corner), up) }
     func path(in r: CGRect) -> Path {
-        let p = corner > 0 ? Cut(corner: corner).path(in: r) : Path(r)
+        let p = cut.path(in: r)
         return up > 0 ? p.union(Path(CGRect(x: r.minX, y: r.minY - up, width: r.width, height: up + r.height / 2))) : p
     }
 }

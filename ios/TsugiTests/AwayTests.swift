@@ -3,6 +3,35 @@ import XCTest
 /// Away to the Home screen while a film plays, and back.
 @MainActor
 final class AwayTests: XCTestCase {
+    /// Two minutes of a film with Tsugi left three times. After each return it can be touched at once.
+    func testALongFilm() throws {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let file = URL(filePath: "/tmp/tsugi-shots/long.txt")
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? FileManager.default.removeItem(at: file)
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "browser", "-show", "long", "-steady", "YES"]
+        app.launch()
+        let menu = app.descendants(matching: .any)["menu"].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 60))
+        sleep(20)
+        for i in 1...3 {
+            XCUIDevice.shared.press(.home)
+            sleep(6)
+            app.activate()
+            sleep(1)
+            menu.tap()
+            XCTAssertTrue(app.buttons["連打"].firstMatch.waitForExistence(timeout: 6), "touched after return \(i)")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.7)).tap()
+            sleep(12)
+        }
+        for _ in 0..<60 where !FileManager.default.fileExists(atPath: file.path) { sleep(2) }
+        let said = try String(contentsOf: file, encoding: .utf8)
+        let n = said.split(whereSeparator: { !$0.isNumber }).prefix(3).compactMap { Int($0) }
+        XCTAssertGreaterThan(n[0], 60, said)
+        XCTAssertLessThan(n[1], n[0] / 8, said)
+    }
+
     /// WebKit's clear window for a film was left over all of Tsugi: nothing could be touched any more.
     func testTsugiCanBeTouchedAfterComingBack() {
         XCUIDevice.shared.orientation = .landscapeLeft

@@ -537,9 +537,10 @@ final class Browser {
 
     // MARK: Leaving and coming back
 
-    // What becomes of a film is up to `Floating`.
-    func leaving() { keep(); tending?.cancel(); tending = nil }
+    func leaving() { keep(); tending?.cancel(); tending = nil; letGo(); Diary.shared.leaving() }
     func returned() {
+        Diary.shared.returned()
+        tabs.forEach { $0.rouse() }
         Shield.shared.renewIfOld()
         tending?.cancel()
         tending = Task {

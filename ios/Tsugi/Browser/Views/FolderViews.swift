@@ -74,7 +74,7 @@ struct FolderMenu: View {
     }
 }
 
-private struct Carry: ViewModifier {
+private struct Haul: ViewModifier {
     @Environment(Browser.self) private var browser
     var folder: Folder
     var node: Shelf.Node
@@ -147,7 +147,7 @@ struct FolderKey: View {
         .buttonStyle(.plain)
         .frame(height: flat ? 34 : nil)
         .modifier(Chip(on: on))
-        .modifier(Carry(folder: folder, node: node, flat: flat))
+        .modifier(Haul(folder: folder, node: node, flat: flat))
         .accessibilityLabel("フォルダ、\(folder.name)、\(node.tabs.count)個")
         .accessibilityAddTraits(on ? .isSelected : [])
         .popover(isPresented: $out, attachmentAnchor: .rect(.bounds), arrowEdge: flat ? .top : .leading) {
@@ -225,7 +225,7 @@ struct TabLines: View {
         }
         .buttonStyle(.plain)
         .background { if here { Color.clear.modifier(Chip(on: true)) } }
-        .modifier(Carry(folder: f, node: n, flat: false))
+        .modifier(Haul(folder: f, node: n, flat: false))
         .accessibilityLabel("フォルダ、\(f.name)、\(n.tabs.count)個")
         .accessibilityValue(f.open ? "開いています" : "閉じています")
     }

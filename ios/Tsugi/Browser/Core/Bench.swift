@@ -101,6 +101,14 @@ enum Bench {
         try? await Task.sleep(for: .seconds(3))
         await tell("result", "\(t.playing?.small == true ? "OK" : "NG")  動画：小窓で再生 \(String(describing: did)) \(String(describing: t.playing))")
         await t.video("small(false)")
+        // WebKit's line to the net, cut and made anew: once gently, once whole.
+        for way in 1...2 {
+            let did = await Wire.anew(t.web!.configuration.websiteDataStore)
+            let code = "try { return (await fetch('/stone?' + Math.random())).ok } catch { return false }"
+            var came = false
+            for _ in 0..<8 where !came { came = (try? await t.web?.callAsyncJavaScript(code, arguments: [:], in: nil, contentWorld: .page)) as? Bool ?? false; if !came { try? await Task.sleep(for: .seconds(1)) } }
+            await tell("result", "\(did && came ? "OK" : "NG")  通信：つなぎ直しても使える（方法\(way)、頼めた \(did)、\(t.web!.configuration.websiteDataStore.responds(to: Wire.stop) ? "止められる" : "止められない")）")
+        }
         // Nothing of Tsugi's is within a page's reach, in any frame.
         let seen = try? await t.web?.evaluateJavaScript("[typeof tsugiVideo, typeof tsugiTools, !!(window.webkit && webkit.messageHandlers && webkit.messageHandlers.tsugi)].join()")
         await tell("result", "\(seen as? String == "undefined,undefined,false" ? "OK" : "NG")  安全：ページからTsugiに触れられない \(seen ?? "")")
@@ -185,6 +193,24 @@ extension Demo {
                 browser.focus(browser.tabs[0]); browser.beside(nil); await wait(4)
             }
         case "bed": open(film); await wait(4); Bed.shared.start()
+        case "long":
+            // A film for minutes, with Tsugi left and brought back by the test: does it go on, does
+            // the main thread, does the page?
+            open(film); await wait(6)
+            _ = try? await browser.tab?.web?.evaluateJavaScript("(()=>{const v=document.querySelector('video');v.loop=true;v.play();return 0})()")
+            await browser.tab?.video("rate(2)")
+            var still = 0, last = -1.0, seen = 0, slow = 0
+            for _ in 0..<110 {
+                let start = Date.now
+                await wait(1)
+                guard UIApplication.shared.applicationState == .active else { last = -1; continue }
+                if Date.now.timeIntervalSince(start) > 3 { slow += 1 }
+                let now = ((try? await browser.tab?.web?.evaluateJavaScript("document.querySelector('video').currentTime")) as? NSNumber)?.doubleValue ?? -1
+                seen += 1
+                if last >= 0, now == last { still += 1 }
+                last = now
+            }
+            try? "seen \(seen) still \(still) slow \(slow) rate \(browser.tab?.playing?.rate ?? 0)\n\(Diary.shared.text)".write(toFile: "/tmp/tsugi-shots/long.txt", atomically: true, encoding: .utf8)
         case "game":
             open(own + "/game")
         case "library": page(.library)

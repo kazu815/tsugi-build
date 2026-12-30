@@ -20,6 +20,7 @@
         prev: 'M6 6h2v12H6zM9.5 12 18 6v12z', next: 'M16 6h2v12h-2zM6 6l8.5 6L6 18z', down: 'M5.3 8.3 12 15l6.7-6.7 1.4 1.4L12 17.8 3.9 9.7z',
         gear: 'M13.9 2l.5 2.6c.6.2 1.1.5 1.6.9l2.5-.9 1.9 3.3-2 1.7a7 7 0 0 1 0 1.8l2 1.7-1.9 3.3-2.5-.9c-.5.4-1 .7-1.6.9l-.5 2.6h-3.8l-.5-2.6c-.6-.2-1.1-.5-1.6-.9l-2.5.9-1.9-3.3 2-1.7a7 7 0 0 1 0-1.8l-2-1.7 1.9-3.3 2.5.9c.5-.4 1-.7 1.6-.9L10.1 2zM12 7.8a2.7 2.7 0 1 0 0 5.4 2.7 2.7 0 0 0 0-5.4z',
         words: 'M4 5h16a1.5 1.5 0 0 1 1.5 1.5v11A1.5 1.5 0 0 1 20 19H4a1.5 1.5 0 0 1-1.5-1.5v-11A1.5 1.5 0 0 1 4 5zm2 4.2v5.6h4.6v-2H9.4v.4H7.6v-2.4h1.8v.4h1.2v-2zm7.4 0v5.6H18v-2h-1.2v.4H15v-2.4h1.8v.4H18v-2z',
+        pip: 'M4 4h16a1.5 1.5 0 0 1 1.5 1.5V11h-2V6h-15v12H11v2H4a1.5 1.5 0 0 1-1.5-1.5v-13A1.5 1.5 0 0 1 4 4zm9.5 9h7a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-5a1 1 0 0 1 1-1z',
         air: 'M12 14.5 18 21H6zM4 4h16a1.5 1.5 0 0 1 1.5 1.5v10A1.5 1.5 0 0 1 20 17h-1.6l-1.8-2h2.9V6h-15v9h2.9l-1.8 2H4a1.5 1.5 0 0 1-1.5-1.5v-10A1.5 1.5 0 0 1 4 4z',
         full: 'M4 4h6v2H6v4H4zM14 4h6v6h-2V6h-4zM4 14h2v4h4v2H4zM18 14h2v6h-6v-2h4z', less: 'M8 4h2v6H4V8h4zM14 4h2v4h4v2h-6zM4 14h6v6H8v-4H4zM14 14h6v2h-4v4h-2z', close: 'M6.4 5 12 10.6 17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z',
     };
@@ -116,6 +117,8 @@
         u.auto = button('自動再生', [], () => { press('[data-tooltip-target-id="ytp-autonav-toggle-button"]', '.ytp-autonav-toggle', '.ytp-autonav-toggle-button'); setTimeout(state, 200); stay(); });
         u.knobs = el('span', 'auto'); u.auto.append(u.knobs);
         u.air = button('AirPlay', [PATHS.air], () => { press('.ytp-airplay-button', '.ytp-remote-button') || video?.webkitShowPlaybackTargetPicker?.(); });
+        u.pip = button('小窓にする', [PATHS.pip], () => { globalThis.tsugiVideo?.small(); });
+        u.pip.hidden = globalThis.tsugiPip === false || !globalThis.tsugiVideo;
         u.words = button('字幕', [PATHS.words], () => { press('.ytp-subtitles-button'); setTimeout(state, 200); stay(); });
         u.gear = button('設定', [PATHS.gear], () => { press('.ytp-settings-button'); stay(8000); });
         u.full = button('全画面', [PATHS.full], () => { press('.ytp-fullscreen-button') || (document.fullscreenElement ? document.exitFullscreen() : player?.requestFullscreen?.()); });
@@ -127,7 +130,7 @@
         u.stop = button('閉じる', [PATHS.close], () => { video?.pause(); grow(); });
         u.playSmall = button('再生', [PATHS.pause], () => toggle());
         u.box = el('div', '', el('div', 'dim'), u.left, u.right, el('div', 'all',
-            el('div', 'lt', u.down), el('div', 'rt', u.auto, u.air, u.words, u.gear), el('div', 'mid', u.prev, u.play, u.next),
+            el('div', 'lt', u.down), el('div', 'rt', u.auto, u.pip, u.air, u.words, u.gear), el('div', 'mid', u.prev, u.play, u.next),
             el('div', 'lb', u.time, u.length), el('div', 'rb', u.full)), u.line, u.at, el('div', 'mini', u.again, u.playSmall, u.stop));
         root.append(u.box);
         return u;

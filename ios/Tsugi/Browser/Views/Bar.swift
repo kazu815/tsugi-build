@@ -10,6 +10,7 @@ struct Bar: View {
     var width: Double
     /// The tabs stand here and not in a column.
     var tabs: Bool
+    @AppStorage(Wish.pip) private var pip = true
     private var wide: Bool { width > 620 }
     @AppStorage(Wish.roof) private var dynamic = true
 
@@ -34,6 +35,12 @@ struct Bar: View {
                 Spacer(minLength: 0)
             } else {
                 if let p = tab?.playing, p.big {
+                    if pip, p.can, wide || p.small {
+                        Button(p.small ? "小窓から戻す" : "小窓にする", systemImage: p.small ? "pip.exit" : "pip.enter") { Task { await tab?.video("small()") } }
+                            .buttonStyle(Key()).accessibilityIdentifier("pip")
+                            .modifier(Still())
+                            .transition(.opacity.animation(.easeOut(duration: 0.25)))
+                    }
                     Button { toggle(.video) } label: {
                         HStack(spacing: 5) {
                             Image(systemName: p.small ? "pip.fill" : "play.rectangle.fill")

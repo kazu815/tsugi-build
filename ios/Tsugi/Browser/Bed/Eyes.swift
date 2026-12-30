@@ -116,8 +116,8 @@ final class Eyes: NSObject, ARSessionDelegate {
             let p = view * face.transform * m.columns.3
             return SIMD3(-Double(p.x), -Double(p.y), -Double(p.z)) * 1000
         }
-        let a = onScreen(face.leftEyeTransform), b = onScreen(face.rightEyeTransform), place = Camera.place(way, scene.screen.bounds.size)
-        let mid = ((a + b) / 2 + place) * Camera.points, d = b - a, l = (d * d).sum().squareRoot()
+        let a = onScreen(face.leftEyeTransform), b = onScreen(face.rightEyeTransform), place = Lens.place(way, scene.screen.bounds.size)
+        let mid = ((a + b) / 2 + place) * Lens.points, d = b - a, l = (d * d).sum().squareRoot()
         guard mid.z > 200, l > 20 else { return }
         frames += 1
         missed = 0
@@ -147,7 +147,7 @@ final class Eyes: NSObject, ARSessionDelegate {
 }
 
 /// Where this iPad has its front camera.
-enum Camera {
+enum Lens {
     private static let model: (Int, Int) = {
         var u = utsname()
         uname(&u)

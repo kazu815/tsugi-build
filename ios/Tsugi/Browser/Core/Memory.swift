@@ -20,6 +20,8 @@ struct SiteSettings: Codable, Equatable {
     var level: Level?
     var dark: Bool?
     var zoom: Double?
+    /// How fast its films play.
+    var pace: Double?
     var mobile: Bool?
     /// Selectors the person chose to hide.
     var hidden: [String] = []
@@ -211,9 +213,10 @@ final class Memory {
 enum Wish {
     static let engine = "browser.engine"
     static let autoplay = "browser.autoplay"
-    static let small = "browser.smallOnLeave"
     static let restore = "browser.restore"
     static let mix = "browser.mix"
+    /// A button by the film that makes it small.
+    static let pip = "browser.pip"
     /// YouTube handled the way its app is.
     static let tube = "browser.tube"
     /// The tabs in a column on the left, and whether it is open.
