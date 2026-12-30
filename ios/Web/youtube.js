@@ -39,15 +39,31 @@
         for (const e of document.querySelectorAll(NOTICE)) {
             const text = e.textContent || '';
             const late = text.length < 300 && !e.querySelector('video') && (LATE.test(text) || !!e.querySelector('a[href*="youtube/answer/3037019"]'));
-            if (late === e.hasAttribute(CUT)) continue;
+            if (e.getAttribute(CUT) === 'box' || late === e.hasAttribute(CUT)) continue;
             if (!late) { e.removeAttribute(CUT); continue; }
             if (!cut.isConnected) (document.head ?? document.documentElement).append(cut);
             e.setAttribute(CUT, '');
             native.postMessage({ t: 'count', tally: { hidden: 1 } });
         }
     };
+    // By whatever name YouTube calls the box: what has these words and stands fixed over the page.
+    const boxed = list => {
+        for (const m of list) for (const n of m.type === 'characterData' ? [m.target] : m.addedNodes) {
+            const text = n.textContent || '';
+            if (text.length > 300 || !LATE.test(text)) continue;
+            for (let e = n.nodeType === 1 ? n : n.parentElement; e && e !== document.body; e = e.parentElement) {
+                if (e.hasAttribute(CUT) || (e.textContent || '').length > 300 || e.querySelector('video,h1')) break;
+                if (getComputedStyle(e).position !== 'fixed') continue;
+                if (!cut.isConnected) (document.head ?? document.documentElement).append(cut);
+                e.setAttribute(CUT, 'box');
+                native.postMessage({ t: 'count', tally: { hidden: 1 } });
+                break;
+            }
+        }
+        for (const e of document.querySelectorAll(`[${CUT}="box"]`)) if (!LATE.test(e.textContent || '')) e.removeAttribute(CUT);
+    };
     // Runs before the change is drawn, so that nothing flashes up.
-    new MutationObserver(notices).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['opened', 'href'] });
+    new MutationObserver(list => { notices(); boxed(list); }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['opened', 'href'] });
 
     // ---- One tap, one video ----
 

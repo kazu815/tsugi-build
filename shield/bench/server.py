@@ -84,7 +84,9 @@ PAGES = {
     # YouTube's word about interruptions, in the box that also says other things. `seen` is what a frame ever showed.
     "www.youtube.com/late": page("<div id=box></div><h1 id=title>再生が中断される理由</h1><script>seen=[];const watch=()=>{for(const t of document.querySelectorAll('tp-yt-paper-toast'))if(t.offsetHeight&&!seen.includes(t.textContent.trim()))seen.push(t.textContent.trim());requestAnimationFrame(watch)};watch();"
                                  "setTimeout(()=>box.innerHTML='<yt-notification-action-renderer><tp-yt-paper-toast id=x style=display:block;height:50px>再生が中断されてますか？<a href=/help>詳細</a></tp-yt-paper-toast></yt-notification-action-renderer>',400);"
-                                 "setTimeout(()=>x.textContent='「後で見る」に保存しました',900);setTimeout(()=>x.textContent='Experiencing interruptions?',1300)</script>"),
+                                 "setTimeout(()=>x.textContent='「後で見る」に保存しました',900);setTimeout(()=>x.textContent='Experiencing interruptions?',1300);"
+                                 "setTimeout(()=>{const n=document.createElement('q-new');n.id='y';n.style.cssText='position:fixed;left:20px;bottom:20px;display:block;width:300px;height:60px';n.innerHTML='<span>再生が中断されていますか？</span><button>詳細</button>';document.body.append(n);if(n.offsetHeight&&getComputedStyle(n).display==='none')seen.push('no')},700);"
+                                 "setTimeout(()=>{const p=document.createElement('p');p.id='talk';p.textContent='再生が中断される時の直し方を教えて';document.body.append(p)},800)</script>"),
     # A film behind a picture that shows a button when it is pointed at.
     "www.youtube.com/home": page("<style>#c{display:block;width:400px;height:225px;background:#69c}</style><a id=c href='/watch?v=1'><span id=s>動画</span></a><script>hovers=0;clicks=0;for(const t of ['mousemove','mouseenter','mouseover'])c.addEventListener(t,()=>hovers++);c.addEventListener('click',e=>{e.preventDefault();clicks++})</script>"),
     "www.youtube.com/still": page("<div id=movie_player class=html5-video-player style='width:640px;height:360px'><video id=v src='http://cdn.video-ima.com/v.mp4' width=640 height=360 preload=auto></video></div>"),
