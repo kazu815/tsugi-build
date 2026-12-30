@@ -17,10 +17,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: test -s tools/seal.pem
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
+        id: kept
         with: {path: "~/.cargo/registry\n~/.cargo/git\ncore/target\nshield/target", key: "mac-${{ hashFiles('core/Cargo.lock', 'shield/Cargo.lock') }}"}
       - timeout-minutes: 45
         run: tools/parts.sh
+      # Kept at once, so that a mistake in the Swift part doesn't cost the engine again.
+      - if: steps.kept.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v5
+        with: {path: "~/.cargo/registry\n~/.cargo/git\ncore/target\nshield/target", key: "mac-${{ hashFiles('core/Cargo.lock', 'shield/Cargo.lock') }}"}
       - if: contains(env.WHAT, '[mac ipa]')
         timeout-minutes: 25
         # Above the numbers of the private builds, so that a newer one looks newer.
