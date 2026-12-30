@@ -1,0 +1,364 @@
+import SwiftUI
+import Translation
+import WebKit
+
+/// Tsugi's first screen: a browser. Everything else opens over it.
+struct BrowserView: View {
+    enum Panel: Equatable { case shield, menu, video }
+    enum Page: String, Identifiable { case library, settings, reader; var id: String { rawValue } }
+
+    @State private var browser = Browser.shared
+    @Environment(Model.self) private var model
+    @Environment(\.scenePhase) private var phase
+    @State private var panel: Panel?
+    @State private var page: Page?
+    @State private var text = ""
+    @State private var article: Article?
+    @State private var falling: Falling?
+    @State private var translation: TranslationSession.Configuration?
+    @FocusState private var typing: Bool
+    @State private var sideways = false
+    @AppStorage(Wish.side) private var column = false
+    @AppStorage(Wish.sideOpen) private var columnOpen = true
+
+    struct Falling: Identifiable { let id = UUID(); var image: UIImage?; var frame: CGRect }
+
+    var body: some View {
+        GeometryReader { space in
+            let wide = space.size.width > 620, flat = space.size.flat, side = Side(on: column && !browser.bare, open: columnOpen, in: space.size.width)
+            ZStack(alignment: .top) {
+                if Theme.skin == .liquid { Wall().ignoresSafeArea() } else { Theme.bottom.ignoresSafeArea() }
+                VStack(spacing: 0) {
+                    if !browser.bare { Bar(panel: $panel, typing: $typing, text: $text, wide: wide).transition(.move(edge: .top)) }
+                    if flat, side.width == 0, !browser.bare, browser.shown.count > 1 { Strip(falling: $falling, width: space.size.width).transition(.move(edge: .top).combined(with: .opacity)) }
+                    ZStack(alignment: .topLeading) {
+                        content(side.width > 0 ? space.size.width - side.taken : nil)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity).padding(.leading, side.taken)
+                        // Opened over the page, a tap beside it shuts it.
+                        if side.over { Color.black.opacity(Theme.skin == .lumen ? 0.12 : 0.25).ignoresSafeArea(edges: .bottom).onTapGesture { withAnimation(.spring(duration: 0.38, bounce: 0.12)) { columnOpen = false } }.transition(.opacity).accessibilityHidden(true) }
+                        if side.width > 0 { Rail(falling: $falling, side: side).transition(.move(edge: .leading)) }
+                    }
+                }
+                .scaleEffect(browser.overview ? 0.88 : 1)
+                .opacity(browser.overview ? 0 : 1)
+                .allowsHitTesting(!browser.overview)
+                .accessibilityHidden(browser.overview)
+                if browser.bare { grip }
+                if typing || browser.typing { typed }
+                if panel != nil { shade }
+                panels(wide, flat, space.size)
+                if browser.overview { TabsView(falling: $falling).transition(.scale(scale: 1.12).combined(with: .opacity)) }
+                ForEach(falling.map { [$0] } ?? []) { f in Shatter(image: f.image, frame: f.frame) { falling = nil }.ignoresSafeArea() }
+                Notices()
+                if let q = browser.question { Asking(question: q).id(q.id) }
+                if let w = Hand.shared.wanted { HandOver(wanted: w, flat: flat).id(w.id) }
+            }
+            .animation(.spring(duration: 0.42, bounce: 0.14), value: browser.overview)
+            .animation(.spring(duration: 0.4), value: browser.bare)
+            .animation(.spring(duration: 0.35), value: browser.shown.count > 1)
+            .onChange(of: flat, initial: true) { sideways = flat }
+        }
+        .ignoresSafeArea(.keyboard)
+        .foregroundStyle(Theme.text)
+        .environment(browser)
+        .onChange(of: typing) { if !typing { browser.typing = false } }
+        .onChange(of: browser.current) { panel = nil; typing = false }
+        .onChange(of: phase) {
+            switch phase {
+            case .active: browser.returned()
+            case .inactive: browser.leaving()
+            default: break
+            }
+        }
+        // Something about the signatures needs the person: that screen comes up by itself.
+        .onChange(of: model.job != nil || model.notice != nil) { _, now in if now, !browser.signer { browser.signer = true } }
+        .fullScreenCover(isPresented: $browser.signer) {
+            HomeView().environment(\.closeSigner) { browser.signer = false }
+        }
+        .sheet(item: $page) { p in
+            Group {
+                switch p {
+                case .library: Library(flat: sideways)
+                case .settings: Settings(flat: sideways)
+                case .reader: if let article { Reader(article: article) }
+                }
+            }
+            .environment(browser)
+            .presentationSizing(Broad(flat: sideways))
+        }
+        .translationTask(translation) { session in await translate(session) }
+        .task {
+            await Shield.shared.prepare()
+            Shield.shared.renewIfOld()
+            if let t = browser.tab, !t.empty { t.wake() }
+            #if targetEnvironment(simulator)
+            await Bench.run(browser)
+            await Demo.browse(browser, panel: { panel = $0 }, page: { page = $0 })
+            #endif
+        }
+    }
+
+    // MARK: The page
+
+    private func content(_ room: Double?) -> some View { PanesView(room: room) { text = ""; browser.typing = true; typing = true } }
+
+    /// Brings the bar back.
+    private var grip: some View {
+        Button { browser.bare = false } label: {
+            CrackLine(seed: 3).stroke(Theme.goldFill, style: StrokeStyle(lineWidth: Theme.skin == .obsidian ? 2.5 : 5, lineCap: Theme.skin == .obsidian ? .butt : .round)).frame(width: 74, height: 9)
+                .shadow(color: Theme.aura(1), radius: 6)
+                .padding(.horizontal, 20).padding(.vertical, 12)
+                .contentShape(.rect)
+        }
+        .accessibilityLabel("バーを出す")
+    }
+
+    private var typed: some View {
+        ZStack(alignment: .top) {
+            Color.black.opacity(Theme.skin == .lumen ? 0.2 : Theme.skin == .liquid ? 0.12 : 0.55).ignoresSafeArea().padding(.top, 58).onTapGesture { typing = false; browser.typing = false }
+            Suggestions(text: text) { typing = false }.padding(.top, 66)
+        }
+        .transition(.opacity)
+    }
+
+    @ViewBuilder private var shade: some View {
+        // The film stays bright while its speed is being set.
+        Color.black.opacity(panel == .video && sideways ? 0.02 : Theme.skin == .lumen ? 0.16 : Theme.skin == .liquid ? 0.12 : 0.35).ignoresSafeArea().onTapGesture { withAnimation(.easeOut(duration: 0.2)) { panel = nil } }
+            .transition(.opacity)
+            .accessibilityLabel("閉じる")
+            .accessibilityAddTraits(.isButton)
+    }
+
+    @ViewBuilder private func panels(_ wide: Bool, _ flat: Bool, _ size: CGSize) -> some View {
+        let close = { withAnimation(.easeOut(duration: 0.2)) { panel = nil } }
+        if let tab = browser.tab, let panel {
+            HStack {
+                if panel != .shield { Spacer(minLength: 0) }
+                Group {
+                    switch panel {
+                    case .shield: ShieldPanel(tab: tab, flat: flat, close: close)
+                    case .menu: MenuPanel(tab: tab, flat: flat, close: close, act: act)
+                    case .video: VideoDeck(tab: tab, flat: flat)
+                    }
+                }
+                .frame(maxWidth: flat ? (panel == .video ? 680 : 780) : panel == .menu ? 430 : 370)
+                if panel == .shield { Spacer(minLength: 0) }
+            }
+            .padding(.horizontal, wide ? 16 : 10)
+            .padding(.top, 64).padding(.bottom, 14)
+            // Sideways a film stands above; its controls go below it.
+            .frame(maxHeight: size.height, alignment: flat && panel == .video ? .bottom : .top)
+            .transition(.scale(scale: 0.8, anchor: panel == .shield ? .topLeading : flat && panel == .video ? .bottomTrailing : .topTrailing).combined(with: .opacity))
+        }
+    }
+
+    // MARK: The menu's doings
+
+    private func act(_ a: MenuPanel.Act) {
+        guard let tab = browser.tab else { return }
+        withAnimation(.easeOut(duration: 0.2)) { panel = nil }
+        switch a {
+        case .mark: if let url = tab.url { let had = Memory.shared.marked(url); Memory.shared.mark(url, tab.title); browser.say(Notice(kind: .word, words: had ? "ブックマークから外しました" : "ブックマークに入れました")) }
+        case .find: tab.web?.findInteraction?.presentFindNavigator(showingReplace: false)
+        case .read:
+            Task {
+                let a = await tab.tool("read()") as? [String: Any]
+                guard let body = a?["body"] as? String else { return browser.say(Notice(kind: .word, words: "このページは読みやすい形にできませんでした")) }
+                article = Article(title: a?["title"] as? String ?? tab.title, by: a?["by"] as? String ?? "", site: tab.host, body: body, url: tab.url)
+                page = .reader
+            }
+        case .translate:
+            if tab.translated {
+                tab.translated = false
+                Task { await tab.tool("original()") }
+            } else if translation == nil {
+                translation = .init(source: nil, target: Locale.Language(identifier: "ja"))
+            } else {
+                translation?.invalidate()
+            }
+        case .dark:
+            let now = Memory.shared.site(tab.site).dark ?? UserDefaults.standard.bool(forKey: "browser.dark")
+            Memory.shared.change(tab.site) { $0.dark = !now }
+            tab.set(tab.level)
+        case .pick: tab.pick(true)
+        case .rapid: withAnimation(.spring(duration: 0.4, bounce: 0.25)) { tab.tapping(tab.rapid == nil) }
+        case .beside: browser.beside(nil)
+        case .mobile:
+            Memory.shared.change(tab.site) { $0.mobile = $0.mobile == true ? nil : true }
+            tab.reload()
+        case .bare: browser.bare = true
+        case .library: page = .library
+        case .settings: page = .settings
+        case .signer: browser.signer = true
+        }
+    }
+
+    /// On the iPad itself; the first time iPadOS asks to fetch the language.
+    private func translate(_ session: TranslationSession) async {
+        guard let tab = browser.tab, let got = await tab.tool("gather()") as? [String: Any], let texts = got["texts"] as? [String], !texts.isEmpty else { return }
+        let from = (got["from"] as? NSNumber)?.intValue ?? 0
+        browser.say(Notice(kind: .word, words: "翻訳しています"))
+        do {
+            try await session.prepareTranslation()
+            for start in stride(from: 0, to: texts.count, by: 40) {
+                let part = Array(texts[start..<min(start + 40, texts.count)])
+                let done = try await session.translations(from: part.enumerated().map { .init(sourceText: $0.element, clientIdentifier: "\($0.offset)") })
+                var out = part
+                for d in done { if let i = d.clientIdentifier.flatMap(Int.init), out.indices.contains(i) { out[i] = d.targetText } }
+                await tab.tool("put(from, list)", ["from": from + start, "list": out])
+                tab.translated = true
+            }
+        } catch {
+            browser.say(Notice(kind: .word, words: "翻訳できませんでした"))
+        }
+    }
+}
+
+struct Trouble: View {
+    var text: String
+    var again: () -> Void
+    var body: some View {
+        VStack(spacing: 22) {
+            Emblem(size: 90)
+            Text(text).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
+            Button("もう一度試す", action: again).buttonStyle(GoldButton())
+        }
+        .padding(40)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background { Backdrop(walled: true).ignoresSafeArea() }
+    }
+}
+
+/// The site insists on ads. What can be done about it, in one tap.
+struct WallBanner: View {
+    var tab: Tab
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("このサイトは広告ブロックを見つけたようです").font(.headline)
+                Spacer()
+                Button("閉じる", systemImage: "xmark") { withAnimation { tab.wall = false } }.labelStyle(.iconOnly).foregroundStyle(Theme.quiet)
+            }
+            Text("確認の画面は消しました。まだ見られないときは、このサイトだけ弱められます。").font(.subheadline).foregroundStyle(Theme.quiet)
+            HStack {
+                Button("このサイトだけ弱める") { tab.set(.normal) }
+                Button("このサイトではオフ") { tab.set(.off) }
+            }
+            .buttonStyle(StoneButton())
+        }
+        .padding(18)
+        .frame(maxWidth: 560)
+        .panel()
+        .padding(14)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .accessibilityIdentifier("wall")
+    }
+}
+
+/// Choosing something on the page to hide for good.
+struct PickBar: View {
+    var tab: Tab
+    var body: some View {
+        HStack(spacing: 10) {
+            Text(tab.picked ?? "消したい物をタップ").font(.subheadline.weight(.semibold)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+            Button("狭く", systemImage: "minus.magnifyingglass") { Task { await tab.tool("closer()") } }.disabled(tab.picked == nil)
+            Button("広く", systemImage: "plus.magnifyingglass") { Task { await tab.tool("wider()") } }.disabled(tab.picked == nil)
+            Button("消す") { Task { await tab.hidePicked() } }.buttonStyle(GoldButton()).disabled(tab.picked == nil)
+            Button("終わる") { tab.pick(false) }.buttonStyle(StoneButton())
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(Key())
+        .padding(14)
+        .frame(maxWidth: 620)
+        .panel()
+        .padding(14)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+}
+
+private struct Notices: View {
+    @Environment(Browser.self) private var browser
+    @State private var pull = 0.0
+
+    var body: some View {
+        VStack {
+            Spacer()
+            if let n = browser.notice {
+                HStack(spacing: 14) {
+                    Image(systemName: icon(n.kind)).font(.title3.weight(.bold)).foregroundStyle(Theme.goldFill)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title(n)).font(.subheadline.weight(.semibold))
+                        if !n.place.isEmpty { Text(n.place).font(.caption).foregroundStyle(Theme.quiet).lineLimit(1) }
+                    }
+                    if n.kind != .word {
+                        Spacer(minLength: 8)
+                        Button("開く") { go(n, false) }.buttonStyle(StoneButton())
+                        if n.kind == .move {
+                            Button("いつも許可") { go(n, true) }.buttonStyle(.plain).font(.footnote.weight(.semibold)).foregroundStyle(Theme.quiet).frame(minHeight: 44)
+                        }
+                    }
+                }
+                .padding(.horizontal, 18).padding(.vertical, 12)
+                .frame(maxWidth: n.kind == .word ? nil : 560)
+                .panel()
+                .padding(14)
+                .offset(y: max(0, pull))
+                .gesture(DragGesture().onChanged { pull = $0.translation.height }.onEnded { if $0.translation.height > 24 { browser.quiet() }; pull = 0 })
+                .transition(.move(edge: .bottom).combined(with: .opacity).combined(with: .scale(scale: 0.9)))
+                .id(n.id)
+                .accessibilityIdentifier("notice")
+            }
+        }
+    }
+
+    private func go(_ n: Notice, _ always: Bool) {
+        browser.quiet()
+        if let url = n.url { (browser.tabs.first { $0.id == n.tab } ?? browser.tab)?.go(url, always: always) }
+    }
+
+    private func icon(_ k: Notice.Kind) -> String {
+        switch k { case .ad: "shield.fill"; case .move: "arrow.uturn.backward"; case .app: "app.badge"; case .word: "sparkle" }
+    }
+    private func title(_ n: Notice) -> String {
+        switch n.kind {
+        case .ad: "広告のページを止めました"
+        case .move: "別のサイトへの移動を止めました"
+        case .app: "ほかのアプリを開こうとしています"
+        case .word: n.words
+        }
+    }
+}
+
+private struct Asking: View {
+    @Environment(Browser.self) private var browser
+    var question: Question
+    @State private var text = ""
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.5).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 16) {
+                Text(question.host).font(.footnote.weight(.semibold)).foregroundStyle(Theme.gold)
+                ScrollView { Text(question.text).frame(maxWidth: .infinity, alignment: .leading) }.frame(maxHeight: 260).fixedSize(horizontal: false, vertical: true)
+                if case .text(let first) = question.kind {
+                    TextField("", text: $text).textFieldStyle(.roundedBorder).onAppear { text = first }
+                }
+                HStack {
+                    Spacer()
+                    if case .tell = question.kind {} else { Button("やめる") { browser.reply(nil) }.buttonStyle(StoneButton()) }
+                    Button("OK") { browser.reply(text) }.buttonStyle(GoldButton())
+                }
+            }
+            .padding(24)
+            .frame(maxWidth: 440)
+            .panel()
+            .padding(24)
+        }
+        .transition(.scale(scale: 0.92).combined(with: .opacity))
+    }
+}
+
+extension EnvironmentValues {
+    /// Set where the signing screen stands over the browser.
+    @Entry var closeSigner: (() -> Void)?
+}

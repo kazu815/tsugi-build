@@ -1,0 +1,112 @@
+import XCTest
+
+/// Splitting the screen with a finger, two sounds at once, and tapping again and again.
+@MainActor
+final class SplitTests: XCTestCase {
+    private func start(_ show: String) -> XCUIApplication {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "browser", "-show", show, "-steady", "YES"]
+        app.launch()
+        return app
+    }
+    private func shot(_ name: String) {
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/tsugi-shots/\(name).png"))
+    }
+    private func panes(_ app: XCUIApplication) -> [CGRect] { app.descendants(matching: .any).matching(identifier: "panehead").allElementsBoundByIndex.map(\.frame).sorted { ($0.minX, $0.minY) < ($1.minX, $1.minY) } }
+
+    /// A tab from the row to the right, another one under it, and a line pulled.
+    func test1DragATabBeside() {
+        let app = start("strip")
+        let strip = app.descendants(matching: .any)["strip"].firstMatch
+        XCTAssertTrue(strip.waitForExistence(timeout: 30))
+        sleep(6)
+        func carry(_ x: Double, to: CGVector) {
+            strip.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)).press(forDuration: 0.9, thenDragTo: app.coordinate(withNormalizedOffset: to), withVelocity: 500, thenHoldForDuration: 0.7)
+            sleep(2)
+        }
+        carry(0.06, to: CGVector(dx: 0.93, dy: 0.6))
+        XCTAssertEqual(panes(app).count, 2)
+        shot("split-2")
+        carry(0.5, to: CGVector(dx: 0.8, dy: 0.93))
+        let three = panes(app)
+        XCTAssertEqual(three.count, 3)
+        XCTAssertEqual(three.filter { $0.minX > app.frame.midX - 20 }.count, 2, "the right side is cut in two")
+        shot("split-3")
+        let grip = app.descendants(matching: .any).matching(identifier: "grip").firstMatch
+        let before = three[0].width
+        grip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.33, dy: 0.5)))
+        sleep(2)
+        XCTAssertLessThan(panes(app)[0].width, before - 80)
+        shot("split-pulled")
+    }
+
+    /// A link, lifted out of a page.
+    func test2DragALinkBeside() {
+        let app = start("page")
+        let link = app.webViews.links["火山岩"].firstMatch
+        XCTAssertTrue(link.waitForExistence(timeout: 30))
+        sleep(2)
+        link.press(forDuration: 1.2, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.6)), withVelocity: 500, thenHoldForDuration: 0.7)
+        sleep(4)
+        XCTAssertEqual(panes(app).count, 2)
+        shot("split-link")
+    }
+
+    func test3FourAndTheSameSiteTwice() {
+        let app = start("split4")
+        sleep(16)
+        XCTAssertEqual(panes(app).count, 4)
+        shot("split-4")
+    }
+
+    /// The column of tabs: open, shut, beside a split screen, upright, and back to the row.
+    func test5TheColumn() {
+        let app = start("rail")
+        defer { XCUIDevice.shared.orientation = .landscapeLeft }
+        let rail = app.descendants(matching: .any)["rail"].firstMatch, page = app.webViews.firstMatch
+        XCTAssertTrue(rail.waitForExistence(timeout: 30))
+        sleep(18)
+        func beside(_ note: String) {
+            for p in app.webViews.allElementsBoundByIndex where p.isHittable { XCTAssertGreaterThan(p.frame.minX, app.frame.minX + 55, note); XCTAssertLessThanOrEqual(p.frame.maxX, app.frame.maxX + 1, note) }
+        }
+        let wide = page.frame.width
+        beside("open")
+        shot("rail-open")
+        app.buttons["railtoggle"].firstMatch.tap()
+        sleep(2)
+        XCTAssertGreaterThan(page.frame.width, wide + 100)
+        XCTAssertLessThan(rail.frame.width, 80)
+        beside("shut")
+        shot("rail-shut")
+        rail.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).press(forDuration: 0.9, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.6)), withVelocity: 500, thenHoldForDuration: 0.7)
+        sleep(3)
+        XCTAssertEqual(panes(app).count, 2)
+        beside("split")
+        shot("rail-split")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(3)
+        beside("upright")
+        app.buttons["railtoggle"].firstMatch.tap()
+        sleep(2)
+        shot("rail-upright")
+    }
+
+    func test4Tapping() {
+        let app = start("game")
+        let cookie = app.webViews.buttons.firstMatch
+        XCTAssertTrue(cookie.waitForExistence(timeout: 20))
+        app.descendants(matching: .any)["menu"].firstMatch.tap()
+        app.buttons["連打"].firstMatch.tap()
+        sleep(1)
+        cookie.tap()
+        let go = app.buttons["rapidgo"].firstMatch
+        XCTAssertTrue(go.waitForExistence(timeout: 5))
+        go.tap()
+        sleep(4)
+        shot("rapid")
+        go.tap()
+        let n = Int(app.webViews.buttons.firstMatch.label) ?? 0
+        XCTAssertTrue((25...70).contains(n), "\(n) in about four seconds at ten a second")
+    }
+}

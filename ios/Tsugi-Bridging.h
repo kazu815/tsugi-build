@@ -1,0 +1,23 @@
+#pragma once
+#include <stdint.h>
+
+/// Called from any thread; `json` is valid only during the call.
+typedef void (*tsugi_callback)(void *context, const char *json);
+
+int32_t tsugi_start(const char *options, tsugi_callback callback, void *context);
+void tsugi_call(uint64_t call, const char *request);
+void tsugi_answer(uint64_t prompt, const char *answer);
+void tsugi_cancel(uint64_t call);
+
+/// The browser's filter engine. Every text returned is freed with `tsugi_shield_free`.
+typedef struct tsugi_shield tsugi_shield;
+char *tsugi_shield_build(const char *folder);
+tsugi_shield *tsugi_shield_open(const char *folder);
+void tsugi_shield_close(tsugi_shield *shield);
+char *tsugi_shield_page(const tsugi_shield *shield, const char *url);
+char *tsugi_shield_doubles(const tsugi_shield *shield);
+char *tsugi_shield_more(const tsugi_shield *shield, const char *names);
+char *tsugi_shield_check(const tsugi_shield *shield, const char *url, const char *page, const char *kind);
+char *tsugi_shield_move(const tsugi_shield *shield, const char *request);
+char *tsugi_shield_site(const char *url);
+void tsugi_shield_free(char *text);

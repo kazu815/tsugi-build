@@ -1,0 +1,11 @@
+target/
+build/
+*.ipa
+.DS_Store
+shield/target
+shield/data
+ios/Web/engine.dat
+ios/Web/rules-*.json
+ios/Web/resources.json
+__pycache__
+ios/Web/stamp.txt

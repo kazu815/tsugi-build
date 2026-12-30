@@ -1,0 +1,302 @@
+import SwiftUI
+import UIKit.UIGestureRecognizerSubclass
+import WebKit
+
+/// The pages on screen: one, or up to four beside and above each other.
+struct PanesView: View {
+    @Environment(Browser.self) private var browser
+    /// Set while something stands beside the pages: the room they will have once it has moved.
+    var room: Double?
+    var search: () -> Void
+    /// While a line is being pulled only this changes; the pages get their new size at the end.
+    @State private var pulled: Panes?
+    @State private var line: Panes.Line?
+
+    var body: some View {
+        GeometryReader { space in
+            let size = space.size, aim = CGSize(width: room ?? size.width, height: size.height)
+            if let kept = browser.panes {
+                // In a window too small for all, the one in use has it to itself.
+                let fits = !kept.split || kept.frames(in: aim).values.allSatisfy { $0.width >= 230 && $0.height >= 170 }
+                let set = fits ? kept : browser.current.map { Panes($0) } ?? kept
+                let still = set.frames(in: aim)
+                let now = (pulled ?? shrunk(set)).frames(in: size)
+                ZStack(alignment: .topLeading) {
+                    ForEach(browser.tabs.filter { set.has($0.id) }) { t in
+                        let f = now[t.id] ?? still[t.id] ?? .zero, whole = still[t.id]?.size ?? f.size
+                        Pane(tab: t, split: set.split, tight: room != nil, size: whole, search: { browser.focus(t); search() })
+                            .frame(width: f.width, height: f.height)
+                            .offset(x: f.minX, y: f.minY)
+                            .transition(.asymmetric(insertion: .scale(scale: 0.86).combined(with: .opacity), removal: .opacity))
+                    }
+                    if fits, browser.landing == nil {
+                        ForEach((pulled ?? kept).lines(in: size), id: \.line) { l in
+                            Grip(line: l.line, frame: l.frame, held: line == l.line) { at, done in pull(l.line, at, done, size) } even: {
+                                var p = kept; p.even(l.line)
+                                withAnimation(.spring(duration: 0.4, bounce: 0.3)) { browser.pull(p) }
+                            }
+                        }
+                    }
+                    if let l = browser.landing { Landing(l: l) }
+                    DropCatcher(browser: browser)
+                }
+                .frame(width: size.width, height: size.height, alignment: .topLeading)
+                .coordinateSpace(.named("panes"))
+                .animation(.spring(duration: 0.45, bounce: 0.18), value: set)
+            }
+        }
+        .background(Theme.skin == .liquid ? Color.clear : Theme.skin == .lumen ? Theme.stone : .black)
+        .ignoresSafeArea(edges: .bottom)
+    }
+
+    /// Before the finger lets go the pages already make room.
+    private func shrunk(_ p: Panes) -> Panes {
+        guard let l = browser.landing, l.side != .middle else { return p }
+        return l.after
+    }
+
+    private func pull(_ l: Panes.Line, _ at: CGPoint, _ done: Bool, _ size: CGSize) {
+        guard var p = pulled ?? browser.panes else { return }
+        p.pull(l, to: at, in: size)
+        if p != pulled, let old = pulled, p.part == 0.5 && old.part != 0.5 { UISelectionFeedbackGenerator().selectionChanged() }
+        line = done ? nil : l
+        if done { browser.pull(p); pulled = nil } else { pulled = p }
+    }
+}
+
+private struct Pane: View {
+    @Environment(Browser.self) private var browser
+    var tab: Tab
+    var split: Bool
+    /// The column of tabs takes some of the width.
+    var tight: Bool
+    var size: CGSize
+    var search: () -> Void
+
+    static let head = 34.0
+
+    var body: some View {
+        let on = browser.current == tab.id
+        VStack(spacing: 0) {
+            if split { head(on) }
+            ZStack {
+                if tab.empty { StartPage(calm: split, search: search) } else {
+                    PageHost(tab: tab, size: CGSize(width: size.width, height: max(0, size.height - (split ? Self.head : 0))), narrow: split || tight)
+                    if let t = tab.trouble { Trouble(text: t) { tab.reload() } }
+                }
+                if tab.rapid != nil { RapidField(tab: tab) }
+                VStack {
+                    Spacer()
+                    if tab.wall { WallBanner(tab: tab) }
+                    if tab.picking { PickBar(tab: tab) }
+                }
+                TurnLayer(tab: tab)
+            }
+            .clipped()
+            .animation(.spring(duration: 0.38, bounce: 0.18), value: tab.empty)
+        }
+        .clipShape(Cut(corner: split ? 14 : 0))
+        .overlay { if split { Cut(corner: 14).stroke(on ? AnyShapeStyle(Theme.goldFill) : AnyShapeStyle(Theme.edge.opacity(0.5)), lineWidth: on ? 1.5 : 1).allowsHitTesting(false) } }
+        .shadow(color: Theme.aura(split && on ? 0.5 : 0), radius: 12)
+        .simultaneousGesture(TapGesture().onEnded { browser.focus(tab) }, isEnabled: tab.empty)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("pane")
+    }
+
+    /// Names the page and is the handle to carry it by.
+    private func head(_ on: Bool) -> some View {
+        HStack(spacing: 0) {
+            HStack(spacing: 8) {
+                CrackLine(seed: 5).stroke(on ? AnyShapeStyle(Theme.goldFill) : AnyShapeStyle(Theme.edge), lineWidth: 2).frame(width: 22, height: 7)
+                Text(tab.title.isEmpty ? (tab.empty ? "新しいタブ" : tab.host) : tab.title).font(.caption.weight(on ? .bold : .medium)).foregroundStyle(on ? Theme.text : Theme.quiet).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.leading, 14).frame(maxHeight: .infinity).contentShape(.rect)
+            .onTapGesture { browser.focus(tab) }
+            .onDrag { browser.carry(.tab(tab.id)); return NSItemProvider(object: tab.id.uuidString as NSString) }
+            .accessibilityIdentifier("panehead")
+            Button(tab.hushed ? "音を戻す" : "音を消す", systemImage: tab.hushed ? "speaker.slash.fill" : "speaker.wave.2.fill") { tab.hush(!tab.hushed) }
+                .opacity(tab.hushed || tab.playing?.playing == true ? 1 : 0.35)
+            Button("入れ替える", systemImage: "arrow.left.arrow.right") { browser.swap(tab) }
+            Button("大きくする", systemImage: "arrow.up.left.and.arrow.down.right") { browser.alone(tab) }
+            Button("分割から外す", systemImage: "xmark") { browser.leave(tab) }
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(Small())
+        .frame(height: Self.head)
+        .background { Head(on: on) }
+    }
+
+    private struct Head: View {
+        var on: Bool
+        var body: some View {
+            switch Theme.skin {
+            case .obsidian: LinearGradient(colors: [Color(hex: on ? 0x262B37 : 0x171B24), Color(hex: 0x0F1218)], startPoint: .top, endPoint: .bottom)
+            case .liquid: Rectangle().fill(.ultraThinMaterial)
+            default: on ? Theme.stone : Theme.strip
+            }
+        }
+    }
+
+    private struct Small: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label.font(.system(size: 12, weight: .bold)).foregroundStyle(configuration.isPressed ? Theme.gold : Theme.light)
+                .frame(width: 36).frame(maxHeight: .infinity).contentShape(.rect).scaleEffect(configuration.isPressed ? 0.85 : 1)
+        }
+    }
+}
+
+/// The line between two pages. Pulled it glows; two taps put it back in the middle.
+private struct Grip: View {
+    var line: Panes.Line
+    var frame: CGRect
+    var held: Bool
+    var move: (CGPoint, Bool) -> Void
+    var even: () -> Void
+
+    var body: some View {
+        let up = line == .upright, long = up ? frame.height : frame.width
+        ZStack {
+            Color.clear
+            CrackLine(seed: up ? 21 : 9).stroke(Theme.goldFill, style: StrokeStyle(lineWidth: held ? 3 : 2, lineJoin: .miter))
+                .frame(width: held ? long : min(long * 0.3, 110), height: 9)
+                .rotationEffect(.degrees(up ? 90 : 0))
+                .shadow(color: Theme.aura(held ? 1 : 0.5), radius: held ? 12 : 5)
+                .animation(.spring(duration: 0.35, bounce: 0.3), value: held)
+        }
+        // Wider for the finger than for the eye.
+        .frame(width: up ? 30 : frame.width, height: up ? frame.height : 30)
+        .contentShape(.rect)
+        .position(x: frame.midX, y: frame.midY)
+        .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named("panes")).onChanged { move($0.location, false) }.onEnded { move($0.location, true) })
+        .simultaneousGesture(TapGesture(count: 2).onEnded(even))
+        .hoverEffect(.highlight)
+        .accessibilityLabel("画面の割合")
+        .accessibilityIdentifier("grip")
+    }
+}
+
+/// Shows where the page would stand.
+private struct Landing: View {
+    var l: Panes.Landing
+    @State private var warm = false
+    var body: some View {
+        ZStack {
+            Cut(corner: 16).fill(Theme.gold.opacity(warm ? 0.26 : 0.14))
+            Cut(corner: 16).stroke(Theme.goldFill, lineWidth: 2)
+            VStack(spacing: 10) {
+                Image(systemName: icon).font(.system(size: 38, weight: .semibold))
+                Text(l.side == .middle ? "入れ替える" : "ここに並べる").font(.headline)
+            }
+            .foregroundStyle(Theme.goldFill)
+        }
+        .shadow(color: Theme.aura(0.8), radius: warm ? 26 : 12)
+        .frame(width: max(0, l.frame.width - 8), height: max(0, l.frame.height - 8))
+        .position(x: l.frame.midX, y: l.frame.midY)
+        .allowsHitTesting(false)
+        .transition(.scale(scale: 0.8).combined(with: .opacity))
+        .onAppear { withAnimation(.easeInOut(duration: 0.7).repeatForever()) { warm = true } }
+    }
+    private var icon: String {
+        switch l.side { case .left: "rectangle.lefthalf.filled"; case .right: "rectangle.righthalf.filled"; case .top: "rectangle.tophalf.filled"; case .bottom: "rectangle.bottomhalf.filled"; case .middle: "arrow.triangle.swap" }
+    }
+}
+
+/// Lies over the pages and lets every touch through. Only while a tab or a link is being carried
+/// does it catch the drop, because a page would take it for itself.
+private struct DropCatcher: UIViewRepresentable {
+    var browser: Browser
+
+    final class Net: UIView, UIDropInteractionDelegate {
+        weak var browser: Browser?
+
+        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+            guard browser?.carrying == true else { return false }
+            switch event?.type {
+            case .touches, .motion, .remoteControl, .presses, .scroll, .hover, .transform: return false
+            default: return bounds.contains(point)
+            }
+        }
+        func dropInteraction(_ i: UIDropInteraction, canHandle session: UIDropSession) -> Bool { browser?.carrying == true && session.localDragSession != nil }
+        func dropInteraction(_ i: UIDropInteraction, sessionDidUpdate session: UIDropSession) -> UIDropProposal {
+            browser?.hover(session.location(in: self), in: bounds.size)
+            return UIDropProposal(operation: browser?.landing == nil ? .cancel : .move)
+        }
+        func dropInteraction(_ i: UIDropInteraction, sessionDidExit session: UIDropSession) { withAnimation(.spring(duration: 0.3)) { browser?.landing = nil } }
+        func dropInteraction(_ i: UIDropInteraction, performDrop session: UIDropSession) { browser?.land() }
+        func dropInteraction(_ i: UIDropInteraction, sessionDidEnd session: UIDropSession) { browser?.letGo() }
+    }
+
+    func makeUIView(context: Context) -> Net {
+        let v = Net()
+        v.browser = browser
+        v.addInteraction(UIDropInteraction(delegate: v))
+        return v
+    }
+    func updateUIView(_ v: Net, context: Context) {}
+}
+
+/// Holds the tab's own web view. The page has the size it will have in the end, so that a site is
+/// told only once; while the pane around it moves, the picture of it is scaled along.
+struct PageHost: UIViewRepresentable {
+    @Environment(Browser.self) private var browser
+    var tab: Tab
+    var size: CGSize
+    var narrow: Bool
+
+    final class Stand: UIView {
+        weak var web: WKWebView?
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            guard let web, web.superview === self, web.bounds.width > 0 else { return }
+            let s = bounds.width / web.bounds.width
+            web.transform = abs(s - 1) < 0.002 ? .identity : CGAffineTransform(scaleX: s, y: s)
+            web.center = CGPoint(x: web.frame.width / 2, y: web.frame.height / 2)
+        }
+    }
+
+    /// Sees each finger come down and never takes it.
+    final class Spy: UIGestureRecognizer {
+        var seen: ((CGPoint) -> Void)?
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            if let t = touches.first, let view { seen?(t.location(in: view)) }
+            state = .failed
+        }
+    }
+
+    func makeUIView(context: Context) -> Stand {
+        let v = Stand()
+        v.backgroundColor = UIColor(Theme.bottom)
+        v.clipsToBounds = true
+        let spy = Spy()
+        spy.cancelsTouchesInView = false
+        spy.delaysTouchesBegan = false
+        v.addGestureRecognizer(spy)
+        tab.turner.pan(on: v)
+        return v
+    }
+
+    func updateUIView(_ v: Stand, context: Context) {
+        let web = tab.web ?? tab.wake()
+        (v.gestureRecognizers?.first as? Spy)?.seen = { [weak tab, browser] p in
+            guard let tab else { return }
+            tab.touch = p
+            browser.focus(tab)
+        }
+        if web.superview !== v {
+            v.subviews.forEach { $0.removeFromSuperview() }
+            web.transform = .identity
+            web.autoresizingMask = []
+            // Seen for the first time in this place: no old picture to keep.
+            if tab.url != nil, web.url == nil, size.width > 0 { web.bounds.size = size }
+            v.web = web
+            v.addSubview(web)
+        }
+        let size = size, narrow = narrow
+        Task {
+            await tab.resize(size, narrow: narrow)
+            v.setNeedsLayout()
+        }
+        v.setNeedsLayout()
+    }
+}

@@ -1,0 +1,326 @@
+import SwiftUI
+
+/// The video's controls: a ring for the speed, up to five times, and the small window.
+struct VideoDeck: View {
+    var tab: Tab
+    var flat = false
+    @State private var pulled: Double?
+    @State private var shown = false
+    static let stops = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 4.5, 5]
+
+    var body: some View {
+        let p = tab.playing ?? Playing()
+        // Beside each other when the iPad lies on its side, so that the film stays in sight.
+        let way = flat ? AnyLayout(HStackLayout(spacing: 26)) : AnyLayout(VStackLayout(spacing: 18))
+        Fitting {
+            way {
+                dial(p).frame(width: 240, height: 240).padding(.vertical, flat ? -8 : 0).arrive(0, shown)
+                VStack(spacing: 18) { keys(p) }
+            }
+            .padding(20)
+        }
+        .panel()
+        .onAppear { shown = true }
+        .accessibilityIdentifier("deck")
+    }
+
+    @ViewBuilder private func keys(_ p: Playing) -> some View {
+            HStack(spacing: 8) {
+                ForEach([1.0, 1.5, 2, 3, 5], id: \.self) { r in
+                    Button { set(r) } label: {
+                        Text(speed(r)).font(.subheadline.weight(.heavy).monospacedDigit())
+                            .foregroundStyle(p.rate == r ? Theme.gold : Theme.text)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                    .buttonStyle(Slab(lit: p.rate == r, corner: 10))
+                }
+            }
+            .arrive(1, shown)
+            HStack(spacing: 4) {
+                Button("10秒戻る", systemImage: "gobackward.10") { run("skip(-10)") }
+                Button(p.playing ? "止める" : "再生", systemImage: p.playing ? "pause.fill" : "play.fill") { run("toggle()") }.font(.title2)
+                Button("10秒進む", systemImage: "goforward.10") { run("skip(10)") }
+                Spacer()
+                Button("繰り返す", systemImage: "repeat") { run("loop()") }.buttonStyle(Key(lit: p.loop))
+                Button("全画面", systemImage: "arrow.up.left.and.arrow.down.right") { run("full()") }
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(Key())
+            .arrive(2, shown)
+            Button { run("small()") } label: {
+                Label(p.small ? "小窓から戻す" : "小窓で再生", systemImage: p.small ? "pip.exit" : "pip.enter").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(GoldButton())
+            .disabled(!p.can)
+            .arrive(3, shown)
+    }
+
+    private func run(_ call: String) { Task { await tab.video(call) } }
+    private func set(_ r: Double) { run("rate(\(r))") }
+
+    // The scale isn't even: half the ring is for speeds up to two.
+    private static func part(_ r: Double) -> Double { r <= 2 ? (r - 0.25) / 1.75 * 0.55 : 0.55 + (r - 2) / 3 * 0.45 }
+    private static func rate(_ part: Double) -> Double { part <= 0.55 ? 0.25 + part / 0.55 * 1.75 : 2 + (part - 0.55) / 0.45 * 3 }
+
+    private func dial(_ p: Playing) -> some View {
+        let r = pulled ?? p.rate, at = min(1, max(0, Self.part(r)))
+        return ZStack {
+            Circle().trim(from: 0, to: 0.75).stroke(Theme.skin == .lumen || Theme.skin == .liquid ? Color.primary.opacity(0.10) : Color.black.opacity(0.6), style: StrokeStyle(lineWidth: 26)).rotationEffect(.degrees(135))
+            Circle().trim(from: 0, to: 0.75 * at).stroke(AngularGradient(colors: Theme.skin == .obsidian ? [Theme.gold.opacity(0.5), Theme.gold, Theme.light, Theme.ember] : [Theme.gold.opacity(0.45), Theme.gold], center: .center, startAngle: .degrees(0), endAngle: .degrees(270)), style: StrokeStyle(lineWidth: 20))
+                .rotationEffect(.degrees(135))
+                .shadow(color: Theme.aura(0.35 + 0.5 * at), radius: 6 + 14 * at)
+            ForEach(Self.stops, id: \.self) { s in
+                let whole = s == s.rounded()
+                Rectangle().fill(s <= r ? Theme.ink : Theme.quiet).frame(width: whole ? 3 : 1.5, height: whole ? 15 : 8)
+                    .offset(y: -107)
+                    .rotationEffect(.degrees(-135 + 270 * Self.part(s)))
+            }
+            // The needle, cut like the stones.
+            Triangle().fill(Theme.light).frame(width: 17, height: 15).shadow(color: Theme.aura(1), radius: 5)
+                .offset(y: -80).rotationEffect(.degrees(-135 + 270 * at))
+            VStack(spacing: 2) {
+                Text(speed(r)).font(Theme.digits(46)).foregroundStyle(Theme.goldFill)
+                    .contentTransition(.numericText(value: r)).minimumScaleFactor(0.6).lineLimit(1)
+                Text(clock(p)).font(.footnote.monospacedDigit()).foregroundStyle(Theme.quiet)
+            }
+            .frame(width: 150)
+        }
+        .padding(13)
+        .animation(.spring(duration: 0.3, bounce: 0.2), value: at)
+        .contentShape(Circle())
+        .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+            let a = atan2(g.location.x - 120, 120 - g.location.y) * 180 / .pi
+            guard hypot(g.location.x - 120, g.location.y - 120) > 34 else { return }
+            let raw = Self.rate(min(1, max(0, (a + 135) / 270)))
+            let new = Self.stops.min { abs($0 - raw) < abs($1 - raw) } ?? 1
+            if new != pulled { pulled = new; set(new) }
+        }.onEnded { _ in
+            Task { try? await Task.sleep(for: .milliseconds(500)); pulled = nil }
+        })
+        .accessibilityElement()
+        .accessibilityLabel("再生速度")
+        .accessibilityValue(speed(r))
+        .accessibilityAdjustableAction { way in
+            let i = Self.stops.firstIndex { $0 >= r } ?? 3
+            set(Self.stops[min(Self.stops.count - 1, max(0, i + (way == .increment ? 1 : -1)))])
+        }
+    }
+
+    private func clock(_ p: Playing) -> String {
+        func f(_ s: Int) -> String { s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60) }
+        return p.length > 0 ? "\(f(p.time)) / \(f(p.length))" : p.playing ? "ライブ" : "--:--"
+    }
+}
+
+private struct Triangle: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        p.addLines([CGPoint(x: r.midX, y: r.minY), CGPoint(x: r.maxX, y: r.maxY), CGPoint(x: r.midX, y: r.maxY - 4), CGPoint(x: r.minX, y: r.maxY)])
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// What was stopped on this page, and how strongly this site is guarded.
+struct ShieldPanel: View {
+    @Environment(Browser.self) private var browser
+    var tab: Tab
+    var flat = false
+    var close: () -> Void
+    @State private var shown = false
+
+    private static let kinds: [(String, String, String)] = [
+        ("blocked", "読み込みを止めた広告と追跡", "antenna.radiowaves.left.and.right.slash"),
+        ("hidden", "消した広告の場所", "rectangle.dashed"),
+        ("sheets", "取り除いた透明な広告", "square.on.square.dashed"),
+        ("covers", "取り除いた全画面や帯の広告", "rectangle.inset.filled"),
+        ("tricks", "取り除いた偽の画面", "exclamationmark.triangle"),
+        ("windows", "止めたポップアップ", "macwindow.badge.plus"),
+        ("moves", "止めた勝手な移動", "arrow.uturn.backward"),
+        ("walls", "消した広告ブロックの確認画面", "hand.raised.slash"),
+        ("video", "飛ばした動画広告", "forward.end.alt"),
+    ]
+
+    var body: some View {
+        Group {
+            if flat {
+                Fitting {
+                    HStack(alignment: .top, spacing: 28) {
+                        VStack(alignment: .leading, spacing: 16) { count }.frame(maxWidth: .infinity, alignment: .leading)
+                        Rectangle().fill(Theme.edge.opacity(0.5)).frame(width: 1)
+                        VStack(alignment: .leading, spacing: 18) { doing }.frame(width: 370)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(24)
+                }
+            } else {
+                Fitting { VStack(alignment: .leading, spacing: 18) { count; doing }.padding(22) }
+            }
+        }
+        .panel()
+        .onAppear { shown = true }
+        .accessibilityIdentifier("shieldpanel")
+    }
+
+    @ViewBuilder private var count: some View {
+                HStack(alignment: .lastTextBaseline, spacing: 10) {
+                    Numeral(text: "\(tab.stopped)", height: 58).shadow(color: Theme.aura(0.5), radius: 10)
+                    Text("このページで\n止めた数").font(.footnote).foregroundStyle(Theme.quiet)
+                }
+                .arrive(0, shown)
+                ForEach(Array(Self.kinds.filter { tab.tally[$0.0, default: 0] > 0 }.enumerated()), id: \.element.0) { i, k in
+                    HStack {
+                        Label(k.1, systemImage: k.2).font(.subheadline)
+                        Spacer()
+                        Text("\(tab.tally[k.0, default: 0])").font(.subheadline.weight(.heavy).monospacedDigit()).foregroundStyle(Theme.gold)
+                    }
+                    .arrive(i + 1, shown)
+                }
+                if flat, tab.stopped == 0 { Text("このページでは、まだ止める物がありません。").font(.subheadline).foregroundStyle(Theme.quiet).arrive(1, shown) }
+    }
+
+    @ViewBuilder private var doing: some View {
+        let shield = Shield.shared, level = tab.level, hidden = Memory.shared.site(tab.site).hidden
+                if !tab.empty {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text(tab.host).font(.headline).lineLimit(1)
+                        HStack(spacing: 8) {
+                            ForEach(Level.allCases) { l in
+                                Button { tab.set(l); close() } label: {
+                                    Text(l.name).font(.subheadline.weight(.bold)).foregroundStyle(level == l ? Theme.gold : Theme.text)
+                                        .frame(maxWidth: .infinity, minHeight: 46)
+                                }
+                                    .buttonStyle(Slab(lit: level == l, corner: 11))
+                                    .accessibilityAddTraits(level == l ? .isSelected : [])
+                            }
+                        }
+                        Text(level.words).font(.footnote).foregroundStyle(Theme.quiet)
+                    }
+                    .arrive(6, shown)
+                    HStack {
+                        Button("物を選んで消す") { close(); tab.pick(true) }
+                        if !hidden.isEmpty { Button("\(hidden.count)個を戻す") { Memory.shared.change(tab.site) { $0.hidden = [] }; tab.set(level); close() } }
+                    }
+                    .buttonStyle(StoneButton())
+                    .arrive(7, shown)
+                }
+                Divider().overlay(Theme.edge)
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("広告の一覧").font(.subheadline.weight(.semibold))
+                        Text(shield.renewing ? "新しくしています…" : shield.date.map { "\($0.formatted(.relative(presentation: .named).locale(Locale(identifier: "ja_JP"))))の物" } ?? "準備中").font(.caption).foregroundStyle(Theme.quiet)
+                    }
+                    Spacer()
+                    Button("新しくする") { Task { await shield.renew() } }.buttonStyle(StoneButton()).disabled(shield.renewing || !shield.ready)
+                }
+                .arrive(8, shown)
+                if let p = shield.problem { Text(p).font(.footnote).foregroundStyle(Theme.warning) }
+    }
+}
+
+/// As tall as what's in it, and scrolling only where that is too much for the window.
+struct Fitting<C: View>: View {
+    @ViewBuilder var content: C
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            content
+            ScrollView { content }
+        }
+    }
+}
+
+struct MenuPanel: View {
+    enum Act: CaseIterable { case mark, find, read, translate, dark, pick, mobile, bare, rapid, beside, library, settings, signer }
+    @Environment(Browser.self) private var browser
+    @Environment(Model.self) private var model
+    var tab: Tab
+    var flat = false
+    var close: () -> Void
+    var act: (Act) -> Void
+    @State private var shown = false
+
+    var body: some View {
+        Group {
+            if flat {
+                Fitting {
+                    HStack(alignment: .top, spacing: 20) {
+                        VStack(spacing: 14) { page }.frame(width: 410)
+                        Rectangle().fill(Theme.edge.opacity(0.5)).frame(width: 1)
+                        lines
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(18)
+                }
+            } else {
+                Fitting { VStack(spacing: 14) { page; Divider().overlay(Theme.edge); lines }.padding(16) }
+            }
+        }
+        .panel()
+        .onAppear { shown = true }
+        .accessibilityIdentifier("menupanel")
+    }
+
+    /// What can be done with this page.
+    @ViewBuilder private var page: some View {
+        let s = Memory.shared.site(tab.site), here = !tab.empty
+        let dark = s.dark ?? UserDefaults.standard.bool(forKey: "browser.dark")
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
+                    item(0, .mark, "ブックマーク", Memory.shared.marked(tab.url) ? "star.fill" : "star", lit: Memory.shared.marked(tab.url), on: here)
+                    item(1, .find, "ページ内検索", "text.magnifyingglass", on: here)
+                    item(2, .read, "読みやすく", "text.justify.left", lit: tab.readable, on: here)
+                    item(3, .translate, tab.translated ? "原文に戻す" : "日本語に", "character.bubble", lit: tab.translated, on: here)
+                    item(4, .dark, "暗くする", "moon.fill", lit: dark, on: here)
+                    item(5, .pick, "選んで消す", "scissors", on: here)
+                    item(6, .mobile, "モバイル表示", "iphone", lit: s.mobile == true, on: here)
+                    item(7, .bare, "バーを隠す", "arrow.up.to.line", on: here)
+                }
+                HStack(spacing: 10) {
+                    Button("小さく", systemImage: "textformat.size.smaller") { tab.zoom(-0.1) }
+                    Button("\(Int((s.zoom ?? 1) * 100))%") { tab.zoom(0) }.font(.subheadline.weight(.heavy).monospacedDigit()).frame(minWidth: 60)
+                    Button("大きく", systemImage: "textformat.size.larger") { tab.zoom(0.1) }
+                    Spacer()
+                    if let url = tab.url { ShareLink(item: url) { Image(systemName: "square.and.arrow.up") }.accessibilityLabel("共有") }
+                }
+                .labelStyle(.iconOnly).buttonStyle(Key()).disabled(!here)
+                .arrive(8, shown)
+    }
+
+    private var lines: some View {
+                VStack(spacing: 2) {
+                    line(9, "新しいタブ", "plus") { close(); browser.open(nil) }
+                    line(10, "プライベートタブ", "eyeglasses") { close(); browser.open(nil, secret: true) }
+                    if !tab.empty { line(11, tab.rapid == nil ? "連打" : "連打をやめる", "bolt.fill") { act(.rapid) } }
+                    line(11, "画面を分ける", "rectangle.split.2x1", note: "最大4つ") { act(.beside) }
+                    line(11, "ブックマーク・履歴・ダウンロード", "books.vertical") { act(.library) }
+                    line(12, "ブラウザの設定", "gearshape") { act(.settings) }
+                    line(13, "アプリの期限（署名）", "signature", note: model.status.soonest.map { $0.left > 0 ? "残り\($0.days)日" : "期限切れ" }) { act(.signer) }
+                }
+    }
+
+    private func item(_ i: Int, _ a: Act, _ title: String, _ icon: String, lit: Bool = false, on: Bool) -> some View {
+        Button { act(a) } label: {
+            VStack(spacing: 8) {
+                Image(systemName: icon).font(.system(size: 21, weight: .semibold)).foregroundStyle(lit ? AnyShapeStyle(Theme.goldFill) : AnyShapeStyle(Theme.text)).frame(height: 26)
+                Text(title).font(.caption2.weight(.medium)).foregroundStyle(lit ? Theme.gold : Theme.text).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, minHeight: 74)
+        }
+        .buttonStyle(Slab(lit: lit, corner: 14))
+        .disabled(!on).opacity(on ? 1 : 0.35)
+        .arrive(i, shown)
+    }
+
+    private func line(_ i: Int, _ title: String, _ icon: String, note: String? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: icon).foregroundStyle(Theme.gold).frame(width: 26)
+                Text(title)
+                Spacer()
+                if let note { Text(note).font(.footnote).foregroundStyle(Theme.quiet) }
+            }
+            .padding(.horizontal, 8).frame(minHeight: 46).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .arrive(i, shown)
+    }
+}

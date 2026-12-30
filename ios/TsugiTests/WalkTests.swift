@@ -1,0 +1,57 @@
+import XCTest
+
+/// Through the browser as a person would go: type, read, look at the shield, tabs, a film's
+/// speed, the signing screen and back.
+@MainActor
+final class WalkTests: XCTestCase {
+    func testWalk() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-demo", "browser", "-steady", "YES", "-spun", "YES"]
+        XCUIDevice.shared.orientation = .landscapeLeft
+        app.launch()
+        func any(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
+        func enter(_ s: String) {
+            any("place").tap()
+            let field = any("address")
+            XCTAssertTrue(field.waitForExistence(timeout: 10))
+            field.typeText(s + "\n")
+        }
+        XCTAssertTrue(any("search").waitForExistence(timeout: 60))
+        sleep(3)
+        enter("http://127.0.0.1:8099/stone")
+        XCTAssertTrue(app.webViews.staticTexts["黒曜石"].firstMatch.waitForExistence(timeout: 40))
+        sleep(1)
+        any("shield").tap()
+        XCTAssertTrue(app.buttons["ふつう"].waitForExistence(timeout: 10))
+        sleep(1)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.9)).tap()
+        any("tabs").tap()
+        XCTAssertTrue(any("newtab").waitForExistence(timeout: 10))
+        sleep(1)
+        any("newtab").tap()
+        sleep(1)
+        enter("http://127.0.0.1:8099/film")
+        let film = app.buttons["動画の操作"]
+        XCTAssertTrue(film.waitForExistence(timeout: 25))
+        sleep(1)
+        film.tap()
+        XCTAssertTrue(app.buttons["×2"].waitForExistence(timeout: 10))
+        for s in ["×2", "×5"] { app.buttons[s].tap(); sleep(1) }
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.9)).tap()
+        sleep(1)
+        any("tabs").tap()
+        sleep(2)
+        app.buttons["閉じる"].firstMatch.tap()
+        sleep(2)
+        app.buttons["完了"].tap()
+        any("menu").tap()
+        sleep(1)
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'アプリの期限'")).firstMatch.tap()
+        XCTAssertTrue(any("ring").waitForExistence(timeout: 15))
+        sleep(2)
+        any("tobrowser").tap()
+        XCTAssertTrue(any("place").waitForExistence(timeout: 10))
+        sleep(1)
+    }
+}

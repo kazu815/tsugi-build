@@ -1,0 +1,4 @@
+! Tsugi's own rules, for what the public lists leave open.
+! Playing on with the screen off belongs to YouTube's paid plan; Tsugi leaves that alone.
+m.youtube.com#@#+js(aeld, visibilitychange, /bgmobile|\{\w\.\w+\(\)\}|\.getVisibilityState\(\)/)
+m.youtube.com#@#+js(trusted-set, document.visibilityState, json:"visible")

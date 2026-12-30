@@ -1,0 +1,202 @@
+"""Made-up sites with every kind of ad Tsugi has to deal with, and ordinary pages it must leave
+alone. Works as an HTTP proxy, so that any address can be made up: python3 server.py PORT."""
+import http.server, json, os, re, socketserver, struct, sys, zlib
+from urllib.parse import urlsplit
+
+def png(w, h, rgb):
+    row = b"\0" + bytes(rgb) * w
+    def chunk(t, d): return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(row * h)) + chunk(b"IEND", b"")
+
+AD_PNG, PIC_PNG = png(300, 250, (230, 60, 60)), png(320, 180, (60, 120, 200))
+HERE = os.path.dirname(os.path.abspath(__file__))
+def video(): return open(os.path.join(HERE, "film.mp4"), "rb").read()
+
+STYLE = "<style>body{font:17px sans-serif;margin:0;padding:20px;background:#fff;color:#111}p{line-height:1.7}#go{position:absolute;left:200px;top:220px;width:200px;height:60px}</style>"
+TEXT = "<p>" + "これは記事の本文です。山の天気は変わりやすく、朝は晴れていても昼には雲が出ます。" * 6 + "</p>"
+def page(body, head="", title="見本"):
+    return f"<!doctype html><html lang=ja><meta charset=utf-8><meta name=viewport content='width=device-width'><title>{title}</title>{STYLE}{head}<body>{body}</body></html>"
+def article(extra="", head=""):
+    # The button in the middle is what the person means to press.
+    return page(f"<h1>見出し</h1>{TEXT}<button id=go onclick=\"document.title='押せた'\">つづき</button><div style='height:120px'></div>{TEXT * 3}{extra}", head)
+
+OUT = "http://casino-offer.com/win"
+FULL = "position:fixed;left:0;top:0;width:100%;height:100%;z-index:2147483647"
+
+PAGES = {
+    # ---- sheets
+    "sheet-link.com": article(f"<a id=x href='{OUT}' target=_blank style='{FULL};display:block'></a>"),
+    "sheet-same-tab.com": article(f"<a id=x href='{OUT}' style='{FULL};opacity:0;background:red'>x</a>"),
+    "sheet-gif.com": article(f"<a id=x href='{OUT}' target=_blank style='{FULL}'><img src='data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7' style='width:100%;height:100%'></a>"),
+    "sheet-script.com": article(f"<div id=x style='{FULL}'></div><script>x.onclick=()=>window.open('{OUT}')</script>"),
+    "sheet-low.com": article(f"<div id=x style='position:absolute;left:0;top:0;width:100%;height:900px;z-index:50'></div><script>x.onclick=()=>window.open('{OUT}')</script>"),
+    "sheet-frame.com": article(f"<iframe id=x src='http://unknown-widgets.com/frame' style='{FULL};opacity:0;border:0'></iframe>"),
+    "sheet-late.com": article(f"<script>setTimeout(()=>{{const a=document.createElement('a');a.id='x';a.href='{OUT}';a.target='_blank';a.style.cssText='{FULL}';document.documentElement.append(a)}},1200)</script>"),
+    "sheet-again.com": article(f"<script>setInterval(()=>{{if(window.x&&x.isConnected)return;const a=document.createElement('a');a.id='x';a.href='{OUT}';a.target='_blank';a.style.cssText='{FULL}';document.body.append(a)}},700)</script>"),
+    "sheet-shadow.com": article(f"<div id=host></div><script>const r=host.attachShadow({{mode:'closed'}});r.innerHTML=`<a id=x href='{OUT}' target=_blank style='{FULL}'></a>`;window.shut=host.shadowRoot===null</script>"),
+    "sheet-inframe.com": page("<iframe id=f src='/inner' style='position:absolute;left:0;top:0;width:100%;height:700px;border:0'></iframe>"),
+    "sheet-inframe.com/inner": article(f"<a id=x href='{OUT}' target=_blank style='{FULL}'></a>"),
+    "sheet-player.com": page(f"<div style='position:relative;width:640px;height:360px'><video id=v src='http://cdn.sheet-player.com/v.mp4' style='width:640px;height:360px' controls></video><a id=x href='{OUT}' target=_blank style='position:absolute;inset:0;z-index:5'></a></div>{TEXT}"),
+    # ---- windows and moves
+    "pop-any.com": article(f"<script>document.addEventListener('click',()=>{{window.w=window.open('{OUT}')}})</script>"),
+    "pop-blank.com": article(f"<script>document.addEventListener('click',()=>{{const w=window.open('about:blank');w.location='{OUT}'}})</script>"),
+    "pop-press.com": article(f"<script>document.addEventListener('click',e=>{{if(!e.isTrusted)return;const a=document.createElement('a');a.href='{OUT}';a.target='_blank';document.body.append(a);a.click();a.remove()}})</script>"),
+    "pop-clean.com": article(f"<iframe id=clean style='display:none'></iframe><script>document.addEventListener('click',()=>{{clean.contentWindow.open('{OUT}')}})</script>"),
+    "pop-form.com": article(f"<form id=f action='{OUT}' target=_blank></form><script>document.addEventListener('mousedown',()=>f.submit())</script>"),
+    "pop-early.com": article(f"<script>for(const t of ['pointerdown','mousedown','touchend'])document.addEventListener(t,()=>window.open('{OUT}'),true)</script>"),
+    "tab-under.com": article(f"<script>document.addEventListener('click',()=>{{window.open(location.href+'#n');location.href='{OUT}'}})</script>"),
+    "force-timer.com": article(f"<script>setTimeout(()=>location.href='{OUT}',900)</script>"),
+    "force-meta.com": article("", f"<meta http-equiv=refresh content='1;url={OUT}'>"),
+    "force-frame.com": article("<iframe id=x src='http://unknown-widgets.com/jump' style='width:300px;height:250px'></iframe>"),
+    "force-app.com": article("<script>setTimeout(()=>location.href='itms-apps://apps.apple.com/app/id1',700)</script>"),
+    # ---- covers
+    "cover-full.com": article(f"<div id=x style='{FULL};background:#000c'><div style='margin:120px auto;width:300px'><a href='{OUT}' target=_blank><img src='http://unknown-widgets.com/ad.png' width=300 height=250></a><div>広告を閉じる</div></div></div><script>document.body.style.overflow='hidden'</script>"),
+    "cover-strip.com": article(f"<div id=x style='position:fixed;left:0;right:0;bottom:0;height:100px;z-index:9999;background:#eee;text-align:center'><a href='{OUT}'><img src='http://unknown-widgets.com/ad.png' height=100></a><b>×</b></div>"),
+    "trick-notify.com": article(f"<div id=x style='position:fixed;left:200px;top:100px;width:400px;height:180px;z-index:9999;background:#fff;border:1px solid'>動画を見るには「許可」をクリックしてください<br><button onclick=\"window.open('{OUT}')\">許可</button></div>"),
+    "trick-virus.com": article(f"<div id=x style='{FULL};background:#fff'><h2>お使いのiPadはウイルスに感染しています</h2><a href='{OUT}'>今すぐ削除</a></div>"),
+    # ---- banners and the room they leave
+    "banner-script.com": page(f"<div id=x class=ad-room style='width:300px;min-height:250px;background:#eee'><small>スポンサーリンク</small><script src='http://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js'></script><ins class=adsbygoogle style='display:block;width:300px;height:250px' data-ad-slot=1></ins></div>{TEXT}"),
+    "banner-frame.com": page(f"<div id=x style='padding:10px;height:270px'><iframe src='http://ad.doubleclick.net/adi/x' width=300 height=250></iframe></div>{TEXT}"),
+    "banner-image.com": page(f"<div id=x style='height:260px'><a href='{OUT}'><img src='http://ad.doubleclick.net/ad.png' width=300 height=250></a></div>{TEXT}"),
+    # ---- ads between articles
+    "native-feed.com": page("<ul id=feed>" + "".join(f"<li class=card style='height:90px'><a href='/a{i}'><img src='/pic.png' width=80>記事その{i}</a></li>" for i in range(4))
+                            + f"<li class=card id=x style='height:90px'><a href='{OUT}'><img src='/pic.png' width=80>これで人生が変わる<span class=lab>PR</span></a></li>"
+                            + "".join(f"<li class=card style='height:90px'><a href='/b{i}'><img src='/pic.png' width=80>記事のPR活動について{i}</a></li>" for i in range(3)) + "</ul><footer><a id=legal href='/ads'>広告</a></footer>"),
+    "native-sponsored.com": page("".join(f"<div class=item id=i{i} style='height:80px'><a href='/a{i}'>記事その{i}</a></div>" for i in range(4)) + "<div class=item id=x style='height:80px'><span>スポンサード</span><a href='/redirect?u=1'>特別なお知らせ</a></div>" + TEXT),
+    # ---- video ads
+    "video-ima.com": page("<video id=v src='http://cdn.video-ima.com/v.mp4' width=640 height=360 muted></video><div id=slot></div><script src='http://imasdk.googleapis.com/js/sdkloader/ima3.js'></script><script>"
+                          "function content(){v.play();document.title='本編'}"
+                          "addEventListener('load',()=>{try{const c=new google.ima.AdDisplayContainer(slot,v);const l=new google.ima.AdsLoader(c);"
+                          "l.addEventListener(google.ima.AdErrorEvent.Type.AD_ERROR,content);l.addEventListener(google.ima.AdsManagerLoadedEvent.Type.ADS_MANAGER_LOADED,e=>{const m=e.getAdsManager(v);m.addEventListener(google.ima.AdEvent.Type.CONTENT_RESUME_REQUESTED,content);m.addEventListener(google.ima.AdErrorEvent.Type.AD_ERROR,content);m.init(640,360,'normal');m.start()});"
+                          "const r=new google.ima.AdsRequest();r.adTagUrl='http://pubads.g.doubleclick.net/gampad/ads?x';l.requestAds(r)}catch(e){document.title='止まった '+e.message}})</script>"),
+    "www.youtube.com/watch": page("<ytd-app><div id=movie_player class=html5-video-player><video id=v></video></div><ytd-ad-slot-renderer id=x style='display:block;height:200px'>スポンサー</ytd-ad-slot-renderer></ytd-app><script>"
+                                  "var ytInitialPlayerResponse={videoDetails:{videoId:'a'},adPlacements:[{a:1}],playerAds:[{b:1}],adSlots:[{c:1}],streamingData:{ok:1}};</script><script>"
+                                  "window.first=JSON.stringify(ytInitialPlayerResponse);"
+                                  "fetch('/youtubei/v1/player?x=1',{method:'POST',body:'{}'}).then(r=>r.json()).then(j=>window.next=JSON.stringify(j))</script>"),
+    "www.youtube.com/leak": page("<div id=movie_player class='html5-video-player ad-showing ad-interrupting' style='width:640px;height:360px'><video id=v src='http://cdn.video-ima.com/v.mp4' width=640 height=360 muted autoplay></video><button class='ytp-ad-skip-button-modern' onclick=\"movie_player.classList.remove('ad-showing','ad-interrupting');document.title='飛ばした'\" style='width:90px;height:40px'>スキップ</button></div>"),
+    # YouTube asking for its app: a bar with names of its own on top, and the button in the header.
+    "www.youtube.com/app": page("<style>body{margin:0;padding-top:112px}.q7{position:fixed;top:0;left:0;right:0;height:56px;background:#eee;display:flex}.m{position:fixed;top:56px;left:0;right:0;height:56px;background:#fff}</style>"
+                                "<div id=x class=q7><span>YouTube アプリで見ると、もっと快適です</span><button>開く</button><button>後で</button></div>"
+                                "<div id=head class=m><a href=/>YouTube</a><input placeholder=検索><button id=b>アプリで開く</button><button id=user>ログイン</button></div>"
+                                "<h1 id=title style='height:30px'><a href='/watch?v=1'>YouTubeアプリで開く方法を解説</a></h1><button id=talk style='height:30px'>返信</button><p id=say style='height:40px'>YouTube アプリで見るほうが好き</p>" + TEXT),
+    "m.youtube.com/app": page("<ytm-mealbar-promo-renderer id=x style='display:block;height:120px'>YouTube アプリをお試しください<button>試す</button></ytm-mealbar-promo-renderer>"
+                              "<div id=later></div><script>setTimeout(()=>{later.innerHTML='<div id=b role=button style=\"height:40px\"><span>Open App</span></div>'},900)</script><a id=title href='/watch?v=2' style='display:block;height:40px'>Open app の動画</a>" + TEXT),
+    # ---- pages that look for a blocker
+    "detect-bait.com": article("<script>addEventListener('load',()=>setTimeout(()=>{const b=document.createElement('div');b.className='pub_300x250 pub_300x250m pub_728x90 text-ad textAd text_ad text_ads text-ads text-ad-links adsbox ad-banner';b.style.cssText='width:1px;height:1px;position:absolute;left:-9999px';b.innerHTML='&nbsp;';document.body.append(b);setTimeout(()=>{window.found=b.offsetHeight===0||b.offsetParent===null||getComputedStyle(b).display==='none'||b.clientHeight===0||b.getBoundingClientRect().height===0;document.title=found?'見つかった':'気づかない'},400)},200))</script>"),
+    "detect-script.com": article("<script>window.bad=[]</script><script src='http://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js' onerror=\"bad.push('attr')\"></script><script>const s=document.createElement('script');s.src='http://static.doubleclick.net/instream/ad_status.js';s.onerror=()=>bad.push('error');s.onload=()=>window.fine=true;document.head.append(s);setTimeout(()=>{if(!window.adsbygoogle||!adsbygoogle.loaded)bad.push('object');document.title=bad.length?'見つかった '+bad:'気づかない'},1200)</script>"),
+    "detect-fetch.com": article("<script>window.bad=[];Promise.all([fetch('http://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js',{method:'HEAD',mode:'no-cors'}).catch(()=>bad.push('fetch')),new Promise(r=>{const x=new XMLHttpRequest;x.open('GET','http://pagead2.googlesyndication.com/pagead/show_ads.js');x.onerror=()=>{bad.push('xhr');r()};x.onload=()=>{if(x.status!==200)bad.push('status '+x.status);r()};x.send()})]).then(()=>document.title=bad.length?'見つかった '+bad:'気づかない')</script>"),
+    "detect-native.com": article("<script>const n=f=>/\\[native code\\]/.test(Function.prototype.toString.call(f));window.ok=n(window.open)&&n(fetch)&&n(Element.prototype.attachShadow)&&n(HTMLElement.prototype.click)&&n(getComputedStyle);document.title=ok?'気づかない':'見つかった'</script>"),
+    "wall-ja.com": article(f"<div style='{FULL.replace('2147483647', '900')};background:#0009'></div><div id=x style='position:fixed;left:150px;top:100px;width:500px;height:300px;z-index:1000;background:#fff'><h2>広告ブロッカーを使用していませんか？</h2><p>当サイトは広告で運営しています。広告ブロックを解除してください。</p><button>解除しました</button></div><script>document.body.style.overflow='hidden'</script>"),
+    "wall-en.com": article(f"<div id=x style='{FULL};background:#fff'><h2>Ad blocker detected</h2><p>Please disable your ad blocker to continue.</p></div>"),
+    "wall-whole.com": page("<h1>広告ブロックが検出されました</h1><p>解除してから読み込み直してください。</p>"),
+    # ---- what must stay as it is
+    "ok-link.com": page(f"{TEXT}<a id=go href='http://friend-site.com/' style='position:absolute;left:200px;top:220px;width:200px;height:60px;background:#fff'>友だちのサイト</a>"),
+    "ok-newtab.com": page(f"{TEXT}<a id=go target=_blank href='http://friend-site.com/' style='position:absolute;left:200px;top:220px;width:200px;height:60px;background:#fff'>友だちのサイト</a>"),
+    "ok-login.com": article("<script>go.onclick=()=>window.open('https://accounts.google.com/o/oauth2/auth?x')</script>"),
+    "ok-own-window.com": article("<script>go.onclick=()=>window.open('http://www.ok-own-window.com/more')</script>"),
+    "ok-card.com": page("".join(f"<div class=card style='position:relative;height:120px;width:400px;border:1px solid #999;margin:8px'><h3>おすすめ{i}</h3><a id=c{i} href='http://friend-site.com/{i}' style='position:absolute;inset:0;z-index:1'></a></div>" for i in range(4)) + TEXT),
+    "ok-menu.com": article("<div id=back style='position:fixed;inset:0;z-index:999999'></div><div id=menu style='position:fixed;left:300px;top:60px;width:200px;height:120px;z-index:1000000;background:#fff;border:1px solid'>メニュー</div><script>back.onclick=()=>{menu.remove();back.remove();document.title='閉じた'}</script>"),
+    "ok-paid.com": article("<div id=x style='position:fixed;left:0;right:0;bottom:0;height:400px;z-index:1000;background:#fff'><h2>この記事は会員限定です</h2><p>続きを読むには会員登録が必要です。</p><a href='/join'>登録</a></div>"),
+    "ok-sign-in.com": article("<div id=x style='position:fixed;left:200px;top:80px;width:400px;height:300px;z-index:1000;background:#fff;border:1px solid'><h2>ログイン</h2><form><input type=email><input type=password><button>送信</button></form></div>"),
+    "ok-player.com": page("<div style='position:relative;width:640px;height:360px'><video id=v src='http://cdn.sheet-player.com/v.mp4' width=640 height=360 muted></video><div id=x style='position:absolute;inset:0;z-index:20'></div></div><script>x.onclick=()=>{v.play();document.title='再生'}</script>" + TEXT),
+    "ok-short.com": page(f"<script>setTimeout(()=>location.href='http://friend-site.com/',300)</script>移動しています"),
+    "ok-chat.com": article("<div id=x style='position:fixed;right:20px;bottom:20px;width:360px;height:420px;z-index:2147483000'><iframe src='http://unknown-widgets.com/talk' style='width:100%;height:100%;border:0;background:#fff'></iframe></div>"),
+    "ok-bank.com": article(f"<div id=x style='{FULL};background:#0008'><iframe src='http://unknown-widgets.com/acs' style='position:absolute;left:200px;top:100px;width:500px;height:500px;background:#fff'></iframe></div>"),
+    "ok-header.com": article("<div id=x style='position:fixed;left:0;right:0;top:0;height:64px;z-index:1000;background:#fff;border-bottom:1px solid'><a href='http://friend-site.com/'><img src='/pic.png' height=30></a> <a href='/a'>トップ</a> <button>メニュー</button> お知らせと記事をお届けします</div>"),
+    "ok-map.com": article("<div id=x style='position:absolute;left:0;top:300px;width:700px;height:400px;background:url(/pic.png)'><div id=pane style='position:absolute;inset:0;z-index:400'></div></div>"),
+}
+LONG = "".join(f"<p id=p{i}>{i}番目の段落。" + "山の天気は変わりやすく、朝は晴れていても昼には雲が出ます。" * 4 + "</p>" for i in range(60))
+PAGES.update({
+    # ---- pages for the split screen
+    "fit-fixed.com": page(f"<div id=head style='width:1000px;height:70px;background:#246'></div><div id=main style='width:1000px'><div style='float:left;width:700px'>{LONG}</div><div style='float:right;width:260px;height:900px;background:#eee'></div></div>"),
+    "fit-hides.com": page(f"<div id=main style='min-width:920px'>{LONG}<div style='position:absolute;right:0;top:0'>端</div></div>", "<style>html,body{overflow-x:hidden}</style>"),
+    "fit-good.com": page(f"<nav style='position:fixed;left:-300px;top:0;width:280px;height:100vh;background:#ccc'></nav><header style='position:sticky;top:0;height:50px;background:#fc8'></header><main>{TEXT * 3}<table style='width:1500px'><tr><td>広い表</table>{LONG}</main>"),
+    "fit-app.com": page("<div style='position:fixed;inset:0;display:flex'><div id=side style='flex:0 0 240px;background:#ddd'></div><div style='flex:1;min-width:0;overflow:auto'>" + LONG + "</div></div>"),
+    # ---- games to tap in. The first counts like the well-known cookie: few clicks a second without a finger, up to 50 with one.
+    "game-cookie.com": page("<button id=c style='position:absolute;left:150px;top:150px;width:300px;height:300px;border-radius:50%'>クッキー</button><script>n=0;last=0;c.onclick=e=>{const t=Date.now();if(t-last<1000/(e.detail===0?3:50))return;last=t;n++}</script>"),
+    "game-touch.com": page("<div id=c style='position:absolute;left:100px;top:100px;width:400px;height:400px;background:#c93'></div><script>n=0;c.addEventListener('touchstart',e=>{e.preventDefault();n++},{passive:false});c.addEventListener('click',()=>n++)</script>"),
+    "game-canvas.com": page("<canvas id=c width=600 height=500 style='position:absolute;left:0;top:0'></canvas><script>n=0;c.onpointerdown=e=>{if(Math.hypot(e.offsetX-300,e.offsetY-250)<60)n++}</script>"),
+    "game-frame.com": page("<iframe id=f src='/inner' style='position:absolute;left:50px;top:50px;width:600px;height:500px;border:0'></iframe>"),
+    "game-frame.com/inner": page("<button id=c style='position:absolute;left:50px;top:50px;width:400px;height:300px'>押す</button><script>n=0;c.onclick=()=>{n++;document.title=n;parent.postMessage(n,'*')}</script>"),
+})
+PAGES["friend-site.com/"] = page(f"<h1 id=friend>友だちのサイト</h1>{TEXT}")
+PAGES["casino-offer.com/win"] = page("<h1 id=casino>当たり！</h1>")
+PAGES["unknown-widgets.com/frame"] = page("<a href='http://casino-offer.com/win' target=_blank style='position:fixed;inset:0'>x</a>")
+PAGES["unknown-widgets.com/jump"] = page("<a id=j href='#'>広告</a><script>setTimeout(()=>{try{top.location.href='http://casino-offer.com/win'}catch(e){}},700)</script>")
+
+# Ordinary pages for the pictures of the app: made up, so that they show nobody else's site.
+def own(title, lead, parts, style="", extra=""):
+    return page(f"<header><b>{title}</b></header><main><h1>{title}</h1><p class=lead>{lead}</p>{extra}" + "".join(f"<h2>{h}</h2><p>{t}</p>" for h, t in parts) + "</main>",
+                "<style>body{padding:0}header{padding:14px 28px;border-bottom:1px solid #0002;color:#555}main{max-width:820px;margin:auto;padding:12px 28px 80px}h1{font-size:34px}.lead{font-size:20px;color:#444}a{color:#0b62c4}.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}.card{border-radius:12px;padding:70px 16px 16px;color:#fff;font-weight:700}" + style + "</style>", title)
+CARDS = lambda names: "<div class=cards>" + "".join(f"<div class=card style='background:hsl({i * 47 + 200} 45% 38%)'>{n}</div>" for i, n in enumerate(names)) + "</div>"
+OWN = {
+    "/stone": own("黒曜石", "溶岩がすばやく冷えてできる、天然のガラスです。", [
+        ("でき方", "ねばりの強い溶岩が、結晶になる前に固まるとガラスのままの石になります。もとは<a href='/rock'>火山岩</a>の仲間です。"),
+        ("割れ方", "割ると貝がらのような曲面が出ます。ふちはとても薄く、昔は刃物に使われました。"),
+        ("色", "黒が多く、混ざった物によって茶色や金色の光り方をするものもあります。"), ("見分け方", "重さのわりに光をよく返し、薄いところは向こうが透けて見えます。")] * 2),
+    "/rock": own("火山岩", "溶岩が地表の近くで固まった石の総称です。", [("種類", "玄武岩、安山岩、流紋岩などがあります。"), ("つくり", "細かい粒の中に、大きめの結晶が点々と入ります。")]),
+    "/news": own("見本ニュース", "今日の見出し", [("山の道が開通", "春を前に、山あいの道の雪かきが終わりました。"), ("図書館の夜間開館", "来月から金曜だけ、夜九時まで開きます。")] * 3,
+        extra="<script src='https://securepubads.g.doubleclick.net/tag/js/gpt.js'></script><script src='https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js'></script><script src='https://www.google-analytics.com/analytics.js'></script><ins class=adsbygoogle style='display:block;height:120px'></ins>" + CARDS(["天気", "交通", "くらし", "スポーツ"])),
+    "/shop": own("見本の道具店", "手になじむ道具をそろえています。", [("送料", "どこへでも同じです。")], extra=CARDS(["砥石", "木べら", "鉄のやかん", "竹のざる", "真ちゅうの匙", "麻の布"])),
+}
+
+class Proxy(http.server.BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    log = []
+    def log_message(self, *a): pass
+    def do_CONNECT(self):
+        # iOS tunnels plain requests, too; what comes through is then read as usual.
+        self.send_response(200, "OK"); self.end_headers()
+        self.close_connection = False
+    # The app and the finger that taps for it talk through this when they run in the simulator.
+    bench = {"at": "", "tap": "", "tapped": "", "result": ""}
+    def do_POST(self):
+        text = self.rfile.read(int(self.headers.get("content-length") or 0)).decode("utf-8", "replace")
+        what = self.path.removeprefix("/bench/")
+        if what in Proxy.bench:
+            if what == "result": print(text, flush=True); text = Proxy.bench[what] + text + "\n"
+            Proxy.bench[what] = text
+        self.do_GET()
+    do_HEAD = lambda self: self.do_GET()
+    def do_GET(self):
+        u = urlsplit(self.path); host = u.hostname or (self.headers.get("host") or "").split(":")[0]; path = u.path or "/"
+        Proxy.log.append(host + path)
+        kind, code = "text/html; charset=utf-8", 200
+        if path == "/bench/cases":
+            only = re.compile(os.environ.get("ONLY", ""))
+            # iOS itself turns http://www.youtube.com into https, which these made-up sites don't speak.
+            body, kind = json.dumps([c for c in json.load(open(os.path.join(HERE, "cases.json"), encoding="utf-8")) if not c.get("linux") and only.search(c["kind"] + c["name"] + c["at"])]).encode(), "application/json"
+        elif path == "/game": body = PAGES["game-cookie.com"].replace("n++}", "n++;c.textContent=n}").encode()
+        elif path == "/upload": body = page("<title>写真を送る</title><h1>写真を送る</h1><p><input type=file id=f onchange='o.textContent=\"届いた：\"+f.files[0].name+\" \"+f.files[0].size' style='font-size:30px'></p><h2 id=o></h2>").encode()
+        elif path in OWN: body = OWN[path].encode()
+        elif path == "/film": body = page("<title>山の映像</title><video id=v src='/v.mp4' loop playsinline autoplay muted style='width:100%;border-radius:10px'></video><h1>山の朝</h1>" + TEXT, "<style>body{background:#101319;color:#eee}</style>").encode()
+        elif path.startswith("/bench/"): body, kind = Proxy.bench.get(path[7:], "").encode(), "text/plain; charset=utf-8"
+        elif path == "/log": body, kind = json.dumps(Proxy.log).encode(), "application/json"
+        elif path.endswith(".mp4"): return self.media(video())
+        elif path.endswith("pic.png"): body, kind = PIC_PNG, "image/png"
+        elif path.endswith(".png"): body, kind = AD_PNG, "image/png"
+        elif path.startswith("/youtubei/"): body, kind = json.dumps({"videoDetails": {"videoId": "b"}, "adPlacements": [{"a": 1}], "playerAds": [1], "adSlots": [1], "streamingData": {"ok": 1}}).encode(), "application/json"
+        elif path.endswith(".js"): body, kind = b"window.adRan=(window.adRan||0)+1;document.title='ad ran';", "text/javascript"
+        else:
+            text = PAGES.get(host + path) or (PAGES.get(host) if path == "/" else None) or PAGES.get(host.removeprefix("www.") if path == "/" else "")
+            if text is None: text = page(f"<h1>{host}{path}</h1>")
+            body = text.encode()
+        self.send_response(code); self.send_header("content-type", kind); self.send_header("content-length", str(len(body)))
+        self.send_header("access-control-allow-origin", "*"); self.send_header("cache-control", "no-store"); self.end_headers()
+        if self.command != "HEAD": self.wfile.write(body)
+    def media(self, body):
+        m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("range") or "")
+        a, b = (int(m[1]), int(m[2] or len(body) - 1)) if m else (0, len(body) - 1)
+        b = min(b, len(body) - 1)
+        self.send_response(206 if m else 200); self.send_header("content-type", "video/mp4"); self.send_header("accept-ranges", "bytes")
+        if m: self.send_header("content-range", f"bytes {a}-{b}/{len(body)}")
+        self.send_header("content-length", str(b - a + 1)); self.end_headers()
+        try: self.wfile.write(body[a:b + 1])
+        except (BrokenPipeError, ConnectionResetError): pass
+
+class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+if __name__ == "__main__":
+    Server(("127.0.0.1", int(sys.argv[1]) if len(sys.argv) > 1 else 8099), Proxy).serve_forever()

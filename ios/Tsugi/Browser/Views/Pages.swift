@@ -1,0 +1,305 @@
+import QuickLook
+import SwiftUI
+import WebKit
+
+/// Bookmarks, history and downloads.
+struct Library: View {
+    var flat = false
+    @Environment(Browser.self) private var browser
+    @Environment(\.dismiss) private var dismiss
+    enum Part: String, CaseIterable { case marks = "ブックマーク", visits = "履歴", loads = "ダウンロード"
+        var icon: String { switch self { case .marks: "star.fill"; case .visits: "clock"; case .loads: "arrow.down.circle" } }
+    }
+    @State private var part = Part.marks
+    @State private var words = ""
+    @State private var clearing = false
+    @State private var look: URL?
+
+    var body: some View {
+        let memory = Memory.shared
+        NavigationStack {
+            let way = flat ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+            way {
+                if flat {
+                    VStack(spacing: 10) {
+                        ForEach(Part.allCases, id: \.self) { p in
+                            Button { part = p } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: p.icon).frame(width: 24)
+                                    Text(p.rawValue).font(.subheadline.weight(.semibold))
+                                    Spacer(minLength: 0)
+                                }
+                                .foregroundStyle(part == p ? Theme.gold : Theme.text).padding(.horizontal, 14).frame(minHeight: 50)
+                            }
+                            .buttonStyle(Slab(lit: part == p, corner: 12))
+                            .accessibilityAddTraits(part == p ? .isSelected : [])
+                        }
+                    }
+                    .frame(width: 210).padding(.leading, 20).padding(.top, 18)
+                } else {
+                    Picker("", selection: $part) { ForEach(Part.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented).padding(16)
+                }
+                List {
+                    switch part {
+                    case .marks:
+                        ForEach(memory.marks) { m in row(m.title, m.url.host() ?? "", "star.fill") { go(m.url) } }
+                            .onDelete { memory.marks.remove(atOffsets: $0) }
+                            .onMove { memory.marks.move(fromOffsets: $0, toOffset: $1) }
+                    case .visits:
+                        let found = memory.visits.filter { words.isEmpty || ($0.title + $0.url.absoluteString).localizedCaseInsensitiveContains(words) }.prefix(600)
+                        ForEach(days(Array(found)), id: \.0) { day, visits in
+                            Section(day) {
+                                ForEach(visits) { v in row(v.title.isEmpty ? v.url.absoluteString : v.title, v.url.host() ?? "", "clock") { go(v.url) } }
+                                    .onDelete { for i in $0 { memory.forget(visits[i]) } }
+                            }
+                        }
+                    case .loads:
+                        ForEach(browser.loads.all) { l in
+                            HStack {
+                                Button { if l.state == .done { look = l.file } } label: {
+                                    HStack(spacing: 14) {
+                                        Image(systemName: l.state == .failed ? "exclamationmark.triangle" : "doc.fill").foregroundStyle(Theme.gold).frame(width: 26)
+                                        VStack(alignment: .leading, spacing: 5) {
+                                            Text(l.name).lineLimit(1)
+                                            if l.state == .running { ProgressView(value: l.fraction).tint(Theme.gold) }
+                                            if l.state == .failed { Text("受け取れませんでした").font(.caption).foregroundStyle(Theme.warning) }
+                                        }
+                                        Spacer()
+                                    }
+                                    .contentShape(.rect)
+                                }
+                                .buttonStyle(.plain)
+                                if let f = l.file, l.state == .done { ShareLink(item: f) { Image(systemName: "square.and.arrow.up") }.buttonStyle(.borderless) }
+                            }
+                            .frame(minHeight: 48)
+                        }
+                        .onDelete { let all = browser.loads.all; for i in $0 { browser.loads.remove(all[i]) } }
+                    }
+                }
+                .listRowBackground(Color.clear)
+                .scrollContentBackground(.hidden)
+                .overlay { if none { Text(part == .marks ? "メニューの星で、開いているページを入れられます。" : part == .visits ? "まだ履歴はありません。" : "受け取ったファイルがここに並びます。「ファイル」アプリのTsugiの中にもあります。").foregroundStyle(Theme.quiet).multilineTextAlignment(.center).padding(40) } }
+            }
+            .background { Backdrop().ignoresSafeArea() }
+            .navigationTitle(part.rawValue)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { Button("閉じる") { dismiss() } }
+                if part == .visits { ToolbarItem(placement: .topBarTrailing) { Button("消去") { clearing = true } } }
+                if part == .marks { ToolbarItem(placement: .topBarTrailing) { EditButton() } }
+            }
+            .confirmationDialog("履歴を消去", isPresented: $clearing, titleVisibility: .visible) {
+                Button("この1時間", role: .destructive) { memory.forgetVisits(since: .now - 3600) }
+                Button("今日", role: .destructive) { memory.forgetVisits(since: Calendar.current.startOfDay(for: .now)) }
+                Button("全部", role: .destructive) { memory.forgetVisits(since: nil) }
+            }
+        }
+        .modifier(Searching(on: part == .visits, words: $words))
+        .quickLookPreview($look)
+        .foregroundStyle(Theme.text)
+        .tint(Theme.gold)
+    }
+
+    private struct Searching: ViewModifier {
+        var on: Bool
+        @Binding var words: String
+        func body(content: Content) -> some View {
+            content.safeAreaInset(edge: .bottom) {
+                if on { TextField("履歴を検索", text: $words).textFieldStyle(.roundedBorder).textInputAutocapitalization(.never).padding(16) }
+            }
+        }
+    }
+
+    private var none: Bool {
+        switch part { case .marks: Memory.shared.marks.isEmpty; case .visits: Memory.shared.visits.isEmpty; case .loads: browser.loads.all.isEmpty }
+    }
+
+    private func go(_ url: URL) {
+        dismiss()
+        browser.open(url)
+    }
+
+    private func days(_ v: [Visit]) -> [(String, [Visit])] {
+        var out: [(String, [Visit])] = []
+        for one in v {
+            let day = one.date.formatted(.dateTime.month().day().weekday().locale(Locale(identifier: "ja_JP")))
+            if out.last?.0 == day { out[out.count - 1].1.append(one) } else { out.append((day, [one])) }
+        }
+        return out
+    }
+
+    private func row(_ title: String, _ under: String, _ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: icon).foregroundStyle(Theme.gold).frame(width: 26)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).lineLimit(1)
+                    Text(under).font(.caption).foregroundStyle(Theme.quiet).lineLimit(1)
+                }
+                Spacer()
+            }
+            .frame(minHeight: 44).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(Theme.skin == .lumen ? .white : Theme.skin == .liquid ? Color(uiColor: .secondarySystemGroupedBackground).opacity(0.62) : Color.black.opacity(0.35))
+    }
+}
+
+struct Settings: View {
+    var flat = false
+    @Environment(Browser.self) private var browser
+    @AppStorage(Wish.engine) private var engine = SearchEngine.google.rawValue
+    @AppStorage(Wish.autoplay) private var autoplay = false
+    @AppStorage(Wish.small) private var small = true
+    @AppStorage(Wish.restore) private var restore = true
+    @AppStorage(Wish.mix) private var mix = true
+    @AppStorage(Wish.side) private var side = false
+    @AppStorage("browser.dark") private var dark = false
+    @State private var clearing = false
+    @State private var cleared = false
+
+    var body: some View {
+        Sheet(title: "ブラウザの設定", width: flat ? 860 : 560) {
+            if flat {
+                HStack(alignment: .top, spacing: 40) {
+                    VStack(alignment: .leading, spacing: 20) { looks }.frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 20) { keeping }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+            } else { looks; keeping }
+        }
+        .confirmationDialog("全部のサイトからログアウトします。", isPresented: $clearing, titleVisibility: .visible) {
+            Button("消す", role: .destructive) {
+                Task {
+                    await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+                    cleared = true
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var looks: some View {
+            section("テーマ") { SkinPicker() }
+            section("検索") {
+                Picker("検索に使うサイト", selection: $engine) { ForEach(SearchEngine.allCases) { Text($0.name).tag($0.rawValue) } }.pickerStyle(.menu)
+            }
+            section("動画") {
+                Toggle("アプリを離れたら小窓で続ける", isOn: $small)
+                Toggle("いくつものタブの音を同時に鳴らす", isOn: $mix)
+                Toggle("音の出る自動再生を許す（新しいタブから）", isOn: $autoplay)
+            }
+            section("表示") {
+                Toggle("タブを左に縦に並べる", isOn: $side)
+                Toggle("どのサイトも暗くする", isOn: $dark)
+                Toggle("前に開いていたタブを戻す", isOn: $restore)
+            }
+    }
+
+    @ViewBuilder private var keeping: some View {
+        let shield = Shield.shared
+            section("広告の一覧") {
+                Text("1日1回、Wi-Fiで自動で新しくなります。YouTubeなどで広告が出るようになったら、手で新しくすると直ることがあります。").font(.subheadline).foregroundStyle(Theme.quiet)
+                HStack {
+                    Button(shield.renewing ? "新しくしています…" : "今すぐ新しくする") { Task { await shield.renew() } }.buttonStyle(StoneButton()).disabled(shield.renewing || !shield.ready)
+                    if let d = shield.date { Text(d.formatted(.dateTime.month().day().hour().minute().locale(Locale(identifier: "ja_JP")))).font(.footnote).foregroundStyle(Theme.quiet) }
+                }
+                if let p = shield.problem { Text(p).font(.footnote).foregroundStyle(Theme.warning) }
+            }
+            section("記録") {
+                Text("履歴、ブックマーク、タブはこのiPadの中だけに置き、どこにも送りません。").font(.subheadline).foregroundStyle(Theme.quiet)
+                Button(cleared ? "消しました" : "Cookieとサイトのデータを消す") { clearing = true }.buttonStyle(StoneButton()).disabled(cleared)
+            }
+            section("使わせてもらっている物") {
+                Text("広告の一覧：uBlock Origin、EasyList、AdGuard、Peter Lowe。仕組み：adblock-rust（Brave）、uBlock Originのスクリプト。暗い表示：Dark Reader。読みやすい表示：Readability（Mozilla）。").font(.footnote).foregroundStyle(Theme.quiet)
+            }
+    }
+
+    private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.title3.bold()).foregroundStyle(Theme.light)
+            content()
+        }
+        .padding(.bottom, 10)
+    }
+}
+
+struct Article { var title: String; var by: String; var site: String; var body: String; var url: URL? }
+
+/// An article by itself. The page's text is shown with scripts switched off.
+struct Reader: View {
+    @Environment(Browser.self) private var browser
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("reader.size") private var size = 19.0
+    var article: Article
+
+    var body: some View {
+        NavigationStack {
+            Text_(article: article, size: size) { url in dismiss(); browser.open(url) }
+                .ignoresSafeArea(edges: .bottom)
+                .background(Theme.bottom)
+                .navigationTitle(article.site)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) { Button("閉じる") { dismiss() } }
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        Button("小さく", systemImage: "textformat.size.smaller") { size = max(14, size - 1) }
+                        Button("大きく", systemImage: "textformat.size.larger") { size = min(34, size + 1) }
+                    }
+                }
+        }
+        .tint(Theme.gold)
+    }
+
+    private struct Text_: UIViewRepresentable {
+        var article: Article
+        var size: Double
+        var open: (URL) -> Void
+
+        final class Eyes: NSObject, WKNavigationDelegate {
+            var open: (URL) -> Void
+            init(_ open: @escaping (URL) -> Void) { self.open = open }
+            func webView(_ web: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
+                if action.navigationType == .linkActivated {
+                    if let u = action.request.url, u.scheme?.hasPrefix("http") == true { open(u) }
+                    return .cancel
+                }
+                return .allow
+            }
+        }
+
+        func makeCoordinator() -> Eyes { Eyes(open) }
+
+        func makeUIView(context: Context) -> WKWebView {
+            let c = WKWebViewConfiguration()
+            c.websiteDataStore = .nonPersistent()
+            c.defaultWebpagePreferences.allowsContentJavaScript = false
+            for r in Shield.shared.rules { c.userContentController.add(r) }
+            let web = WKWebView(frame: .zero, configuration: c)
+            web.navigationDelegate = context.coordinator
+            web.isOpaque = false
+            web.backgroundColor = UIColor(Theme.bottom)
+            return web
+        }
+
+        func updateUIView(_ web: WKWebView, context: Context) {
+            let key = "\(size)"
+            guard web.accessibilityHint != key else { return }
+            web.accessibilityHint = key
+            // Paper, or the dark of the looks; the lines and links in the look's colour.
+            let light = Look.shared.scheme == .light, gold = Theme.skin == .obsidian
+            let c = light ? (back: "#ffffff", text: "#1c1f26", head: "#11141b", quiet: "#5d6473", mark: "#1f3bff", box: "#f1f3f8", line: "#c3c9d6")
+                : gold ? (back: "#0a0c10", text: "#e9e6de", head: "#ffe7a3", quiet: "#a3a9b8", mark: "#f0b849", box: "#14171f", line: "#4a5163")
+                : (back: "#080b11", text: "#e4e9f1", head: "#f4f8ff", quiet: "#94a1b5", mark: "#6fbcff", box: "#121823", line: "#33415a")
+            func plain(_ s: String) -> String { s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;") }
+            web.loadHTMLString("""
+            <!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+            <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src https: http: data:; media-src https: http:; style-src 'unsafe-inline'">
+            <style>
+            body{background:\(c.back);color:\(c.text);font:\(size)px/1.9 "Hiragino Mincho ProN",serif;margin:0 auto;max-width:42em;padding:2em 1.4em 6em;-webkit-text-size-adjust:none;overflow-wrap:break-word}
+            h1{font:800 1.7em/1.35 -apple-system;color:\(c.head);margin:.6em 0 .3em}.by{color:\(c.quiet);font:.8em -apple-system;padding-bottom:1.4em;border-bottom:1px solid \(c.mark)66;margin-bottom:1.6em}
+            h2,h3{font-family:-apple-system;color:\(c.head)}a{color:\(c.mark)}img,video{max-width:100%;height:auto;border-radius:4px}pre{overflow-x:auto;background:\(c.box);padding:1em}
+            blockquote{border-left:3px solid \(c.mark);margin-left:0;padding-left:1.2em;color:\(c.quiet)}figure{margin:1.6em 0}figcaption{font-size:.8em;color:\(c.quiet)}table{border-collapse:collapse}td,th{border:1px solid \(c.line);padding:.4em}
+            </style><h1>\(plain(article.title))</h1><div class="by">\(plain([article.site, article.by].filter { !$0.isEmpty }.joined(separator: "　")))</div>\(article.body)</html>
+            """, baseURL: article.url)
+        }
+    }
+}

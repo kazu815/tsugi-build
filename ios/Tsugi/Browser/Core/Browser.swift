@@ -1,0 +1,481 @@
+import SwiftUI
+import WebKit
+
+/// Something was stopped. Says so for a few seconds, with a button to go there anyway.
+struct Notice: Identifiable, Equatable {
+    enum Kind { case ad, move, app, word }
+    let id = UUID()
+    var kind: Kind
+    var place = ""
+    var url: URL?
+    var tab: UUID?
+    var words = ""
+}
+
+/// A page's own box: alert, confirm or prompt.
+struct Question: Identifiable {
+    enum Kind { case tell, confirm, text(String) }
+    let id = UUID()
+    var host: String
+    var text: String
+    var kind: Kind
+}
+
+@MainActor @Observable
+final class Browser {
+    static let shared = Browser()
+
+    private(set) var tabs: [Tab] = []
+    /// The page that the bar and the menu are about.
+    private(set) var current: UUID?
+    var tab: Tab? { tabs.first { $0.id == current } }
+    /// The pages that share the screen; `current` is one of them.
+    private(set) var panes: Panes?
+    var seen: [Tab] { (panes?.all ?? [current].compactMap { $0 }).compactMap { id in tabs.first { $0.id == id } } }
+    /// What a finger carries over the screen, and where it would land.
+    private(set) var carried: Carried?
+    var landing: Panes.Landing?
+    /// The tabs of the kind on screen.
+    var secret = false
+    var shown: [Tab] { tabs.filter { $0.secret == secret } }
+
+    var overview = false
+    var typing = false
+    var bare = false
+    var signer = false
+    private(set) var notice: Notice?
+    private(set) var question: Question?
+    let loads = Loads()
+    /// Closed tabs, to bring back.
+    private(set) var closed: [SavedTab] = []
+
+    @ObservationIgnored private var answer: CheckedContinuation<String?, Never>?
+    @ObservationIgnored private var keeping: Task<Void, Never>?
+    /// The tab whose film was made small when Tsugi was left.
+    @ObservationIgnored private var shrunk: UUID?
+    /// The page whose sound may stop others.
+    @ObservationIgnored private var lead: UUID?
+    @ObservationIgnored private var hiding: Task<Void, Never>?
+
+    private init() {
+        #if targetEnvironment(simulator)
+        if Bench.on || Demo.on { tabs = [Tab(self)]; current = tabs[0].id; panes = Panes(tabs[0].id); return }
+        #endif
+        if Wish.on(Wish.restore, true) {
+            let s = Memory.shared.session()
+            tabs = Order.sorted(s.tabs, { $0.pinned == true }).map { Tab(self, id: $0.id, url: $0.url, title: $0.title, state: $0.state, pinned: $0.pinned == true) }
+            current = s.current
+            panes = s.panes.flatMap { Panes($0, among: Set(tabs.map(\.id))) }
+        }
+        if tab == nil { current = tabs.last?.id }
+        if let current, panes?.has(current) != true { panes = Panes(current) }
+        if tabs.isEmpty { open(nil) }
+        NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { Browser.shared.rest(1) }
+        }
+    }
+
+    // MARK: Tabs
+
+    func show(_ t: Tab) {
+        if let old = tab, old !== t { Task { await old.snap() } }
+        secret = t.secret
+        // On screen already: it gets the bar. Otherwise it takes the place of the one that has it.
+        if panes?.has(t.id) != true {
+            if let current, panes?.split == true { panes?.replace(current, with: t.id) } else { panes = Panes(t.id) }
+        }
+        current = t.id
+        if !t.empty { t.wake() }
+        rest(6)
+        keepSoon()
+    }
+
+    @discardableResult
+    func open(_ url: URL?, secret: Bool? = nil, behind: Bool = false) -> Tab {
+        let t = Tab(self, secret: secret ?? self.secret)
+        add(t)
+        if let url { t.load(url) }
+        if !behind { show(t) } else { say(Notice(kind: .word, words: "裏で開きました")) }
+        return t
+    }
+
+    /// New tabs stand beside the one they came from.
+    private func add(_ t: Tab) {
+        tabs.insert(t, at: Order.new(after: tabs.firstIndex { $0.id == current }, pins: tabs.map(\.pinned)))
+    }
+
+    /// Pinned tabs stand in front, in the order they were pinned.
+    func pin(_ t: Tab, _ on: Bool) {
+        guard t.pinned != on, let i = tabs.firstIndex(where: { $0 === t }) else { return }
+        tabs.remove(at: i)
+        t.pinned = on
+        tabs.insert(t, at: Order.first(tabs.map(\.pinned)))
+        keepSoon()
+    }
+
+    /// A window a page may open: a tab of its own, tied to that page as WebKit wants it.
+    func window(for opener: Tab, _ settings: WKWebViewConfiguration) -> WKWebView? {
+        let t = Tab(self, secret: opener.secret)
+        t.opener = opener.id
+        add(t)
+        let web = t.wake(settings)
+        show(t)
+        return web
+    }
+
+    func close(_ t: Tab) {
+        guard let i = tabs.firstIndex(where: { $0 === t }) else { return }
+        if !t.secret, let url = t.url {
+            closed.append(SavedTab(id: UUID(), url: url, title: t.title, state: t.state, pinned: t.pinned))
+            if closed.count > 20 { closed.removeFirst() }
+        }
+        if current == t.id { Hand.shared.give(nil) }
+        t.drop()
+        tabs.remove(at: i)
+        if lead == t.id { lead = nil }
+        if let p = panes, p.has(t.id), p.split {
+            // A sign-in window gives its place back to the page that asked for it.
+            if let o = t.opener, tabs.contains(where: { $0.id == o }), !p.has(o) { panes?.replace(t.id, with: o); if current == t.id { current = o } } else { panes?.remove(t.id) }
+            if current == t.id { current = panes?.all.first; if let tab { secret = tab.secret } }
+            seen.forEach { if !$0.empty { $0.wake() } }
+        }
+        if t.secret, !tabs.contains(where: \.secret) { Tab.forget() }
+        if current == t.id {
+            let same = tabs.enumerated().filter { $0.element.secret == t.secret }
+            if let next = same.min(by: { abs($0.offset - i) < abs($1.offset - i) })?.element { show(next) } else {
+                secret = false
+                if let other = tabs.last { show(other) } else { open(nil, secret: false) }
+            }
+        }
+        keepSoon()
+    }
+
+    // MARK: Side by side
+
+    enum Carried: Equatable {
+        case tab(UUID), link(URL, secret: Bool)
+    }
+    @ObservationIgnored private var carrier = UUID()
+    @ObservationIgnored private var since = Date.distantPast
+
+    func carry(_ c: Carried) { carried = c; carrier = UUID(); since = .now }
+    func letGo() { withAnimation(.spring(duration: 0.35)) { landing = nil }; carried = nil }
+    /// A link that was pressed but never lifted is forgotten.
+    var carrying: Bool { carried != nil && since > .now - 60 }
+    /// The tab a finger carries.
+    var lifted: UUID? { if carrying, case .tab(let id)? = carried { id } else { nil } }
+
+    /// Which page would land. The only one on screen dragged onto itself comes twice.
+    private var lander: UUID? {
+        guard case .tab(let id)? = carried else { return carrier }
+        return panes?.all == [id] ? carrier : id
+    }
+
+    func hover(_ p: CGPoint, in size: CGSize) {
+        guard carrying, let lander, let new = panes?.landing(lander, at: p, in: size) else { return landing = nil }
+        if new.frame != landing?.frame {
+            UISelectionFeedbackGenerator().selectionChanged()
+            withAnimation(.spring(duration: 0.38, bounce: 0.22)) { landing = new }
+        }
+    }
+
+    func land() {
+        guard let l = landing, let lander, let carried else { return letGo() }
+        var t = tabs.first { $0.id == lander }
+        if t == nil {
+            switch carried {
+            case .tab(let id): if let old = tabs.first(where: { $0.id == id }) { t = Tab(self, id: lander, secret: old.secret, url: old.url, title: old.title, state: old.state) }
+            case .link(let url, let secret): t = Tab(self, id: lander, secret: secret); t?.load(url)
+            }
+            if let t { add(t) }
+        }
+        if let t { settle(l.after, on: t) }
+        letGo()
+    }
+
+    private func settle(_ p: Panes, on t: Tab) {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        withAnimation(.spring(duration: 0.5, bounce: 0.24)) {
+            panes = p
+            current = t.id
+            secret = t.secret
+        }
+        seen.forEach { if !$0.empty { $0.wake() } }
+        rest(6)
+        keepSoon()
+    }
+
+    /// Opens beside the page in use; without an address, the same page once more.
+    func beside(_ url: URL?, secret: Bool? = nil) {
+        guard let tab, let p = panes else { return }
+        let t = Tab(self, secret: secret ?? tab.secret, url: url == nil ? tab.url : nil, title: url == nil ? tab.title : "", state: url == nil ? tab.state : nil)
+        if let url { t.load(url) }
+        place(t, from: tab, p)
+    }
+
+    func beside(_ t: Tab) { if let tab, let p = panes, t !== tab { place(t, from: tab, p) } }
+
+    private func place(_ t: Tab, from tab: Tab, _ p: Panes) {
+        if !tabs.contains(where: { $0 === t }) { add(t) }
+        // Beside it, else below it, else below the other one; with four already, in its place.
+        var after = p.dropped(t.id, on: tab.id, .right) ?? p.dropped(t.id, on: tab.id, .bottom)
+        for other in p.all where after == nil && other != tab.id { after = p.dropped(t.id, on: other, .bottom) }
+        guard let after = after ?? p.dropped(t.id, on: tab.id, .middle) else { return }
+        settle(after, on: t)
+    }
+
+    func focus(_ t: Tab) {
+        guard current != t.id, panes?.has(t.id) == true else { return }
+        withAnimation(.easeOut(duration: 0.2)) { current = t.id; secret = t.secret }
+    }
+
+    /// Only this one on the whole screen; the others stay as tabs.
+    func alone(_ t: Tab) {
+        withAnimation(.spring(duration: 0.45, bounce: 0.18)) { panes = Panes(t.id); current = t.id; secret = t.secret }
+        keepSoon()
+    }
+
+    /// Takes a page off the screen; it stays open as a tab.
+    func leave(_ t: Tab) {
+        guard panes?.split == true, panes?.has(t.id) == true else { return }
+        Task { await t.snap() }
+        withAnimation(.spring(duration: 0.45, bounce: 0.2)) {
+            panes?.remove(t.id)
+            if current == t.id { current = panes?.all.first; if let tab { secret = tab.secret } }
+        }
+        keepSoon()
+    }
+
+    func swap(_ t: Tab) {
+        guard let p = panes, let other = p.columns.count == 2 ? p.columns.first(where: { !$0.tabs.contains(t.id) })?.tabs.first : p.all.first(where: { $0 != t.id }) else { return }
+        withAnimation(.spring(duration: 0.55, bounce: 0.25)) { panes?.replace(t.id, with: other) }
+        keepSoon()
+    }
+
+    func pull(_ p: Panes) { panes = p; keepSoon() }
+
+    // MARK: Several sounds at once
+
+    /// iOS lets one sound stop another unless that one says it plays along. So exactly one page
+    /// leads, and the rest are told beforehand to play along.
+    func conduct() {
+        guard Wish.on(Wish.mix, true) else { return }
+        let loud = tabs.filter { $0.playing?.playing == true }
+        let old = lead
+        if !loud.contains(where: { $0.id == lead }) { lead = (loud.first { $0.playing?.big == true } ?? loud.first)?.id }
+        guard lead != old else { return }
+        for t in tabs { t.mix(lead == nil || t.id == lead ? "auto" : "ambient") }
+    }
+
+    /// Whether this page has to play along with another one.
+    func follows(_ t: Tab) -> Bool { lead != nil && lead != t.id && Wish.on(Wish.mix, true) }
+
+    func reopen() {
+        guard let s = closed.popLast() else { return }
+        let t = Tab(self, url: s.url, title: s.title, state: s.state)
+        add(t)
+        if s.pinned == true { pin(t, true) }
+        show(t)
+    }
+
+    func step(_ by: Int) {
+        guard let i = shown.firstIndex(where: { $0.id == current }), shown.indices.contains(i + by) else { return }
+        show(shown[i + by])
+    }
+
+    func move(_ id: UUID, before other: UUID) {
+        guard id != other, let a = tabs.firstIndex(where: { $0.id == id }), let b = tabs.firstIndex(where: { $0.id == other }), Order.may(a, b, pins: tabs.map(\.pinned)) else { return }
+        let t = tabs.remove(at: a)
+        tabs.insert(t, at: b)
+        keepSoon()
+    }
+
+    /// Words or an address, as typed.
+    func enter(_ text: String) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        guard let url = Self.address(text) ?? Wish.search.url(text) else { return }
+        typing = false
+        (tab ?? open(nil)).load(url)
+    }
+
+    nonisolated static func address(_ text: String) -> URL? {
+        guard !text.contains(where: \.isWhitespace) else { return nil }
+        if text.lowercased().hasPrefix("http://") || text.lowercased().hasPrefix("https://") { return URL(string: text) }
+        let host = text.split(whereSeparator: { "/?#".contains($0) }).first.map(String.init) ?? ""
+        let bare = host.split(separator: ":").first.map(String.init) ?? ""
+        let parts = bare.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count > 1, parts.allSatisfy({ !$0.isEmpty }), let last = parts.last else { return nil }
+        let number = parts.count == 4 && parts.allSatisfy { Int($0).map { $0 < 256 } ?? false }
+        guard number || last.count > 1 && last.allSatisfy(\.isLetter) else { return nil }
+        return URL(string: (number ? "http://" : "https://") + text)
+    }
+
+    /// Lets pages go that haven't been looked at for long.
+    private func rest(_ most: Int) {
+        let awake = tabs.filter { $0.web != nil && $0.id != current && panes?.has($0.id) != true }.sorted { $0.used > $1.used }
+        for t in awake.dropFirst(max(0, most - 1)) { t.sleep() }
+    }
+
+    #if targetEnvironment(simulator)
+    func replace(with t: Tab) { tabs = [t]; current = t.id; panes = Panes(t.id) }
+    #endif
+
+    // MARK: Remembering
+
+    func keepSoon() {
+        #if targetEnvironment(simulator)
+        if Bench.on || Demo.on { return }
+        #endif
+        keeping?.cancel()
+        keeping = Task {
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled { keep() }
+        }
+    }
+
+    func keep() {
+        #if targetEnvironment(simulator)
+        if Bench.on || Demo.on { return }
+        #endif
+        let open = tabs.filter { !$0.secret }
+        Memory.shared.keep(Session(tabs: open.map { SavedTab(id: $0.id, url: $0.url, title: $0.title, state: $0.state, pinned: $0.pinned) },
+                                   current: open.contains { $0.id == current } ? current : open.last?.id,
+                                   panes: panes))
+    }
+
+    // MARK: Leaving and coming back
+
+    func leaving() {
+        keep()
+        guard let tab = ([tab].compactMap { $0 } + seen).first(where: { $0.playing?.playing == true && $0.playing?.big == true }), let p = tab.playing, p.can, !p.small, Wish.on(Wish.small, true) else { return }
+        shrunk = tab.id
+        Task { await tab.video("small(true)") }
+    }
+
+    /// Back in Tsugi, the film returns to its page, unless the person had made it small.
+    func returned() {
+        Shield.shared.renewIfOld()
+        if let shrunk, let t = tabs.first(where: { $0.id == shrunk }) { Task { await t.video("small(false)") } }
+        shrunk = nil
+    }
+
+    // MARK: Saying and asking
+
+    func say(_ n: Notice) {
+        #if targetEnvironment(simulator)
+        Bench.said.append(n.url?.absoluteString ?? n.words)
+        #endif
+        withAnimation(.spring(duration: 0.4, bounce: 0.25)) { notice = n }
+        hiding?.cancel()
+        hiding = Task {
+            try? await Task.sleep(for: .seconds(n.kind == .word ? 2 : 7))
+            if !Task.isCancelled { quiet() }
+        }
+    }
+
+    func quiet() { withAnimation(.easeIn(duration: 0.25)) { notice = nil } }
+
+    func ask(_ q: Question) async -> String? {
+        guard question == nil else { return nil }
+        withAnimation(.spring(duration: 0.35)) { question = q }
+        return await withCheckedContinuation { answer = $0 }
+    }
+
+    func reply(_ text: String?) {
+        withAnimation(.easeOut(duration: 0.2)) { question = nil }
+        answer?.resume(returning: text)
+        answer = nil
+    }
+}
+
+// MARK: - Downloads
+
+struct Load: Identifiable {
+    let id = UUID()
+    var name: String
+    var file: URL?
+    var fraction = 0.0
+    var state = State.running
+    enum State { case running, done, failed }
+}
+
+/// Files a page hands over. They go to Tsugi's "Downloads" folder in Files, a folder down from
+/// the one where Tsugi looks for its own connection file, so nothing from the web is taken for it.
+@MainActor @Observable
+final class Loads: NSObject, WKDownloadDelegate {
+    private(set) var all: [Load] = []
+    @ObservationIgnored private var running: [ObjectIdentifier: (id: UUID, watch: NSKeyValueObservation, load: WKDownload)] = [:]
+    var busy: Bool { !running.isEmpty }
+
+    static let folder = URL.documentsDirectory.appending(path: "Downloads", directoryHint: .isDirectory)
+
+    override init() {
+        super.init()
+        look()
+    }
+
+    func look() {
+        let files = (try? FileManager.default.contentsOfDirectory(at: Self.folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        func date(_ u: URL) -> Date { (try? u.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast }
+        all = files.filter { !$0.lastPathComponent.hasPrefix(".") }.sorted { date($0) > date($1) }.map { Load(name: $0.lastPathComponent, file: $0, fraction: 1, state: .done) }
+    }
+
+    func take(_ d: WKDownload) {
+        d.delegate = self
+        let item = Load(name: "ダウンロード")
+        all.insert(item, at: 0)
+        let watch = d.progress.observe(\.fractionCompleted) { [weak self] p, _ in
+            let f = p.fractionCompleted
+            Task { @MainActor in self?.change(item.id) { $0.fraction = f } }
+        }
+        running[ObjectIdentifier(d)] = (item.id, watch, d)
+    }
+
+    private func change(_ id: UUID, _ how: (inout Load) -> Void) {
+        if let i = all.firstIndex(where: { $0.id == id }) { how(&all[i]) }
+    }
+
+    /// A plain name: no folders, no dots in front, not too long.
+    nonisolated static func plain(_ name: String) -> String {
+        let last = name.split(whereSeparator: { "/\\:\0".contains($0) }).last.map(String.init) ?? ""
+        let clean = String(last.drop { $0 == "." || $0 == " " }.filter { !$0.isNewline })
+        guard !clean.isEmpty else { return "file" }
+        let url = URL(filePath: clean), end = url.pathExtension.prefix(24)
+        let stem = url.deletingPathExtension().lastPathComponent.prefix(80)
+        return end.isEmpty ? String(stem) : "\(stem).\(end)"
+    }
+
+    func download(_ d: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String) async -> URL? {
+        let files = FileManager.default
+        try? files.createDirectory(at: Self.folder, withIntermediateDirectories: true)
+        let name = Self.plain(suggestedFilename), whole = URL(filePath: name)
+        var file = Self.folder.appending(path: name), n = 2
+        while files.fileExists(atPath: file.path(percentEncoded: false)) {
+            let end = whole.pathExtension
+            file = Self.folder.appending(path: "\(whole.deletingPathExtension().lastPathComponent) \(n)" + (end.isEmpty ? "" : ".\(end)"))
+            n += 1
+        }
+        if let id = running[ObjectIdentifier(d)]?.id { change(id) { $0.name = file.lastPathComponent; $0.file = file } }
+        Browser.shared.say(Notice(kind: .word, words: "ダウンロードしています：\(file.lastPathComponent)"))
+        return file
+    }
+
+    func downloadDidFinish(_ d: WKDownload) { end(d, .done) }
+    func download(_ d: WKDownload, didFailWithError error: Error, resumeData: Data?) { end(d, .failed) }
+
+    private func end(_ d: WKDownload, _ state: Load.State) {
+        guard let r = running.removeValue(forKey: ObjectIdentifier(d)) else { return }
+        change(r.id) { $0.state = state; if state == .done { $0.fraction = 1 } }
+        Browser.shared.say(Notice(kind: .word, words: state == .done ? "ダウンロードが終わりました" : "ダウンロードできませんでした"))
+    }
+
+    func remove(_ item: Load) {
+        if let r = running.first(where: { $0.value.id == item.id }) {
+            r.value.load.cancel()
+            running[r.key] = nil
+        }
+        if let file = item.file { try? FileManager.default.removeItem(at: file) }
+        all.removeAll { $0.id == item.id }
+    }
+}

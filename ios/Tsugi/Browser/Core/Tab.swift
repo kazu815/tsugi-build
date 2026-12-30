@@ -1,0 +1,759 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import WebKit
+
+/// The video a page plays, as video.js tells it.
+/// Tapping one place again and again.
+struct Rapid {
+    struct At { var frame: WKFrameInfo; var x: Double; var y: Double }
+    var rate = 10
+    var aiming = false
+    var on = false
+    /// Only while a finger is down.
+    var hold = false
+    var hits = 0
+    var at: At?
+    /// The same place on the screen, in the page's view.
+    var spot: CGPoint?
+}
+
+struct Playing: Equatable {
+    var playing = false
+    var rate = 1.0
+    var time = 0
+    var length = 0
+    var small = false
+    var can = true
+    var loop = false
+    /// Large enough to be what the page is about.
+    var big = false
+}
+
+/// One tab: its page, what the page may do and what was kept from it.
+@MainActor @Observable
+final class Tab: NSObject, Identifiable {
+    let id: UUID
+    let secret: Bool
+    @ObservationIgnored unowned let browser: Browser
+
+    var title = ""
+    var url: URL?
+    var progress = 0.0
+    var loading = false
+    var canBack = false
+    var canForward = false
+    var secure = false
+    var picture: UIImage?
+    /// The site's own small picture.
+    var icon: UIImage?
+    /// Small, in front, and not closed by a slip of the finger.
+    var pinned = false
+    /// Stopped on this page, by kind.
+    var tally: [String: Int] = [:]
+    var stopped: Int { tally.values.reduce(0, +) }
+    var playing: Playing?
+    var trouble: String?
+    /// The page asked for the blocker to be switched off.
+    var wall = false
+    var picking = false
+    var picked: String?
+    var translated = false
+    var readable = false
+    /// Silenced by the person, whatever plays in it.
+    var hushed = false
+    var rapid: Rapid?
+    /// Draws the change from one page to the next.
+    @ObservationIgnored private(set) lazy var turner = Turner(self)
+
+    @ObservationIgnored private(set) var web: WKWebView?
+    /// Where the video is.
+    @ObservationIgnored private var stage: WKFrameInfo?
+    @ObservationIgnored private var asleep: Data?
+    @ObservationIgnored private var watching: [NSKeyValueObservation] = []
+    /// The name of the event page.js speaks to shield.js with. The page never learns it.
+    @ObservationIgnored private let key = "k" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+    @ObservationIgnored private var touched: (href: String, at: Date)?
+    @ObservationIgnored private var thin = false
+    /// An address Tsugi itself opens: typed, tapped in a list or said yes to.
+    @ObservationIgnored private var own: URL?
+    @ObservationIgnored private var underway = false
+    @ObservationIgnored private var guarded: Set<String> = []
+    @ObservationIgnored private var tools = false
+    @ObservationIgnored private var frames: [WKFrameInfo] = []
+    /// The page this one opened from.
+    @ObservationIgnored var opener: UUID?
+    /// Where the last finger came down on the page.
+    @ObservationIgnored var touch = CGPoint.zero
+    @ObservationIgnored private var sizing = 0
+    @ObservationIgnored private var narrow = false
+    @ObservationIgnored private var dialogs = 0
+    @ObservationIgnored private(set) var used = Date.now
+
+    var site: String { ShieldCore.site(url) }
+    var host: String { url.map(Self.name) ?? "" }
+    static func name(_ url: URL) -> String { (url.host() ?? "").replacing(#/^www\./#, with: "") }
+    var level: Level { Memory.shared.level(site) }
+    var empty: Bool { url == nil }
+
+    init(_ browser: Browser, id: UUID = UUID(), secret: Bool = false, url: URL? = nil, title: String = "", state: Data? = nil, pinned: Bool = false) {
+        self.browser = browser
+        self.id = id
+        self.secret = secret
+        self.url = url
+        self.title = title
+        self.pinned = pinned
+        asleep = state
+        super.init()
+        if !secret { icon = Icons.shared.known(host) }
+    }
+
+    // MARK: The page's view
+
+    static func settings(secret: Bool) -> WKWebViewConfiguration {
+        let c = WKWebViewConfiguration()
+        c.websiteDataStore = secret ? hidden : .default()
+        c.allowsInlineMediaPlayback = true
+        c.allowsPictureInPictureMediaPlayback = true
+        c.mediaTypesRequiringUserActionForPlayback = Wish.on(Wish.autoplay, false) ? [] : .audio
+        c.upgradeKnownHostsToHTTPS = true
+        c.preferences.isElementFullscreenEnabled = true
+        c.preferences.isFraudulentWebsiteWarningEnabled = true
+        // What opens is judged where it's asked for, not by whether there was a tap.
+        c.preferences.javaScriptCanOpenWindowsAutomatically = true
+        let system = UIDevice.current.systemVersion.split(separator: ".").prefix(2).joined(separator: ".")
+        c.applicationNameForUserAgent = "Version/\(system) Safari/605.1.15"
+        #if targetEnvironment(simulator)
+        Bench.adjust(c)
+        #endif
+        return c
+    }
+
+    /// One store for all private tabs, gone when Tsugi closes.
+    private static var hidden = WKWebsiteDataStore.nonPersistent()
+    static func forget() { hidden = .nonPersistent() }
+
+    /// Makes the page's view if there is none, and brings back what it showed.
+    @discardableResult
+    func wake(_ settings: WKWebViewConfiguration? = nil) -> WKWebView {
+        used = .now
+        if let web { return web }
+        let c = settings ?? Self.settings(secret: secret)
+        // A window's settings come with its opener's line to the app. Each tab gets its own.
+        c.userContentController = WKUserContentController()
+        c.userContentController.addScriptMessageHandler(Ear(tab: self), contentWorld: .tsugi, name: "tsugi")
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 1000, height: 1000), configuration: c)
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        web.isFindInteractionEnabled = true
+        web.isOpaque = false
+        web.scrollView.keyboardDismissMode = .interactive
+        let pull = UIRefreshControl()
+        pull.addAction(UIAction { [weak self, weak pull] _ in self?.reload(); pull?.endRefreshing() }, for: .valueChanged)
+        web.scrollView.refreshControl = pull
+        dress(web)
+        watching = [
+            web.observe(\.estimatedProgress) { [weak self] w, _ in MainActor.assumeIsolated { self?.progress = w.estimatedProgress } },
+            web.observe(\.isLoading) { [weak self] w, _ in MainActor.assumeIsolated { self?.loading = w.isLoading } },
+            web.observe(\.canGoBack) { [weak self] w, _ in MainActor.assumeIsolated { self?.canBack = w.canGoBack } },
+            web.observe(\.canGoForward) { [weak self] w, _ in MainActor.assumeIsolated { self?.canForward = w.canGoForward } },
+            web.observe(\.hasOnlySecureContent) { [weak self] w, _ in MainActor.assumeIsolated { self?.secure = w.hasOnlySecureContent && w.url?.scheme == "https" } },
+            web.observe(\.title) { [weak self] w, _ in MainActor.assumeIsolated { self?.named(w) } },
+            web.observe(\.url) { [weak self] w, _ in MainActor.assumeIsolated { self?.moved(w) } },
+        ]
+        self.web = web
+        if settings == nil {
+            if let asleep {
+                self.asleep = nil
+                Task {
+                    await Shield.shared.prepare()
+                    equip(url)
+                    own = url
+                    web.interactionState = asleep
+                }
+            } else if let url {
+                load(url)
+            }
+        }
+        return web
+    }
+
+    /// What of the page's view follows the look.
+    func dress(_ view: WKWebView? = nil) {
+        guard let web = view ?? web else { return }
+        web.allowsBackForwardNavigationGestures = !turner.ours
+        web.backgroundColor = UIColor(Theme.bottom)
+        web.underPageBackgroundColor = UIColor(Theme.bottom)
+        web.scrollView.refreshControl?.tintColor = UIColor(Theme.gold)
+    }
+
+    /// Lets the page go to save memory. What it showed comes back with `wake`.
+    func sleep() {
+        guard let web, playing?.playing != true, playing?.small != true else { return }
+        asleep = web.interactionState as? Data
+        drop()
+    }
+
+    func drop() {
+        watching = []
+        web?.stopLoading()
+        web?.configuration.userContentController.removeAllScriptMessageHandlers()
+        web?.removeFromSuperview()
+        web = nil
+        stage = nil
+        playing = nil
+        loading = false
+        tools = false
+        picking = false
+    }
+
+    var state: Data? { asleep ?? web?.interactionState as? Data }
+
+    private func named(_ w: WKWebView) {
+        guard let t = w.title, !t.isEmpty else { return }
+        title = t
+        if !secret, let url = w.url { Memory.shared.rename(url, t) }
+    }
+
+    private func moved(_ w: WKWebView) {
+        guard let new = w.url, new != url, new.scheme != "about" else { return }
+        url = new
+        // Pages that change their address without loading.
+        if !underway, !secret { Memory.shared.visited(new, w.title ?? "") }
+        browser.keepSoon()
+    }
+
+    func load(_ url: URL) {
+        self.url = url
+        trouble = nil
+        own = url
+        let web = wakeQuiet()
+        Task {
+            await Shield.shared.prepare()
+            guard self.own == url else { return }
+            web.load(URLRequest(url: url))
+        }
+    }
+
+    private func wakeQuiet() -> WKWebView {
+        if let web { return web }
+        let kept = url
+        (asleep, url) = (nil, nil)
+        let w = wake()
+        url = kept
+        return w
+    }
+
+    func reload() {
+        trouble = nil
+        guard let web else { wake(); return }
+        if web.url == nil, let url { load(url) } else { web.reload() }
+    }
+
+    func back() { trouble = nil; if !turner.arrow(-1) { web?.goBack() } }
+    func forward() { trouble = nil; if !turner.arrow(1) { web?.goForward() } }
+    /// A favourite, opened from where it was tapped.
+    func open(_ url: URL, from place: CGRect) { if !turner.open(url, from: CGPoint(x: place.midX, y: place.midY), size: place.width / 2) { load(url) } }
+
+    // MARK: Guarding the page
+
+    /// Puts rules and scripts in place for the page about to load.
+    private func equip(_ url: URL?) {
+        guard let web else { return }
+        let c = web.configuration.userContentController
+        let site = ShieldCore.site(url), s = Memory.shared.site(site), level = s.level ?? .strong
+        c.removeAllUserScripts()
+        c.removeAllContentRuleLists()
+        guarded = []
+        tools = false
+        func add(_ code: String, _ world: WKContentWorld, all: Bool = true) {
+            c.addUserScript(WKUserScript(source: code, injectionTime: .atDocumentStart, forMainFrameOnly: !all, in: world))
+        }
+        add(Shield.shared.script("video.js"), .tsugi)
+        add(Shield.shared.script("rapid.js"), .tsugi)
+        if s.dark ?? UserDefaults.standard.bool(forKey: "browser.dark") {
+            add(Shield.shared.script("third/darkreader.js") + "\n;" + Shield.shared.script("dark.js"), .tsugi)
+        }
+        guard level != .off, let core = Shield.shared.core else { return }
+        for r in Shield.shared.rules { c.add(r) }
+        let conf = ShieldCore.json(["key": key, "level": level.rawValue, "allowed": s.allowed, "site": site, "hide": s.hidden] as [String: Any])
+        add(Shield.shared.script("page.js").replacingOccurrences(of: "/*CONF*/{}", with: conf).replacingOccurrences(of: "/*DOUBLES*/[]", with: core.doubles), .page)
+        add(Shield.shared.script("shield.js").replacingOccurrences(of: "/*CONF*/{}", with: conf), .tsugi)
+        if site == "youtube.com" || site == "youtube-nocookie.com" { add(Shield.shared.script("youtube.js"), .tsugi) }
+        if let url { scriptlets(for: url) }
+    }
+
+    /// The lists' own code for one address. Every frame gets the scripts of a page, so each looks
+    /// first whether it is the one that is meant.
+    private func scriptlets(for url: URL) {
+        guard let web, let core = Shield.shared.core, url.scheme?.hasPrefix("http") == true, let host = url.host(), guarded.insert(host).inserted else { return }
+        let code = core.page(url.absoluteString).script
+        guard !code.isEmpty else { return }
+        web.configuration.userContentController.addUserScript(WKUserScript(
+            source: "if (location.hostname === \(ShieldCore.json(host.lowercased()))) {\n\(code)\n}",
+            injectionTime: .atDocumentStart, forMainFrameOnly: false, in: .page))
+    }
+
+    private func judge(_ to: URL, _ kind: String, fromFrame: Bool, redirect: Bool) -> ShieldCore.Verdict {
+        let page = web?.url ?? url
+        let s = Memory.shared.site(ShieldCore.site(page))
+        var move: [String: Any] = [
+            "to": to.absoluteString, "from": page?.absoluteString ?? "", "kind": kind, "from_frame": fromFrame,
+            "thin": thin, "redirect": redirect, "level": (s.level ?? .strong).rawValue, "allowed": s.allowed,
+        ]
+        if let touched, touched.at > .now - 1.5 { move["touched"] = touched.href }
+        return ShieldCore.judge(Shield.shared.core, move)
+    }
+
+    /// Says that something was stopped, with a way to go there after all.
+    private func stopped(_ to: URL, _ why: String) {
+        count(["moves": 1])
+        browser.say(Notice(kind: why == "ad" ? .ad : why == "app" ? .app : .move, place: to.host() ?? to.scheme ?? "", url: to, tab: id))
+    }
+
+    func count(_ new: [String: Int]) {
+        for (k, n) in new { tally[k, default: 0] += n }
+        Memory.shared.count(new.values.reduce(0, +))
+    }
+
+    /// The person wants to go there. From now on this site may, if they say so.
+    func go(_ to: URL, always: Bool) {
+        if always { Memory.shared.change(site) { $0.allowed.append(ShieldCore.site(to)) } }
+        if to.scheme?.hasPrefix("http") == true { browser.open(to, secret: secret) } else { UIApplication.shared.open(to) }
+    }
+
+    func set(_ level: Level) {
+        Memory.shared.change(site) { $0.level = level == .strong ? nil : level }
+        wall = false
+        equip(url)
+        reload()
+    }
+
+    // MARK: What shield.js and video.js say
+
+    /// What has to be known before the move that follows is judged.
+    fileprivate func noted(_ m: [String: Any], from frame: WKFrameInfo) -> Bool {
+        let t = m["t"] as? String
+        guard t == "touch" || t == "page" else { return false }
+        if t == "touch" { touched = (m["href"] as? String).map { ($0, .now) } }
+        if frame.isMainFrame { thin = m["thin"] as? Bool ?? false }
+        return true
+    }
+
+    fileprivate func heard(_ m: [String: Any], from frame: WKFrameInfo) async -> Any? {
+        switch m["t"] as? String {
+        case "hello":
+            guard let core = Shield.shared.core, let url = m["url"] as? String, url.count < 20_000 else { return nil }
+            return core.page(url).rules
+        case "names":
+            guard let core = Shield.shared.core else { return nil }
+            return core.more(m)
+        case "ad":
+            guard let core = Shield.shared.core, let address = m["url"] as? String, let kind = m["kind"] as? String, let page = web?.url ?? url else { return nil }
+            let v = core.check(address, on: page.absoluteString, as: kind)
+            if let code = v.instead, code.hasPrefix("data:application/javascript;base64,"), let data = Data(base64Encoded: String(code.dropFirst(35))) {
+                _ = try? await web?.evaluateJavaScript(String(decoding: data, as: UTF8.self) + "\n;0", in: frame, contentWorld: .page)
+            }
+            return ["blocked": v.blocked]
+        case "window":
+            if m["touched"] as? Bool == true, let to = (m["to"] as? String).flatMap(URL.init(string:)) { stopped(to, "elsewhere") }
+        case "wall":
+            withAnimation(.spring) { wall = true }
+        case "count":
+            let known = (m["tally"] as? [String: Any] ?? [:]).compactMapValues { ($0 as? NSNumber)?.intValue }.filter { $0.key.count < 12 && (1...500).contains($0.value) }
+            count(known)
+        case "video":
+            guard let s = m["state"] as? [String: Any] else {
+                if stage == frame || stage?.request.url == frame.request.url { playing = nil }
+                return nil
+            }
+            func n(_ k: String) -> Double { (s[k] as? NSNumber)?.doubleValue ?? 0 }
+            func b(_ k: String) -> Bool { s[k] as? Bool ?? false }
+            let new = Playing(playing: b("playing"), rate: n("rate"), time: Int(n("time")), length: Int(n("length")), small: b("small"), can: b("can"), loop: b("loop"), big: b("big"))
+            // A small video beside the one that plays doesn't take its place.
+            if let playing, playing.playing, playing.big, !new.playing || !new.big, stage?.request.url != frame.request.url { return nil }
+            stage = frame
+            if playing != new {
+                let was = playing?.playing
+                playing = new
+                if was != new.playing { browser.conduct() }
+            }
+        case "frame":
+            if frame.isMainFrame { frames = [] }
+            if frames.count < 60 { frames.append(frame) }
+            if hushed { await call("tsugiVideo.mute(true)", in: frame) }
+            if browser.follows(self) { await call("tsugiVideo.mix('ambient')", in: frame) }
+        case "aim":
+            guard rapid?.aiming == true, let x = m["x"] as? Double, let y = m["y"] as? Double else { return nil }
+            rapid?.aiming = false
+            rapid?.at = Rapid.At(frame: frame, x: x, y: y)
+            rapid?.spot = touch
+            await each("aim(false)")
+        case "rapid":
+            guard rapid != nil, let n = (m["hits"] as? NSNumber)?.intValue, (0...100).contains(n) else { return nil }
+            rapid?.hits += n
+            if rapid?.hold == true { rapid?.spot = touch }
+        case "picked":
+            picked = "\(m["name"] as? String ?? "") \(m["size"] as? String ?? "")"
+        default: break
+        }
+        return nil
+    }
+
+    // MARK: What the menu asks for
+
+    @discardableResult
+    func video(_ call: String) async -> Any? {
+        try? await web?.callAsyncJavaScript("return await tsugiVideo.\(call)", arguments: [:], in: stage, contentWorld: .tsugi)
+    }
+
+    @discardableResult
+    func tool(_ call: String, _ arguments: [String: Any] = [:]) async -> Any? {
+        guard let web else { return nil }
+        if !tools {
+            _ = try? await web.evaluateJavaScript(Shield.shared.script("third/Readability.js") + "\n;" + Shield.shared.script("tools.js") + "\n;0", in: nil, contentWorld: .tsugi)
+            tools = true
+        }
+        return try? await web.callAsyncJavaScript("return await tsugiTools.\(call)", arguments: arguments, in: nil, contentWorld: .tsugi)
+    }
+
+    func pick(_ on: Bool) {
+        picking = on
+        picked = nil
+        Task { await tool("pick(on)", ["on": on]) }
+    }
+
+    func hidePicked() async {
+        guard let s = await tool("take()") as? String, !s.isEmpty else { return }
+        Memory.shared.change(site) { if !$0.hidden.contains(s) { $0.hidden.append(s) } }
+        picked = nil
+        count(["hidden": 1])
+    }
+
+    func zoom(_ by: Double) {
+        guard let web else { return }
+        let z = by == 0 ? 1 : min(3, max(0.5, ((web.pageZoom + by) * 100).rounded() / 100))
+        web.pageZoom = z
+        Memory.shared.change(site) { $0.zoom = z == 1 ? nil : z }
+    }
+
+    // MARK: Sharing the screen
+
+    /// Gives the page a new size once, and makes it fit. A page that was made for a wide screen is
+    /// shown smaller instead of being cut off; one that adapts keeps its size. What was being read
+    /// stays in sight.
+    func resize(_ size: CGSize, narrow: Bool) async {
+        guard let web, size.width > 0, web.bounds.size != size || narrow != self.narrow else { return }
+        sizing += 1
+        let mine = sizing, turn = !narrow && !self.narrow
+        let wide = web.bounds.width != size.width || narrow != self.narrow
+        self.narrow = narrow
+        // Turning the iPad is WebKit's own business.
+        if turn || !wide || empty { web.bounds.size = size; return }
+        await within(0.2) { await self.tool("keep()") }
+        guard mine == sizing else { return }
+        web.bounds.size = size
+        await fit()
+        if mine == sizing { await within(0.3) { await self.tool("settle()") } }
+    }
+
+    func fit() async {
+        guard let web else { return }
+        let mine = sizing
+        var z = Memory.shared.site(site).zoom ?? 1
+        if web.pageZoom != z { web.pageZoom = z }
+        guard narrow else { return }
+        for _ in 0..<3 {
+            try? await Task.sleep(for: .milliseconds(140))
+            guard mine == sizing, let m = await tool("fit()") as? [String: Any],
+                  let have = (m["have"] as? NSNumber)?.doubleValue, let need = (m["need"] as? NSNumber)?.doubleValue,
+                  mine == sizing, need > have * 1.02, z > 0.5 else { return }
+            z = max(0.5, z * have / need)
+            web.pageZoom = z
+        }
+    }
+
+    /// A page that hangs doesn't hold up the screen.
+    private func within(_ seconds: Double, _ work: @escaping @MainActor () async -> Void) async {
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            var open = true
+            let end = { @MainActor in if open { open = false; done.resume() } }
+            Task { @MainActor in await work(); end() }
+            Task { @MainActor in try? await Task.sleep(for: .seconds(seconds)); end() }
+        }
+    }
+
+    // MARK: Sound
+
+    /// Of all pages that sound at once one leads; iOS would stop the others if they didn't say
+    /// that they play along.
+    func mix(_ type: String) { Task { for f in frames { await call("tsugiVideo.mix('\(type)')", in: f) } } }
+
+    /// Gets the site's picture where there is none yet.
+    private func look() async {
+        let host = host
+        guard icon == nil, !host.isEmpty, let offers = await tool("icons()") as? [String], self.host == host else { return }
+        let found = await Icons.shared.find(host, offers, keep: !secret)
+        if self.host == host, let found { icon = found }
+    }
+
+    func hush(_ on: Bool) {
+        hushed = on
+        Task { for f in frames { await call("tsugiVideo.mute(\(on))", in: f) } }
+    }
+
+    @discardableResult
+    private func call(_ code: String, in frame: WKFrameInfo?) async -> Any? {
+        try? await web?.callAsyncJavaScript("return \(code)", arguments: [:], in: frame, contentWorld: .tsugi)
+    }
+
+    // MARK: Tapping
+
+    private func each(_ code: String) async { for f in frames { await call("tsugiRapid.\(code)", in: f) } }
+
+    func tapping(_ on: Bool) {
+        if let r = rapid, !on {
+            rapid = nil
+            Task { await each("aim(false)"); await each("hold(false)"); if let f = r.at?.frame { await call("tsugiRapid.stop()", in: f) } }
+        } else if on, rapid == nil {
+            rapid = Rapid(rate: min(50, max(1, UserDefaults.standard.object(forKey: "rapid.rate") as? Int ?? 10)))
+            aim()
+        }
+    }
+
+    func aim() {
+        rapid?.on = false
+        rapid?.hold = false
+        rapid?.aiming = true
+        Task { await each("hold(false)"); await each("aim(true)") }
+    }
+
+    func press(_ on: Bool) {
+        guard let r = rapid, let at = r.at else { return }
+        rapid?.on = on
+        Task { await call(on ? "tsugiRapid.go(\(at.x),\(at.y),\(r.rate))" : "tsugiRapid.stop()", in: at.frame) }
+    }
+
+    func hold(_ on: Bool) {
+        guard let r = rapid else { return }
+        rapid?.on = false
+        rapid?.aiming = false
+        rapid?.hold = on
+        if on { rapid?.spot = nil }
+        Task { await each("aim(false)"); await each("hold(\(on),\(r.rate))") }
+        if !on { aim() }
+    }
+
+    func pace(_ rate: Int) {
+        guard let old = rapid?.rate, old != rate else { return }
+        rapid?.rate = rate
+        UserDefaults.standard.set(rate, forKey: "rapid.rate")
+        Task { await each("rate(\(rate))") }
+    }
+
+    func snap() async {
+        guard let web, web.bounds.width > 10, url != nil else { return }
+        let c = WKSnapshotConfiguration()
+        c.snapshotWidth = 520
+        c.afterScreenUpdates = false
+        if let image = try? await web.takeSnapshot(configuration: c) { picture = image }
+    }
+}
+
+extension WKContentWorld {
+    /// Where Tsugi's scripts live. The line to the app exists only here.
+    static let tsugi = WKContentWorld.world(name: "tsugi")
+}
+
+/// Hears the scripts, without keeping the tab alive.
+private final class Ear: NSObject, WKScriptMessageHandlerWithReply {
+    weak var tab: Tab?
+    init(tab: Tab) { self.tab = tab }
+
+    func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
+        guard message.world == .tsugi, let tab, let m = message.body as? [String: Any] else { return replyHandler(nil, nil) }
+        let frame = message.frameInfo
+        if tab.noted(m, from: frame) { return replyHandler(nil, nil) }
+        Task { @MainActor in replyHandler(await tab.heard(m, from: frame) ?? NSNull(), nil) }
+    }
+}
+
+// MARK: - Where a page may go
+
+extension Tab: WKNavigationDelegate {
+    func webView(_ web: WKWebView, decidePolicyFor action: WKNavigationAction, preferences: WKWebpagePreferences) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
+        guard let to = action.request.url else { return (.cancel, preferences) }
+        // New windows are judged when they're made.
+        guard let target = action.targetFrame else { return (.allow, preferences) }
+        await Shield.shared.prepare()
+        if !target.isMainFrame {
+            // Other apps aren't opened from inside a frame.
+            if let scheme = to.scheme?.lowercased(), !["http", "https", "about", "blob", "data", "javascript"].contains(scheme) { return (.cancel, preferences) }
+            if level != .off { scriptlets(for: to) }
+            return (.allow, preferences)
+        }
+        let kind = switch action.navigationType {
+        case .linkActivated: "link"
+        case .formSubmitted, .formResubmitted: "form"
+        case .backForward: "back"
+        case .reload: "reload"
+        default: own == to ? "typed" : "script"
+        }
+        if kind != "typed" {
+            // For addresses the app opens there is no source, whatever the type says.
+            let source = action.value(forKey: "sourceFrame") as? WKFrameInfo
+            let fromFrame = source.map { !$0.isMainFrame && ShieldCore.site(URL(string: "https://\($0.securityOrigin.host)")) != ShieldCore.site(web.url) } ?? false
+            switch judge(to, kind, fromFrame: fromFrame, redirect: redirected(action)) {
+            case .allow: break
+            case .ask:
+                browser.say(Notice(kind: .app, place: to.scheme ?? "", url: to, tab: id))
+                return (.cancel, preferences)
+            case .stop(let why):
+                stopped(to, why)
+                return (.cancel, preferences)
+            }
+        }
+        if action.shouldPerformDownload { return (.download, preferences) }
+        if to.scheme?.hasPrefix("http") == true, !same(to, web.url) || kind == "reload" { equip(to) }
+        let s = Memory.shared.site(ShieldCore.site(to))
+        preferences.preferredContentMode = s.mobile == true ? .mobile : s.mobile == false ? .desktop : .recommended
+        web.pageZoom = s.zoom ?? 1
+        if kind != "back", !same(to, web.url) { turner.leaving() }
+        return (.allow, preferences)
+    }
+
+    /// Only the part behind the # differs: the page stays.
+    private func same(_ a: URL, _ b: URL?) -> Bool {
+        guard let b, a.fragment() != nil else { return false }
+        return a.absoluteString.split(separator: "#").first == b.absoluteString.split(separator: "#").first
+    }
+
+    /// Whether the server sent this one on. WebKit knows; without its word, a step taken before
+    /// the page has begun counts as one.
+    private func redirected(_ action: WKNavigationAction) -> Bool {
+        if action.responds(to: NSSelectorFromString("_isRedirect")) { return action.value(forKey: "_isRedirect") as? Bool ?? false }
+        return underway
+    }
+
+    func webView(_ web: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
+        if let http = response.response as? HTTPURLResponse, response.isForMainFrame,
+           http.value(forHTTPHeaderField: "Content-Disposition")?.lowercased().hasPrefix("attachment") == true { return .download }
+        return response.canShowMIMEType ? .allow : .download
+    }
+
+    func webView(_ web: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { browser.loads.take(download) }
+    func webView(_ web: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { browser.loads.take(download) }
+
+    func webView(_ web: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+        underway = true
+        trouble = nil
+    }
+
+    func webView(_ web: WKWebView, didCommit navigation: WKNavigation!) {
+        underway = false
+        own = nil
+        turner.landed = true
+        (tally, wall, thin, translated, readable, picking, picked) = ([:], false, false, false, false, false, nil)
+        (playing, stage, touched, dialogs, tools) = (nil, nil, nil, 0, false)
+        rapid = nil
+        browser.conduct()
+        let was = host
+        url = web.url ?? url
+        if host != was || icon == nil { icon = secret ? nil : Icons.shared.known(host) }
+        if !secret, let url { Memory.shared.visited(url, web.title ?? "") }
+        browser.keepSoon()
+    }
+
+    func webView(_ web: WKWebView, didFinish navigation: WKNavigation!) {
+        Task {
+            readable = await tool("readable()") as? Bool ?? false
+            await look()
+            // Some pages put themselves together after they have loaded.
+            if narrow { await fit(); try? await Task.sleep(for: .seconds(1.5)); await fit() }
+        }
+    }
+
+    func webView(_ web: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { failed(error) }
+    func webView(_ web: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { failed(error) }
+
+    private func failed(_ error: Error) {
+        underway = false
+        own = nil
+        let e = error as NSError
+        // Stopped by the person, by the shield or because it became a download.
+        if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled || e.domain == "WebKitErrorDomain" && [102, 204, 104].contains(e.code) { return }
+        trouble = switch e.code {
+        case NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost, NSURLErrorDataNotAllowed: "インターネットにつながっていません。"
+        case NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed: "このサイトは見つかりませんでした。アドレスを確かめてください。"
+        case NSURLErrorTimedOut: "サイトから返事がありません。少し待ってからもう一度試してください。"
+        case NSURLErrorServerCertificateUntrusted, NSURLErrorServerCertificateHasBadDate, NSURLErrorServerCertificateNotYetValid, NSURLErrorServerCertificateHasUnknownRoot, NSURLErrorSecureConnectionFailed, NSURLErrorClientCertificateRejected:
+            "接続の安全が確かめられないので、開くのをやめました。偽のサイトかもしれません。"
+        default: "ページを開けませんでした。"
+        }
+    }
+
+    func webViewWebContentProcessDidTerminate(_ web: WKWebView) {
+        playing = nil
+        web.reload()
+    }
+}
+
+// MARK: - Windows, dialogs, menus
+
+extension Tab: WKUIDelegate {
+    func webView(_ web: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        let to = action.request.url ?? URL(string: "about:blank")!
+        // A form sent into a new window is a window like any other: ads use that, too.
+        let kind = action.navigationType == .linkActivated ? "tab" : "window"
+        switch judge(to, kind, fromFrame: false, redirect: false) {
+        case .allow: return browser.window(for: self, configuration)
+        case .ask: browser.say(Notice(kind: .app, place: to.scheme ?? "", url: to, tab: id))
+        case .stop(let why): stopped(to, why)
+        }
+        return nil
+    }
+
+    func webViewDidClose(_ web: WKWebView) { browser.close(self) }
+
+    /// Pages that open one box after another to keep someone there get no more of them.
+    private func mayAsk() -> Bool {
+        dialogs += 1
+        return dialogs <= 4 && browser.current == id
+    }
+
+    func webView(_ web: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async {
+        guard mayAsk() else { return }
+        _ = await browser.ask(Question(host: frame.securityOrigin.host, text: message, kind: .tell))
+    }
+
+    func webView(_ web: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo) async -> Bool {
+        guard mayAsk() else { return false }
+        return await browser.ask(Question(host: frame.securityOrigin.host, text: message, kind: .confirm)) != nil
+    }
+
+    func webView(_ web: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo) async -> String? {
+        guard mayAsk() else { return nil }
+        return await browser.ask(Question(host: frame.securityOrigin.host, text: prompt, kind: .text(defaultText ?? "")))
+    }
+
+    func webView(_ web: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
+        guard browser.current == id else { return nil }
+        return await Hand.shared.ask(Wanted(host: frame.securityOrigin.host, many: parameters.allowsMultipleSelection))
+    }
+
+    func webView(_ web: WKWebView, contextMenuConfigurationForElement element: WKContextMenuElementInfo, completionHandler: @escaping (UIContextMenuConfiguration?) -> Void) {
+        guard let to = element.linkURL, to.scheme?.hasPrefix("http") == true else { return completionHandler(nil) }
+        // The same long press lifts the link, to be dropped beside the page.
+        browser.carry(.link(to, secret: secret))
+        completionHandler(UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
+            guard let self else { return nil }
+            return UIMenu(title: to.host() ?? "", children: [
+                UIAction(title: "新しいタブで開く", image: UIImage(systemName: "plus.square.on.square")) { _ in self.browser.open(to, secret: self.secret) },
+                UIAction(title: "並べて開く", image: UIImage(systemName: "rectangle.split.2x1")) { _ in self.browser.beside(to, secret: self.secret) },
+                UIAction(title: "裏で開く", image: UIImage(systemName: "square.stack.3d.down.right")) { _ in self.browser.open(to, secret: self.secret, behind: true) },
+                UIAction(title: "プライベートタブで開く", image: UIImage(systemName: "eyeglasses")) { _ in self.browser.open(to, secret: true) },
+                UIAction(title: "リンクをコピー", image: UIImage(systemName: "doc.on.doc")) { _ in UIPasteboard.general.url = to },
+                UIAction(title: "ブックマークに追加", image: UIImage(systemName: "star")) { _ in if !Memory.shared.marked(to) { Memory.shared.mark(to, "") } },
+            ])
+        })
+    }
+}
