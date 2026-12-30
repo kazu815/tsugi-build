@@ -38,7 +38,9 @@ if ! xcrun simctl list devices booted | grep -q "$udid"; then
     sleep 8
     for x in maild homed sharingd ScreenTimeAgent photoanalysisd mediaanalysisd photolibraryd healthd assistantd siriknowledged siriactionsd suggestd searchd spotlightknowledged corespotlightd \
       duetexpertd biomed biomesyncd intelligenceplatformd intelligencecontextd modelcatalogd generativeexperiencesd modelmanagerd knowledgeconstructiond proactived newsd weatherd stocksd remindd calaccessd dataaccessd contactsd \
-      passd wcd nanoregistryd cloudd bird itunesstored appstored storekitd translationd routined navd findmydeviced searchpartyd gamed familycircled financed tipsd DockFolderViewService; do pkill -9 -x "$x" 2>/dev/null; done
+      passd wcd nanoregistryd cloudd bird itunesstored appstored storekitd translationd routined navd findmydeviced searchpartyd gamed familycircled financed tipsd DockFolderViewService amsengagementd contactsd NewsScoringService BackgroundShortcutRunner apsd; do pkill -9 -x "$x" 2>/dev/null; done
+    # It gathers what all of them write down, and takes the most of all; it comes back when asked.
+    sudo pkill -9 -x diagnosticd 2>/dev/null
     n=$(sysctl -n vm.loadavg | awk '{print int($2)}'); say "load $n"
     [ $i -gt 8 ] && [ "$n" -lt 12 ] && break
   done
