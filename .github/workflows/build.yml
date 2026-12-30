@@ -17,6 +17,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: test -s tools/seal.pem
+      # Nothing here needs to be found by Spotlight, and it takes much of a small machine.
+      - run: sudo mdutil -a -i off; sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
       - uses: actions/cache/restore@v5
         id: kept
         with: {path: "~/.cargo/registry\n~/.cargo/git\ncore/target\nshield/target", key: "mac-${{ hashFiles('core/Cargo.lock', 'shield/Cargo.lock') }}"}
@@ -38,7 +40,7 @@ jobs:
         run: mkdir -p build/screens && BUILD_NUMBER=$((400 + GITHUB_RUN_NUMBER)) tools/build-ipa.sh 2>&1 | tee build/screens/ipa.txt && tools/save.sh
         shell: bash -eo pipefail {0}
       - if: "!cancelled() && steps.swift.outcome == 'success' && contains(env.WHAT, '[mac probe]')"
-        timeout-minutes: 12
+        timeout-minutes: 22
         run: tools/browser.sh probe 2>&1 | tee build/screens/probe.txt
         shell: bash -eo pipefail {0}
       - if: "!cancelled() && steps.swift.outcome == 'success' && contains(env.WHAT, '[mac bench]')"

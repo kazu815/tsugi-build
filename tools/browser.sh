@@ -20,8 +20,10 @@ fi
   echo "== $(date +%T) $(sysctl -n vm.swapusage | cut -d' ' -f4-7) load $(sysctl -n vm.loadavg)"; ps -axro %cpu,rss,time,comm | awk 'NR<14 || /Tsugi.app\/Tsugi/' | sed 's#/.*/##'
   ps -axo pid,rss,comm | awk '/Tsugi.app\/Tsugi/ {print $1, $2}' | while read -r p m; do
     [ "$m" -gt 1800000 ] && { echo "TOO MUCH: $m"; t 20 sample "$p" 1 -file "build/screens/heavy-$(date +%s).txt" >/dev/null 2>&1; kill -9 "$p"; }; done
-  sleep 3; done) >>build/screens/load.txt 2>&1 & guard=$!
-trap 'kill $guard 2>/dev/null' EXIT
+  sleep 6; done) >>build/screens/load.txt 2>&1 & guard=$!
+# What there is goes out every minute, so that it can be followed from afar.
+(while sleep 60; do tools/save.sh; done) >/dev/null 2>&1 & saver=$!
+trap 'kill $guard $saver 2>/dev/null' EXIT
 udid=$(xcrun simctl list devices available | grep -F 'iPad (A' | head -1 | grep -oE '[0-9A-F-]{36}')
 [ -n "$udid" ] || udid=$(xcrun simctl list devices available | grep -F 'iPad' | head -1 | grep -oE '[0-9A-F-]{36}')
 if ! xcrun simctl list devices booted | grep -q "$udid"; then
@@ -29,7 +31,7 @@ if ! xcrun simctl list devices booted | grep -q "$udid"; then
   # besides is put off, and services no test needs are ended, until things have calmed down.
   sudo mdutil -a -i off >/dev/null 2>&1; sudo launchctl bootout system/com.apple.softwareupdated 2>/dev/null
   say boot; t 30 xcrun simctl boot "$udid"
-  for i in $(seq 60); do
+  for i in $(seq 30); do
     sleep 8
     for x in maild homed sharingd ScreenTimeAgent photoanalysisd mediaanalysisd photolibraryd healthd assistantd siriknowledged siriactionsd suggestd searchd spotlightknowledged corespotlightd \
       duetexpertd biomed biomesyncd intelligenceplatformd intelligencecontextd modelcatalogd generativeexperiencesd modelmanagerd knowledgeconstructiond proactived newsd weatherd stocksd remindd calaccessd dataaccessd contactsd \
@@ -88,7 +90,7 @@ if [ "$1" = film ]; then
   exit $bad
 fi
 shift
-python3 shield/bench/server.py 8099 >/dev/null 2>&1 & trap "kill $! $guard" EXIT
+python3 shield/bench/server.py 8099 >/dev/null 2>&1 & trap "kill $! $guard $saver" EXIT
 say install; t 60 xcrun simctl install "$udid" "$app"
 for one in "$@"; do
   name=${one%%:*}; wait=${one#*:}
