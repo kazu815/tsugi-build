@@ -61,6 +61,33 @@ final class SplitTests: XCTestCase {
         shot("split-4")
     }
 
+    /// A page made for wide screens is to be seen whole when it gets half of the room, and again later.
+    func test6AllOfAWidePage() {
+        let app = start("broad")
+        let end = app.webViews.staticTexts["右のはし"].firstMatch, first = app.webViews.staticTexts["左のはし"].firstMatch
+        XCTAssertTrue(end.waitForExistence(timeout: 40))
+        XCTAssertTrue(app.descendants(matching: .any)["panehead"].firstMatch.waitForExistence(timeout: 20))
+        sleep(6)
+        func whole(_ note: String) {
+            guard let p = app.webViews.allElementsBoundByIndex.map(\.frame).min(by: { $0.minX < $1.minX }) else { return XCTFail(note) }
+            print("whole", note, p, first.frame, end.frame)
+            XCTAssertLessThanOrEqual(end.frame.maxX, p.maxX + 2, note)
+            XCTAssertGreaterThan(end.frame.maxX, p.maxX - p.width * 0.25, note)
+            XCTAssertGreaterThanOrEqual(first.frame.minX, p.minX - 2, note)
+        }
+        whole("half")
+        shot("split-wide")
+        let grip = app.descendants(matching: .any).matching(identifier: "grip").firstMatch
+        grip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.33, dy: 0.5)))
+        sleep(4)
+        whole("a third")
+        shot("split-wide-third")
+        app.buttons["大きくする"].firstMatch.tap()
+        sleep(4)
+        whole("alone")
+        shot("split-wide-alone")
+    }
+
     /// The column of tabs: open, shut, beside a split screen, upright, and back to the row.
     func test5TheColumn() {
         let app = start("rail")

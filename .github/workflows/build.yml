@@ -14,7 +14,7 @@ jobs:
     runs-on: xcode-27
     # The tests are shared out: a machine that has less to do finishes, and one that isn't to be had
     # doesn't hold up the others. A part without a line `tests-X:` in the message only builds.
-    strategy: {fail-fast: false, matrix: {part: "${{ fromJSON(github.ref_name == 'next' && '[\"a\"]' || '[\"a\",\"b\",\"c\"]') }}"}}
+    strategy: {fail-fast: false, matrix: {part: "${{ fromJSON(contains(github.event.head_commit.message, 'tests-b') && '[\"a\",\"b\",\"c\"]' || '[\"a\"]') }}"}}
     timeout-minutes: 120
     env: {WHAT: "${{ github.event.head_commit.message }}", TOKEN: "${{ github.token }}", PART: "${{ github.ref_name == 'next' && 'n' || '' }}${{ matrix.part }}"}
     steps:

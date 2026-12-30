@@ -158,6 +158,10 @@ extension Demo {
             for s in [stone, news, shop] { browser.open(URL(string: s)!); await wait(4) }
             for t in browser.tabs.suffix(2) { browser.pin(t, true) }
             browser.show(browser.tabs[2])
+        case "broad":
+            // Laid out with all the room first, then beside another one.
+            open(own + "/broad"); await wait(5)
+            browser.beside(URL(string: stone)!); await wait(1)
         case "split", "split4":
             open(film); await wait(3)
             browser.beside(URL(string: stone)!); await wait(2)

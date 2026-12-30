@@ -105,6 +105,8 @@ final class Tab: NSObject, Identifiable {
     @ObservationIgnored var touch = CGPoint.zero
     @ObservationIgnored private var sizing = 0
     @ObservationIgnored private var narrow = false
+    /// Magnified by the person: not undone while they look.
+    @ObservationIgnored private var pinched = false
     @ObservationIgnored private var dialogs = 0
     @ObservationIgnored private(set) var used = Date.now
 
@@ -164,6 +166,7 @@ final class Tab: NSObject, Identifiable {
         web.navigationDelegate = self
         web.uiDelegate = self
         web.isFindInteractionEnabled = true
+        web.scrollView.pinchGestureRecognizer?.addTarget(self, action: #selector(pinch))
         web.isOpaque = false
         web.scrollView.keyboardDismissMode = .interactive
         let pull = UIRefreshControl()
@@ -245,6 +248,7 @@ final class Tab: NSObject, Identifiable {
         url = new
         // Pages that change their address without loading.
         if !underway, !secret { Memory.shared.visited(new, w.title ?? "") }
+        if !underway, narrow { pinched = false; Task { await refit([600, 1500]) } }
         browser.keepSoon()
     }
 
@@ -490,37 +494,70 @@ final class Tab: NSObject, Identifiable {
 
     // MARK: Sharing the screen
 
-    /// Gives the page a new size once, and makes it fit. A page that was made for a wide screen is
-    /// shown smaller instead of being cut off; one that adapts keeps its size. What was being read
-    /// stays in sight.
+    /// Gives the page a new size once, and makes it fit: all of its width is to be seen, whatever it
+    /// was made for. What was being read stays in sight.
     func resize(_ size: CGSize, narrow: Bool) async {
         guard let web, size.width > 0, web.bounds.size != size || narrow != self.narrow else { return }
         sizing += 1
         let mine = sizing, turn = !narrow && !self.narrow
         let wide = web.bounds.width != size.width || narrow != self.narrow
         self.narrow = narrow
-        // Turning the iPad is WebKit's own business.
-        if turn || !wide || empty { web.bounds.size = size; return }
+        if !wide || empty { web.bounds.size = size; return }
+        // Turning the iPad is WebKit's own business, but for the magnification that it keeps.
+        if turn {
+            let s = web.scrollView, close = s.zoomScale > s.minimumZoomScale * 1.02
+            web.bounds.size = size
+            if !close { try? await Task.sleep(for: .milliseconds(300)); if mine == sizing { whole() } }
+            return
+        }
         await within(0.2) { await self.tool("keep()") }
         guard mine == sizing else { return }
         web.bounds.size = size
+        pinched = false
         await fit()
         if mine == sizing { await within(0.3) { await self.tool("settle()") } }
+        if narrow { await refit([700, 1500]) } else { try? await Task.sleep(for: .milliseconds(400)); if mine == sizing { whole() } }
     }
 
-    func fit() async {
+    /// WebKit lays a page for wide screens out as wide as it needs and shows it smaller. When the
+    /// room changes under it, it keeps the old magnification, and a part of the page is cut off.
+    @discardableResult
+    private func whole() -> Double {
+        guard let web, web.bounds.width > 0 else { return 1 }
+        let s = web.scrollView
+        if !pinched, !s.isZooming, s.zoomScale > s.minimumZoomScale * 1.002 { s.setZoomScale(s.minimumZoomScale, animated: false) }
+        // What sticks out even so.
+        return pinched || s.isZooming ? 1 : Double(s.contentSize.width / web.bounds.width)
+    }
+    @objc private func pinch(_ g: UIGestureRecognizer) { if g.state == .began { pinched = true } }
+
+    /// `anew`: from the size the person chose for this site. Otherwise it only gets smaller, if need be.
+    func fit(anew: Bool = true) async {
         guard let web else { return }
         let mine = sizing
-        var z = Memory.shared.site(site).zoom ?? 1
+        var z = anew ? Memory.shared.site(site).zoom ?? 1 : web.pageZoom
         if web.pageZoom != z { web.pageZoom = z }
+        whole()
         guard narrow else { return }
         for _ in 0..<3 {
             try? await Task.sleep(for: .milliseconds(140))
-            guard mine == sizing, let m = await tool("fit()") as? [String: Any],
-                  let have = (m["have"] as? NSNumber)?.doubleValue, let need = (m["need"] as? NSNumber)?.doubleValue,
-                  mine == sizing, need > have * 1.02, z > 0.5 else { return }
-            z = max(0.5, z * have / need)
+            guard mine == sizing, !pinched, let m = await tool("fit()") as? [String: Any],
+                  let have = (m["have"] as? NSNumber)?.doubleValue, let need = (m["need"] as? NSNumber)?.doubleValue, mine == sizing, have > 0 else { return }
+            let over = max(need / have, whole())
+            guard over > 1.02, z > 0.3 else { return }
+            z = max(0.3, z / over)
             web.pageZoom = z
+        }
+        whole()
+    }
+
+    /// Pages that put themselves together piece by piece are looked at again.
+    private func refit(_ waits: [Int]) async {
+        let mine = sizing
+        for w in waits {
+            try? await Task.sleep(for: .milliseconds(w))
+            guard mine == sizing, narrow, !pinched else { return }
+            await fit(anew: false)
         }
     }
 
@@ -713,6 +750,7 @@ extension Tab: WKNavigationDelegate {
         underway = false
         own = nil
         waiting = nil
+        pinched = false
         turner.landed = true
         web.scrollView.bounces = true
         (tally, wall, thin, translated, readable, picking, picked) = ([:], false, false, false, false, false, nil)
@@ -731,7 +769,7 @@ extension Tab: WKNavigationDelegate {
             readable = await tool("readable()") as? Bool ?? false
             await look()
             // Some pages put themselves together after they have loaded.
-            if narrow { await fit(); try? await Task.sleep(for: .seconds(1.5)); await fit() }
+            if narrow { await fit(); await refit([1500, 2500]) }
         }
     }
 
