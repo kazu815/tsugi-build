@@ -17,7 +17,7 @@ fi
 # Watches over the machine: what takes memory and time goes to load.txt, and an app that takes too
 # much is looked into and ended before it takes the machine with it.
 (set +e; while :; do
-  echo "== $(date +%T) $(sysctl -n vm.swapusage | cut -d' ' -f4-7) load $(sysctl -n vm.loadavg)"; ps -axo rss,%cpu,time,comm | sort -rn | awk 'NR<6 || /Tsugi.app\/Tsugi/' | sed 's#/.*/##'
+  echo "== $(date +%T) $(sysctl -n vm.swapusage | cut -d' ' -f4-7) load $(sysctl -n vm.loadavg)"; ps -axro %cpu,rss,time,comm | awk 'NR<14 || /Tsugi.app\/Tsugi/' | sed 's#/.*/##'
   ps -axo pid,rss,comm | awk '/Tsugi.app\/Tsugi/ {print $1, $2}' | while read -r p m; do
     [ "$m" -gt 1800000 ] && { echo "TOO MUCH: $m"; t 20 sample "$p" 1 -file "build/screens/heavy-$(date +%s).txt" >/dev/null 2>&1; kill -9 "$p"; }; done
   sleep 3; done) >>build/screens/load.txt 2>&1 & guard=$!
@@ -25,7 +25,19 @@ trap 'kill $guard 2>/dev/null' EXIT
 udid=$(xcrun simctl list devices available | grep -F 'iPad (A' | head -1 | grep -oE '[0-9A-F-]{36}')
 [ -n "$udid" ] || udid=$(xcrun simctl list devices available | grep -F 'iPad' | head -1 | grep -oE '[0-9A-F-]{36}')
 if ! xcrun simctl list devices booted | grep -q "$udid"; then
-  say boot; tools/save.sh; t 30 xcrun simctl boot "$udid"; t 150 xcrun simctl bootstatus "$udid" >/dev/null
+  # The simulated iPad starts some hundred services at once, on three cores. What the Mac does
+  # besides is put off, and services no test needs are ended, until things have calmed down.
+  sudo mdutil -a -i off >/dev/null 2>&1; sudo launchctl bootout system/com.apple.softwareupdated 2>/dev/null
+  say boot; t 30 xcrun simctl boot "$udid"
+  for i in $(seq 60); do
+    sleep 8
+    for x in maild homed sharingd ScreenTimeAgent photoanalysisd mediaanalysisd photolibraryd healthd assistantd siriknowledged siriactionsd suggestd searchd spotlightknowledged corespotlightd \
+      duetexpertd biomed biomesyncd intelligenceplatformd intelligencecontextd modelcatalogd generativeexperiencesd modelmanagerd knowledgeconstructiond proactived newsd weatherd stocksd remindd calaccessd dataaccessd contactsd \
+      passd wcd nanoregistryd cloudd bird itunesstored appstored storekitd translationd routined navd findmydeviced searchpartyd gamed familycircled financed tipsd DockFolderViewService; do pkill -9 -x "$x" 2>/dev/null; done
+    n=$(sysctl -n vm.loadavg | awk '{print int($2)}'); say "load $n"
+    [ $i -gt 8 ] && [ "$n" -lt 12 ] && break
+  done
+  t 90 xcrun simctl bootstatus "$udid" >/dev/null; say up; tools/save.sh
   t 20 xcrun simctl status_bar "$udid" override --time 9:41
 fi
 if [ "$1" = probe ]; then
