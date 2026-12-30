@@ -54,6 +54,7 @@ struct Session: Codable {
     var current: UUID?
     var panes: Panes?
     var kept: [Panes]?
+    var shelf: Shelf?
 }
 
 enum SearchEngine: String, CaseIterable, Identifiable {

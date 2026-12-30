@@ -71,6 +71,7 @@ struct BrowserView: View {
             .onChange(of: flat, initial: true) { sideways = flat }
         }
         .ignoresSafeArea(.keyboard)
+        .modifier(Naming(browser: browser))
         .foregroundStyle(Theme.text)
         .environment(browser)
         .onChange(of: typing) { if !typing { browser.typing = false } }

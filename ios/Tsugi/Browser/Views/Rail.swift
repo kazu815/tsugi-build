@@ -24,6 +24,16 @@ struct SiteIcon: View {
     }
 }
 
+/// What a long press on the plus offers.
+struct NewMenu: View {
+    @Environment(Browser.self) private var browser
+    var body: some View {
+        Button("新しいタブ", systemImage: "plus") { browser.open(nil) }
+        Button("新しいフォルダ", systemImage: "folder.badge.plus") { withAnimation(.spring(duration: 0.35)) { browser.folder() } }
+        Button("プライベートタブ", systemImage: "eyeglasses") { browser.open(nil, secret: true) }
+    }
+}
+
 /// What a long press on a tab offers, wherever the tab stands.
 struct TabMenu: View {
     @Environment(Browser.self) private var browser
@@ -33,21 +43,18 @@ struct TabMenu: View {
         Button(tab.pinned ? "固定を外す" : "タブを固定", systemImage: tab.pinned ? "pin.slash" : "pin") { withAnimation(.spring(duration: 0.4, bounce: 0.2)) { browser.pin(tab, !tab.pinned) } }
         if tab.id != browser.current { Button("いまの画面に並べる", systemImage: "rectangle.split.2x1") { browser.beside(tab); browser.overview = false } }
         if !tab.empty { Button(tab.hushed ? "音を戻す" : "音を消す", systemImage: tab.hushed ? "speaker.wave.2" : "speaker.slash") { tab.hush(!tab.hushed) } }
+        if !tab.pinned {
+            let shelf = browser.shelf, home = shelf.place[tab.id]
+            Menu("フォルダに入れる", systemImage: "folder") {
+                if shelf.depth(home) < Shelf.deepest { Button("新しいフォルダ", systemImage: "folder.badge.plus") { withAnimation(.spring(duration: 0.35)) { browser.wrap(tab) } } }
+                ForEach(shelf.folders.filter { $0.secret == tab.secret && $0.id != home }) { f in
+                    Button(shelf.way(f.id).map(\.name).joined(separator: " / "), systemImage: "folder") { withAnimation(.spring(duration: 0.35)) { browser.put(tab, in: f.id) } }
+                }
+            }
+            if home != nil { Button("フォルダから出す", systemImage: "folder.badge.minus") { withAnimation(.spring(duration: 0.35)) { browser.put(tab, in: shelf.folder(home)?.parent) } } }
+        }
         Button("閉じる", systemImage: "xmark", role: .destructive, action: close)
     }
-}
-
-/// A tab carried over another one takes its place. Over the pages it is `Browser.hover` that acts.
-struct Shuffle: DropDelegate {
-    let browser: Browser
-    let tab: Tab
-    func validateDrop(info: DropInfo) -> Bool { browser.lifted != nil }
-    func dropEntered(info: DropInfo) {
-        guard let id = browser.lifted, id != tab.id else { return }
-        withAnimation(.spring(duration: 0.35, bounce: 0.2)) { browser.move(id, before: tab.id) }
-    }
-    func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
-    func performDrop(info: DropInfo) -> Bool { browser.letGo(); return true }
 }
 
 /// The tabs in a column on the left. Shut, only the sites' pictures are left of it.
@@ -59,9 +66,6 @@ struct Rail: View {
     @AppStorage(Wish.side) private var on = false
     @State private var frames: [UUID: CGRect] = [:]
 
-    /// The tabs that aren't pinned, those of one screen together.
-    private var loose: [[Tab]] { browser.rows.map { r in r.filter { !$0.pinned } }.filter { !$0.isEmpty } }
-
     var body: some View {
         let wide = side.width > Side.slim, pins = browser.shown.filter(\.pinned)
         VStack(spacing: 0) {
@@ -71,6 +75,7 @@ struct Rail: View {
                     .accessibilityIdentifier("railtoggle")
                 if wide {
                     Spacer(minLength: 0)
+                    Button("新しいフォルダ", systemImage: "folder.badge.plus") { withAnimation(.spring(duration: 0.35)) { browser.folder() } }.accessibilityIdentifier("newfolder")
                     Button("新しいタブ", systemImage: "plus") { browser.open(nil) }
                 }
             }
@@ -78,17 +83,17 @@ struct Rail: View {
             ScrollViewReader { way in
                 ScrollView {
                     VStack(spacing: 6) {
-                        if !pins.isEmpty {
+                        let fronts = browser.fronts
+                        if !pins.isEmpty || !fronts.isEmpty {
                             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: wide ? 4 : 1), spacing: 6) { ForEach(pins) { small($0) } }
+                            if wide { TabLines(nodes: fronts, pick: pick, shut: shut, frame: { frames[$0.id] = $1 }) } else { slim(fronts) }
                             Rectangle().fill(Theme.edge.opacity(0.5)).frame(height: 1).padding(.vertical, 3)
                         }
-                        ForEach(loose, id: \[Tab].[0].id) { r in
-                            // Those that share a screen stand closer, on one line of gold.
-                            VStack(spacing: r.count > 1 ? 2 : 0) { ForEach(r) { t in if wide { row(t) } else { small(t) } } }
-                                .overlay(alignment: .leading) { if r.count > 1 { Capsule().fill(Theme.goldFill).frame(width: 2.5).padding(.vertical, 8).offset(x: -5.5).allowsHitTesting(false) } }
+                        if wide { TabLines(nodes: browser.nodes, pick: pick, shut: shut, frame: { frames[$0.id] = $1 }) } else {
+                            slim(browser.nodes)
                         }
                         if !wide {
-                            Button("新しいタブ", systemImage: "plus") { browser.open(nil) }
+                            Button("新しいタブ", systemImage: "plus") { browser.open(nil) }.contextMenu { NewMenu() }
                         }
                     }
                     .padding(.horizontal, 8).padding(.bottom, 20)
@@ -119,26 +124,14 @@ struct Rail: View {
             .accessibilityAddTraits(lit ? .isSelected : [])
     }
 
-    private func row(_ t: Tab) -> some View {
-        let lit = t.id == browser.current
-        return HStack(spacing: 0) {
-            Button { pick(t) } label: {
-                HStack(spacing: 10) {
-                    SiteIcon(tab: t, size: 20)
-                    Text(name(t)).font(.footnote.weight(lit ? .bold : .medium)).foregroundStyle(lit ? Theme.text : Theme.quiet).lineLimit(1)
-                    Spacer(minLength: 0)
-                }
-                .padding(.leading, 12).frame(maxHeight: .infinity).contentShape(.rect)
+    private func slim(_ nodes: [Shelf.Node]) -> some View {
+        ForEach(nodes) { n in
+            if case .folder(let f, _) = n { FolderKey(folder: f, node: n, flat: false, words: false, shut: { browser.close($0) }) } else {
+                let r = browser.those(n.tabs)
+                VStack(spacing: 2) { ForEach(r) { small($0) } }
+                    .overlay(alignment: .leading) { if r.count > 1 { Capsule().fill(Theme.goldFill).frame(width: 2.5).padding(.vertical, 8).offset(x: -5.5).allowsHitTesting(false) } }
             }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(lit ? .isSelected : [])
-            Button("閉じる", systemImage: "xmark") { shut(t) }
-                .font(.system(size: 11, weight: .black)).foregroundStyle(lit ? Theme.light : Theme.quiet)
-                .frame(width: 36).frame(maxHeight: .infinity).contentShape(.rect).buttonStyle(.plain)
         }
-        .frame(height: 42)
-        .modifier(Chip(on: lit))
-        .modifier(held(t))
     }
 
     private func pick(_ t: Tab) {
@@ -167,23 +160,5 @@ struct Rail: View {
                     .shadow(color: .black.opacity(over ? 0.45 : 0), radius: 24)
             }
         }
-    }
-}
-
-/// Lifted with a long press a tab can be dropped beside the page or among the others; held still
-/// it shows its menu.
-struct Handle: ViewModifier {
-    @Environment(Browser.self) private var browser
-    var tab: Tab
-    var close: () -> Void
-    var frame: (CGRect) -> Void
-    func body(content: Content) -> some View {
-        content
-            .contentShape(.rect)
-            .contextMenu { TabMenu(tab: tab, close: close) }
-            .onDrag { browser.carry(.tab(tab.id)); return NSItemProvider(object: tab.id.uuidString as NSString) }
-            .onDrop(of: [.text], delegate: Shuffle(browser: browser, tab: tab))
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame($0) }
-            .id(tab.id)
     }
 }

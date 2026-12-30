@@ -38,6 +38,13 @@ final class Browser {
     var seen: [Tab] { (panes?.all ?? [current].compactMap { $0 }).compactMap { id in tabs.first { $0.id == id } } }
     /// Those whose pages stand right below the bar.
     var upper: [Tab] { (panes?.columns.compactMap(\.tabs.first) ?? [current].compactMap { $0 }).compactMap { id in tabs.first { $0.id == id } } }
+    /// The folders.
+    private(set) var shelf = Shelf()
+    /// The folder that is asked a name for.
+    var naming: UUID?
+    /// The tab or folder that would take in what the finger carries.
+    private(set) var nest: UUID?
+    @ObservationIgnored private var over: (id: UUID, from: Double, done: Bool, wait: Task<Void, Never>)?
     /// What a finger carries over the screen, and where it would land.
     private(set) var carried: Carried?
     var landing: Panes.Landing?
@@ -83,6 +90,7 @@ final class Browser {
             panes = s.panes.flatMap { Panes($0, among: open) }
             for p in s.kept ?? [] { if let p = Panes(p, among: open), p.split { kept.drop(p.all); kept.append(p) } }
             if let p = panes, p.split { kept.drop(p.all) }
+            shelf = (s.shelf ?? Shelf()).sound(Set(tabs.filter { !$0.pinned }.map(\.id)))
         }
         if tab == nil { current = tabs.last?.id }
         if let current, panes?.has(current) != true { panes = Panes(current) }
@@ -110,14 +118,15 @@ final class Browser {
     @discardableResult
     func open(_ url: URL?, secret: Bool? = nil, behind: Bool = false) -> Tab {
         let t = Tab(self, secret: secret ?? self.secret)
-        add(t)
+        add(t, near: url != nil)
         if let url { t.load(url) }
         if !behind { show(t) } else { say(Notice(kind: .word, words: "裏で開きました")) }
         return t
     }
 
-    /// New tabs stand beside the one they came from.
-    private func add(_ t: Tab) {
+    /// New tabs stand beside the one they came from, and in its folder. An empty one is in none.
+    private func add(_ t: Tab, near: Bool = true) {
+        if near, let tab, tab.secret == t.secret, let f = shelf.place[tab.id] { shelf.put([t.id], in: f) }
         tabs.insert(t, at: Order.new(after: tabs.firstIndex { $0.id == current }, pins: tabs.map(\.pinned)))
     }
 
@@ -126,6 +135,7 @@ final class Browser {
         guard t.pinned != on, let i = tabs.firstIndex(where: { $0 === t }) else { return }
         tabs.remove(at: i)
         t.pinned = on
+        if on { shelf.forget(t.id) }
         tabs.insert(t, at: Order.first(tabs.map(\.pinned)))
         keepSoon()
     }
@@ -151,13 +161,14 @@ final class Browser {
         tabs.remove(at: i)
         if lead == t.id { lead = nil }
         kept.drop([t.id])
+        shelf.forget(t.id)
         if let p = panes, p.has(t.id), p.split {
             // A sign-in window gives its place back to the page that asked for it.
             if let o = t.opener, tabs.contains(where: { $0.id == o }), !p.has(o) { panes?.replace(t.id, with: o); if current == t.id { current = o } } else { panes?.remove(t.id) }
             if current == t.id { current = panes?.all.first; if let tab { secret = tab.secret } }
             seen.forEach { if !$0.empty { $0.wake() } }
         }
-        if t.secret, !tabs.contains(where: \.secret) { Tab.forget() }
+        if t.secret, !tabs.contains(where: \.secret) { Tab.forget(); shelf.hush() }
         if current == t.id {
             // A sign-in window gives back the page that asked for it.
             if let o = t.opener, let asker = tabs.first(where: { $0.id == o }) { show(asker); return }
@@ -173,13 +184,13 @@ final class Browser {
     // MARK: Side by side
 
     enum Carried: Equatable {
-        case tab(UUID), link(URL, secret: Bool)
+        case tab(UUID), link(URL, secret: Bool), folder(UUID)
     }
     @ObservationIgnored private var carrier = UUID()
     @ObservationIgnored private var since = Date.distantPast
 
     func carry(_ c: Carried) { carried = c; carrier = UUID(); since = .now }
-    func letGo() { withAnimation(.spring(duration: 0.35)) { landing = nil }; carried = nil }
+    func letGo() { withAnimation(.spring(duration: 0.35)) { landing = nil; nest = nil }; carried = nil; over?.wait.cancel(); over = nil }
     /// A link that was pressed but never lifted is forgotten.
     var carrying: Bool { carried != nil && since > .now - 60 }
     /// The tab a finger carries.
@@ -187,6 +198,8 @@ final class Browser {
 
     /// Which page would land. The only one on screen dragged onto itself comes twice.
     private var lander: UUID? {
+        // A folder goes among the tabs only, not beside a page.
+        if case .folder? = carried { return nil }
         guard case .tab(let id)? = carried else { return carrier }
         return panes?.all == [id] ? carrier : id
     }
@@ -206,6 +219,7 @@ final class Browser {
             switch carried {
             case .tab(let id): if let old = tabs.first(where: { $0.id == id }) { t = Tab(self, id: lander, secret: old.secret, url: old.url, title: old.title, state: old.state) }
             case .link(let url, let secret): t = Tab(self, id: lander, secret: secret); t?.load(url)
+            case .folder: break
             }
             if let t { add(t) }
         }
@@ -235,6 +249,7 @@ final class Browser {
         let before = tabs[..<at].filter { t in !mine.contains { $0 === t } }.count
         tabs.removeAll { t in mine.contains { $0 === t } }
         tabs.insert(contentsOf: mine, at: before)
+        if !first.pinned { shelf.put(mine.filter { $0.secret == first.secret }.map(\.id), in: shelf.place[first.id]) }
     }
 
     /// The row of tabs: single ones and those that share a screen, as they stand there.
@@ -296,6 +311,139 @@ final class Browser {
     }
 
     func pull(_ p: Panes) { panes = p; keepSoon() }
+
+    // MARK: Folders
+
+    func those(_ ids: [UUID]) -> [Tab] { ids.compactMap { id in tabs.first { $0.id == id } } }
+    /// A tab and those that share a screen with it, as they stand in the row.
+    func together(_ t: UUID) -> [UUID] { rows.first { $0.contains { $0.id == t } }.map { r in r.filter { !$0.pinned }.map(\.id) } ?? [t] }
+    /// Tabs and folders without the pinned tabs: all of them, or those in one folder.
+    private func all(in f: UUID? = nil) -> [Shelf.Node] { shelf.tree(rows.map { r in r.filter { !$0.pinned }.map(\.id) }.filter { !$0.isEmpty }, in: f, secret: secret) }
+    var nodes: [Shelf.Node] { all().filter { $0.folder?.pinned != true } }
+    /// The folders that stand in front.
+    var fronts: [Shelf.Node] { all().filter { $0.folder?.pinned == true } }
+    func nodes(in f: UUID) -> [Shelf.Node] { all(in: f) }
+
+    /// The tabs a finger carries, alone or in their folder. Pinned ones keep to themselves.
+    var loaded: [UUID]? {
+        guard carrying else { return nil }
+        switch carried {
+        case .tab(let id): return tabs.first { $0.id == id }.map { $0.pinned ? [id] : together(id) }
+        case .folder(let f): return shown.map(\.id).filter { shelf.holds(f, shelf.place[$0]) }
+        default: return nil
+        }
+    }
+
+    /// `at`: how far along the thing the finger is, from 0 to 1.
+    func nesting(over n: Shelf.Node, _ at: Double) {
+        guard let loaded, !loaded.contains(where: n.tabs.contains) else { return }
+        if case .folder(let f)? = carried, f == n.id { return }
+        let t = those(loaded).first, there = those(n.tabs).first
+        if t?.pinned == true || (there?.pinned == true && n.folder == nil) {
+            if t?.pinned == true, let there, there.pinned, case .tab(let id)? = carried { withAnimation(.spring(duration: 0.35, bounce: 0.2)) { move(id, before: there.id) } }
+            return
+        }
+        if over?.id != n.id {
+            over?.wait.cancel()
+            over = (n.id, at < 0.5 ? 0 : 1, false, Task { [weak self] in
+                if case .tabs = n { try? await Task.sleep(for: .milliseconds(450)) } else { try? await Task.sleep(for: .milliseconds(120)) }
+                guard let self, !Task.isCancelled, self.takes(n) else { return }
+                UISelectionFeedbackGenerator().selectionChanged()
+                withAnimation(.easeOut(duration: 0.18)) { self.nest = n.id }
+                // A shut folder opens for a finger that waits on it.
+                guard case .folder(let f, _) = n, !f.open else { return }
+                try? await Task.sleep(for: .milliseconds(800))
+                if !Task.isCancelled, self.nest == n.id { withAnimation(.spring(duration: 0.32)) { self.shelf.turn(f.id, open: true) } }
+            })
+        }
+        guard let o = over, !o.done, abs(at - o.from) > 0.8 else { return }
+        o.wait.cancel()
+        over?.done = true
+        withAnimation(.spring(duration: 0.35, bounce: 0.2)) { nest = nil; shift(to: n) }
+    }
+    func nesting(off n: Shelf.Node) {
+        guard over?.id == n.id else { return }
+        over?.wait.cancel()
+        over = nil
+        if nest == n.id { withAnimation(.easeOut(duration: 0.18)) { nest = nil } }
+    }
+    func nested(_ n: Shelf.Node) {
+        withAnimation(.spring(duration: 0.35, bounce: 0.2)) { if nest == n.id { tuck(into: n) } else if over?.done == false { shift(to: n) } }
+        letGo()
+    }
+
+    /// Whether what is carried may go in there.
+    private func takes(_ n: Shelf.Node) -> Bool {
+        switch (carried, n) {
+        case (.folder(let f), .folder(let to, _)): shelf.may(f, into: to.id)
+        case (.tab, .folder): true
+        case (.tab, .tabs(let t)): shelf.depth(shelf.place[t[0]]) < Shelf.deepest
+        default: false
+        }
+    }
+
+    private func tuck(into n: Shelf.Node) {
+        guard let loaded, takes(n) else { return }
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        sort(Order.moved(tabs.map(\.id), loaded, to: n.tabs))
+        switch (carried, n) {
+        case (.folder(let f), .folder(let to, _)): shelf.put(folder: f, in: to.id)
+        case (_, .folder(let to, _)): shelf.put(loaded, in: to.id)
+        case (_, .tabs(let t)): shelf.make(fresh(t + loaded), around: t + loaded, secret: secret)
+        }
+        keepSoon()
+    }
+
+    /// What is carried takes the place of something else, in the folder where that is.
+    private func shift(to n: Shelf.Node) {
+        guard let loaded else { return }
+        let home = n.folder.map(\.parent) ?? n.tabs.first.flatMap { shelf.place[$0] }
+        if case .folder(let f)? = carried { guard shelf.put(folder: f, in: home) else { return } } else { shelf.put(loaded, in: home) }
+        sort(Order.moved(tabs.map(\.id), loaded, to: n.tabs))
+        keepSoon()
+    }
+
+    private func sort(_ ids: [UUID]) {
+        let by = Dictionary(uniqueKeysWithValues: tabs.map { ($0.id, $0) })
+        tabs = ids.compactMap { by[$0] }
+    }
+
+    /// The site's name where all are from one, else a number.
+    private func fresh(_ ids: [UUID]) -> String {
+        let hosts = Set(those(ids).map(\.host)), had = Set(shelf.folders.map(\.name))
+        if hosts.count == 1, let h = hosts.first, !h.isEmpty, !had.contains(h) { return h }
+        return ["フォルダ"].first { !had.contains($0) } ?? (2...).lazy.map { "フォルダ \($0)" }.first { !had.contains($0) }!
+    }
+
+    func wrap(_ t: Tab) {
+        let ids = together(t.id)
+        if let f = shelf.make(fresh(ids), around: ids, secret: t.secret) { naming = f; keepSoon() }
+    }
+    func put(_ t: Tab, in f: UUID?) { shelf.put(together(t.id), in: f); keepSoon() }
+    func turn(_ f: UUID) {
+        guard let now = shelf.folder(f)?.open else { return }
+        shelf.turn(f, open: !now)
+        // Shut away, its pages needn't take up memory. One that plays goes on.
+        if now { for t in tabs where shelf.holds(f, shelf.place[t.id]) && !seen.contains(where: { $0 === t }) { t.sleep() } }
+        keepSoon()
+    }
+    func name(_ f: UUID, _ s: String) { shelf.name(f, s); keepSoon() }
+    func dress(_ f: UUID, icon: String?, tint: Int?) { shelf.dress(f, icon: icon, tint: tint); keepSoon() }
+    func pin(folder f: UUID, _ on: Bool) { shelf.pin(f, on); keepSoon() }
+    /// An empty folder, and its card to give it a name and a picture.
+    func folder() { if let f = shelf.new(fresh([]), secret: secret) { naming = f; keepSoon() } }
+    func lift(_ f: UUID) { shelf.put(folder: f, in: shelf.folder(shelf.folder(f)?.parent)?.parent); keepSoon() }
+    func undo(_ f: UUID) { shelf.undo(f); keepSoon() }
+    func clear(_ f: UUID) {
+        let gone = tabs.filter { shelf.holds(f, shelf.place[$0.id]) }
+        // First to another page, so that none of these is shown on the way.
+        if gone.contains(where: { $0.id == current }) {
+            if let next = shown.last(where: { t in !gone.contains { $0 === t } }) { show(next) } else { open(nil) }
+        }
+        gone.forEach { close($0) }
+        shelf.remove(f)
+        keepSoon()
+    }
 
     // MARK: Several sounds at once
 
@@ -384,7 +532,7 @@ final class Browser {
         let open = tabs.filter { !$0.secret }
         Memory.shared.keep(Session(tabs: open.map { SavedTab(id: $0.id, url: $0.url, title: $0.title, state: $0.state, pinned: $0.pinned) },
                                    current: open.contains { $0.id == current } ? current : open.last?.id,
-                                   panes: panes, kept: kept))
+                                   panes: panes, kept: kept, shelf: shelf.plain.sound(Set(open.map(\.id)))))
     }
 
     // MARK: Leaving and coming back

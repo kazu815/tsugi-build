@@ -131,7 +131,7 @@ extension Demo {
         let own = "http://127.0.0.1:8099", film = own + "/film", stone = own + "/stone", news = own + "/news", shop = own + "/shop"
         func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
         // What an earlier run switched on doesn't stay.
-        for w in [Wish.side, Wish.sideOpen] where show != "rail" { UserDefaults.standard.removeObject(forKey: w) }
+        for w in [Wish.side, Wish.sideOpen] where show != "rail" && show != "shelf" { UserDefaults.standard.removeObject(forKey: w) }
         switch show {
         case "page": open(stone)
         case "stuck":
@@ -151,6 +151,21 @@ extension Demo {
             browser.open(URL(string: stone)!); await wait(3)
             browser.open(URL(string: news)!); await wait(4)
             if let t = browser.tabs.dropFirst().first { browser.show(t) }
+        case "trial":
+            page(.settings); await wait(1)
+            await Trial.shared.run()
+        case "folders", "shelf":
+            for w in [Wish.side, Wish.sideOpen] { UserDefaults.standard.set(show == "shelf", forKey: w) }
+            open(film); await wait(3)
+            for s in [stone, news, shop] { browser.open(URL(string: s)!); await wait(3) }
+            if browser.tabs.count > 3 {
+                browser.wrap(browser.tabs[1]); let f = browser.naming; browser.naming = nil
+                if let f { browser.name(f, "動画素材"); browser.put(browser.tabs[2], in: f) }
+                browser.wrap(browser.tabs[2]); let g = browser.naming; browser.naming = nil
+                if let g { browser.name(g, "ニュース"); browser.dress(g, icon: "s:newspaper.fill", tint: 3) }
+                browser.folder(); let h = browser.naming; browser.naming = nil
+                if let h { browser.name(h, "ゲーム"); browser.dress(h, icon: "e:🎮", tint: nil); browser.pin(folder: h, true) }
+            }
         case "rail":
             UserDefaults.standard.set(true, forKey: Wish.side)
             UserDefaults.standard.set(true, forKey: Wish.sideOpen)

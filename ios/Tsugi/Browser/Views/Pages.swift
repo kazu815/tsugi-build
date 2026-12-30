@@ -224,6 +224,7 @@ struct Settings: View {
                 Text("履歴、ブックマーク、タブはこのiPadの中だけに置き、どこにも送りません。").font(.subheadline).foregroundStyle(Theme.quiet)
                 Button(cleared ? "消しました" : "Cookieとサイトのデータを消す") { clearing = true }.buttonStyle(StoneButton()).disabled(cleared)
             }
+            section("拡張機能（試し）") { TrialCard() }
             section("使わせてもらっている物") {
                 Text("広告の一覧：uBlock Origin、EasyList、AdGuard、Peter Lowe。仕組み：adblock-rust（Brave）、uBlock Originのスクリプト。暗い表示：Dark Reader。読みやすい表示：Readability（Mozilla）。").font(.footnote).foregroundStyle(Theme.quiet)
             }
@@ -316,6 +317,24 @@ struct Reader: View {
             blockquote{border-left:3px solid \(c.mark);margin-left:0;padding-left:1.2em;color:\(c.quiet)}figure{margin:1.6em 0}figcaption{font-size:.8em;color:\(c.quiet)}table{border-collapse:collapse}td,th{border:1px solid \(c.line);padding:.4em}
             </style><h1>\(plain(article.title))</h1><div class="by">\(plain([article.site, article.by].filter { !$0.isEmpty }.joined(separator: "　")))</div>\(article.body)</html>
             """, baseURL: article.url)
+        }
+    }
+}
+
+/// One press, and what came of it.
+struct TrialCard: View {
+    var body: some View {
+        let t = Trial.shared
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Tsugiで拡張機能が動くかを、自作の小さい拡張機能で確かめます。開いているタブには触りません。").font(.subheadline).foregroundStyle(Theme.quiet)
+            Button(t.busy ? "試しています…" : "試す") { Task { await t.run() } }.buttonStyle(StoneButton()).disabled(t.busy).accessibilityIdentifier("trial")
+            ForEach(t.steps) { s in
+                Label { Text(s.words.isEmpty ? s.name : "\(s.name)：\(s.words)").font(.footnote).foregroundStyle(Theme.text) } icon: {
+                    Image(systemName: s.good ? "checkmark.circle.fill" : "xmark.circle").foregroundStyle(s.good ? AnyShapeStyle(Theme.goldFill) : AnyShapeStyle(Theme.warning))
+                }
+                .labelStyle(.titleAndIcon)
+                .accessibilityElement(children: .ignore).accessibilityLabel((s.good ? "動いた：" : "動かない：") + s.name + (s.words.isEmpty ? "" : "（\(s.words)）")).accessibilityIdentifier("trialstep")
+            }
         }
     }
 }

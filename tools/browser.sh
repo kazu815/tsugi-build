@@ -84,6 +84,7 @@ if [ "$1" = film ]; then
     [ -z "${film:-}" ] || { kill -INT $film; sleep 4; kill -9 $film 2>/dev/null; film=; }
     grep -E "Test Case.*(passed|failed)|error:|crash" build/tests.log | cut -c1-300 | sort -u
     for f in /tmp/tsugi-shots/*.png; do [ -f "$f" ] && sips -Z 1500 -s format jpeg -s formatOptions 85 "$f" --out "build/screens/$(basename "$f" .png).jpg" >/dev/null && rm "$f"; done
+    cp /tmp/tsugi-shots/*.txt build/screens/ 2>/dev/null
     cp ~/Library/Logs/DiagnosticReports/Tsugi*.ips build/screens/ 2>/dev/null
   done
   kill $server; tools/save.sh

@@ -23,11 +23,12 @@ struct Strip: View {
     @AppStorage(Wish.side) private var side = false
 
     var body: some View {
-        let rows = browser.rows, pins = Double(rows.filter { $0.count == 1 && $0[0].pinned }.count)
-        let twos = Double(rows.filter { $0.count == 2 }.count), more = room > 420, inside = room - (more ? 92 : 44), gaps = Double(max(0, rows.count - 1)) * 6
+        let held = browser.shown.filter(\.pinned), fronts = browser.fronts, nodes = browser.nodes, rows = nodes.compactMap { n -> [UUID]? in if case .tabs(let t) = n { t } else { nil } }
+        let pins = Double(held.count + fronts.count), fold = room > 420 ? 112.0 : 58, folds = Double(nodes.count - rows.count) * fold
+        let twos = Double(rows.filter { $0.count == 2 }.count), more = room > 420, inside = room - (more ? 92 : 44), gaps = Double(max(0, held.count + fronts.count + nodes.count - 1)) * 6
         // Three or four that belong together show only the sites' pictures.
-        let many = rows.filter { $0.count > 2 }.reduce(0.0) { $0 + Joint.width($1.count, 0) }, rest = Double(rows.count(where: { $0.count == 1 && !$0[0].pinned })) + twos * 1.3
-        let each = min(210, max(room > 300 ? 112 : 84, (inside - pins * 50 - many - gaps) / max(1, rest)))
+        let many = rows.filter { $0.count > 2 }.reduce(0.0) { $0 + Joint.width($1.count, 0) }, rest = Double(rows.count(where: { $0.count == 1 })) + twos * 1.3
+        let each = min(210, max(room > 300 ? 112 : 84, (inside - pins * 44 - many - folds - gaps) / max(1, rest)))
         HStack(spacing: 4) {
             if more {
                 Button("タブを左に並べる", systemImage: "sidebar.left") { withAnimation(.spring(duration: 0.38, bounce: 0.12)) { side = true } }
@@ -35,20 +36,27 @@ struct Strip: View {
             }
             ScrollViewReader { way in
                 ScrollView(.horizontal) {
-                    HStack(spacing: 6) { ForEach(rows, id: \.first?.id) { r in
-                        if r.count > 1 {
-                            Joint(tabs: r, width: Joint.width(r.count, each * 1.3), shut: shut) { frames[$0.id] = $1 }
-                        } else if let t = r.first { if t.pinned { pin(t).frame(width: 44) } else { chip(t, slim: each < 104).frame(width: each) } }
-                    } }
-                        .animation(.spring(duration: 0.35, bounce: 0.2), value: rows.map { $0.map(\.id) })
+                    HStack(spacing: 6) {
+                        ForEach(held) { pin($0).frame(width: 44) }
+                        ForEach(fronts) { n in if case .folder(let f, _) = n { FolderKey(folder: f, node: n, flat: true, words: false, shut: { browser.close($0) }).frame(width: 44) } }
+                        ForEach(nodes) { n in
+                            if case .folder(let f, _) = n { FolderKey(folder: f, node: n, flat: true, words: fold > 60, shut: { browser.close($0) }).frame(width: fold) } else {
+                                let r = browser.those(n.tabs)
+                                if r.count > 1 {
+                                    Joint(tabs: r, width: Joint.width(r.count, each * 1.3), shut: shut) { frames[$0.id] = $1 }
+                                } else if let t = r.first { chip(t, slim: each < 104).frame(width: each) }
+                            }
+                        }
+                    }
+                        .animation(.spring(duration: 0.35, bounce: 0.2), value: held.map(\.id) + (fronts + nodes).flatMap { [$0.id] + $0.tabs })
                 }
                 .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
-                .onChange(of: browser.current, initial: true) { withAnimation(.spring(duration: 0.3)) { way.scrollTo(browser.current, anchor: .center) } }
+                .onChange(of: browser.current, initial: true) { withAnimation(.spring(duration: 0.3)) { way.scrollTo(browser.current.flatMap { browser.shelf.way(browser.shelf.place[$0]).first?.id } ?? browser.current, anchor: .center) } }
                 .accessibilityIdentifier("strip")
             }
-            .frame(width: min(inside, pins * 44 + many + rest * each + gaps))
-            Button("新しいタブ", systemImage: "plus") { browser.open(nil) }.accessibilityIdentifier("plus")
+            .frame(width: min(inside, pins * 44 + many + folds + rest * each + gaps))
+            Button("新しいタブ", systemImage: "plus") { browser.open(nil) }.contextMenu { NewMenu() }.accessibilityIdentifier("plus")
         }
         .labelStyle(.iconOnly).buttonStyle(Key())
         .fixedSize(horizontal: true, vertical: false)
@@ -76,7 +84,7 @@ struct Strip: View {
         }
         .frame(height: 34)
         .modifier(Chip(on: on))
-        .modifier(Handle(tab: t, close: { shut(t) }, frame: { frames[t.id] = $0 }))
+        .modifier(Handle(tab: t, flat: true, close: { shut(t) }, frame: { frames[t.id] = $0 }))
     }
 
     /// A pinned tab: the site's picture and nothing else.
@@ -86,7 +94,7 @@ struct Strip: View {
             .buttonStyle(.plain)
             .frame(height: 34)
             .modifier(Chip(on: on))
-            .modifier(Handle(tab: t, close: { shut(t) }, frame: { frames[t.id] = $0 }))
+            .modifier(Handle(tab: t, flat: true, close: { shut(t) }, frame: { frames[t.id] = $0 }))
             .accessibilityLabel((t.title.isEmpty ? t.host : t.title) + "、固定")
             .accessibilityAddTraits(on ? .isSelected : [])
     }
@@ -158,7 +166,7 @@ struct Joint: View {
         }
         .frame(height: 34)
         .modifier(Side(on: on, mine: mine, shape: shape))
-        .modifier(Handle(tab: t, close: { shut(t) }, frame: { frame(t, $0) }))
+        .modifier(Handle(tab: t, flat: true, close: { shut(t) }, frame: { frame(t, $0) }))
     }
 
     private struct Side: ViewModifier {
