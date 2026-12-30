@@ -25,8 +25,8 @@ final class Tear {
 
     func begin() {
         turn += 1
-        guard let window, zone.width > 100, let shot = shot(window) else { return }
-        (picture, gap, on) = (shot, 0, true)
+        guard let window, zone.width > 100, let image = shot(window) else { return }
+        (picture, gap, on) = (image, 0, true)
     }
 
     func pull(_ d: Double) { if on { gap = max(0, d) } }
@@ -116,14 +116,14 @@ struct Torn: View {
     }
 
     private func half(_ p: UIImage, left: Bool, _ gap: Double) -> some View {
-        let round = Theme.skin == .liquid ? min(p.size.height * 0.42, gap * 0.5) : 0
+        let round = Theme.skin == .liquid ? min(Double(p.size.height) * 0.42, gap * 0.5) : 0.0
         return Image(uiImage: p).frame(width: p.size.width, height: p.size.height)
             .clipShape(Half(left: left, skin: Theme.skin, round: round))
             .overlay {
                 // The light in the crack: there at once, gone when the halves are far apart.
                 if Theme.skin != .liquid {
                     Rim(left: left, skin: Theme.skin).stroke(Theme.goldFill, style: StrokeStyle(lineWidth: Theme.skin == .lumen ? 1 : 1.6, lineJoin: Theme.skin == .lumen ? .round : .miter))
-                        .opacity(min(1, gap / 8) * max(0, 1 - gap / (p.size.width * 0.8)))
+                        .opacity(min(1, gap / 8) * max(0, 1 - gap / (Double(p.size.width) * 0.8)))
                 }
             }
             .shadow(color: .black.opacity(0.35 * min(1, gap / 40)), radius: 8, y: 2)
@@ -138,7 +138,7 @@ struct Torn: View {
                 Hexagon().stroke(Theme.goldFill, lineWidth: 1.2).background { Hexagon().fill(Theme.stone) }
                     .frame(width: 15, height: 13)
                     .scaleEffect(left * min(1, gap / 20))
-                    .offset(x: at.0 * gap, y: (at.1 - 0.5) * size.height)
+                    .offset(x: at.0 * gap, y: (at.1 - 0.5) * Double(size.height))
             }
         }
         .frame(width: size.width, height: size.height)
@@ -157,7 +157,7 @@ struct Torn: View {
 /// The line both halves share, from top to bottom, around the middle.
 enum Crack {
     static func points(_ skin: Skin, _ size: CGSize) -> [CGPoint] {
-        let mid = size.width / 2, h = size.height
+        let mid = Double(size.width) / 2, h = Double(size.height)
         switch skin {
         case .obsidian: return [(0.0, 4.0), (0.13, -6), (0.29, 7), (0.41, -2), (0.58, 9), (0.73, -7), (0.87, 4), (1, -3)].map { CGPoint(x: mid + $0.1, y: h * $0.0) }
         case .comb:
@@ -200,14 +200,14 @@ private struct Neck: Shape {
     var gap: Double
     var animatableData: Double { get { gap } set { gap = newValue } }
     func path(in r: CGRect) -> Path {
-        let k = pow(max(0, 1 - gap / 110), 1.4), bottom = r.maxY - 6, top = bottom - 42, mid = (top + bottom) / 2, thin = 21 * k
+        let k = pow(max(0, 1 - gap / 110), 1.4), bottom = Double(r.maxY) - 6, top = bottom - 42, mid = (top + bottom) / 2, thin = 21 * k, near = Double(r.minX), far = Double(r.maxX), half = Double(r.midX)
         var p = Path()
-        p.move(to: CGPoint(x: r.minX, y: top))
-        p.addQuadCurve(to: CGPoint(x: r.midX, y: mid - thin), control: CGPoint(x: r.minX + 30, y: top + (1 - k) * 12))
-        p.addQuadCurve(to: CGPoint(x: r.maxX, y: top), control: CGPoint(x: r.maxX - 30, y: top + (1 - k) * 12))
-        p.addLine(to: CGPoint(x: r.maxX, y: bottom))
-        p.addQuadCurve(to: CGPoint(x: r.midX, y: mid + thin), control: CGPoint(x: r.maxX - 30, y: bottom - (1 - k) * 12))
-        p.addQuadCurve(to: CGPoint(x: r.minX, y: bottom), control: CGPoint(x: r.minX + 30, y: bottom - (1 - k) * 12))
+        p.move(to: CGPoint(x: near, y: top))
+        p.addQuadCurve(to: CGPoint(x: half, y: mid - thin), control: CGPoint(x: near + 30, y: top + (1 - k) * 12))
+        p.addQuadCurve(to: CGPoint(x: far, y: top), control: CGPoint(x: far - 30, y: top + (1 - k) * 12))
+        p.addLine(to: CGPoint(x: far, y: bottom))
+        p.addQuadCurve(to: CGPoint(x: half, y: mid + thin), control: CGPoint(x: far - 30, y: bottom - (1 - k) * 12))
+        p.addQuadCurve(to: CGPoint(x: near, y: bottom), control: CGPoint(x: near + 30, y: bottom - (1 - k) * 12))
         p.closeSubpath()
         return p
     }
@@ -247,11 +247,11 @@ struct TearHands: UIViewRepresentable {
         }
 
         @objc private func sweeping(_ g: UIPanGestureRecognizer) {
-            let t = Tear.shared, d = g.translation(in: nil).x * from
+            let t = Tear.shared, d = Double(g.translation(in: nil).x) * from
             switch g.state {
             case .began: _ = t.call()
             case .changed: t.come(d)
-            case .ended: t.settle(d > 80 || g.velocity(in: nil).x * from > 500)
+            case .ended: t.settle(d > 80 || Double(g.velocity(in: nil).x) * from > 500)
             case .cancelled, .failed: t.settle(false)
             default: break
             }
@@ -270,7 +270,7 @@ struct TearHands: UIViewRepresentable {
         override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard g === sweep else { return true }
             let v = sweep.velocity(in: nil)
-            return abs(v.x) > abs(v.y) && v.x * from > 0
+            return abs(v.x) > abs(v.y) && Double(v.x) * from > 0
         }
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith o: UIGestureRecognizer) -> Bool { false }
         /// Going back and scrolling wait for the sweep; it says at once whether it's meant.
@@ -284,7 +284,7 @@ struct TearHands: UIViewRepresentable {
         private(set) var gap = 0.0, speed = 0.0
         var busy: Bool { !held.isEmpty }
 
-        private var apart: Double { held.count == 2 ? abs(held[0].location(in: nil).x - held[1].location(in: nil).x) : 0 }
+        private var apart: Double { held.count == 2 ? Double(abs(held[0].location(in: nil).x - held[1].location(in: nil).x)) : 0 }
 
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
             for t in touches { if held.count < 2 { held.append(t) } else { ignore(t, for: event) } }
@@ -304,7 +304,7 @@ struct TearHands: UIViewRepresentable {
         }
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { over(touches, .ended) }
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { over(touches, .cancelled) }
-        private func over(_ touches: Set<UITouch>, _ how: State) {
+        private func over(_ touches: Set<UITouch>, _ how: UIGestureRecognizer.State) {
             guard held.contains(where: touches.contains) else { return }
             if state == .began || state == .changed { state = how } else { held.removeAll(where: touches.contains); if held.isEmpty { state = .failed } }
         }

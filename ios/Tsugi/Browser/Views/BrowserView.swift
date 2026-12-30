@@ -146,17 +146,18 @@ struct BrowserView: View {
     @ViewBuilder private func panels(_ wide: Bool, _ flat: Bool, _ size: CGSize) -> some View {
         let close = { withAnimation(.easeOut(duration: 0.2)) { panel = nil } }
         if let tab = browser.tab, let panel {
-            let top = browser.bare ? 10.0 : 64, room = CGRect(x: 10, y: top, width: max(100, size.width - 20), height: max(100, size.height - top - 12))
+            let top: CGFloat = browser.bare ? 10 : 64
+            let room = CGRect(x: 10, y: top, width: max(100, size.width - 20), height: max(100, size.height - top - 12))
             Group {
                 switch panel {
                 case .shield:
-                    Floater(name: "shield", forms: [.wide: CGSize(width: 780, height: 330), .stack: CGSize(width: 370, height: 480)], room: room, flat: flat, home: .topLeading) { ShieldPanel(tab: tab, form: $0, close: close) }
+                    Floater(name: "shield", forms: [.wide: CGSize(width: 780, height: 330), .stack: CGSize(width: 370, height: 480)], room: room, flat: flat, home: .topLeading, content: { ShieldPanel(tab: tab, form: $0, close: close) })
                 case .menu:
-                    Floater(name: "menu", forms: [.wide: CGSize(width: 780, height: 440), .stack: CGSize(width: 430, height: 640), .tall: CGSize(width: 270, height: 780)], room: room, flat: flat, home: .topTrailing) { MenuPanel(tab: tab, form: $0, close: close, act: act) }
+                    Floater(name: "menu", forms: [.wide: CGSize(width: 780, height: 440), .stack: CGSize(width: 430, height: 640), .tall: CGSize(width: 270, height: 780)], room: room, flat: flat, home: .topTrailing, content: { MenuPanel(tab: tab, form: $0, close: close, act: act) })
                 case .video:
                     // Sideways a film stands above; its controls go below it. The page stays in reach
                     // while they are open, so they have a key of their own to be shut.
-                    Floater(name: "video", forms: [.wide: CGSize(width: 680, height: 290), .stack: CGSize(width: 370, height: 560), .dial: CGSize(width: 240, height: 240)], room: room, flat: flat, home: flat ? .bottomTrailing : .topTrailing, close: close) { VideoDeck(tab: tab, form: $0) }
+                    Floater(name: "video", forms: [.wide: CGSize(width: 680, height: 290), .stack: CGSize(width: 370, height: 560), .dial: CGSize(width: 240, height: 240)], room: room, flat: flat, home: flat ? .bottomTrailing : .topTrailing, close: close, content: { VideoDeck(tab: tab, form: $0) })
                 }
             }
             .transition(.scale(scale: 0.8, anchor: panel == .shield ? .topLeading : flat && panel == .video ? .bottomTrailing : .topTrailing).combined(with: .opacity))
