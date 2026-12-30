@@ -207,6 +207,11 @@ extension Demo {
             }
             func measure(_ name: String, _ many: Int) async {
                 await wait(5)
+                // A slow Mac needs longer to draw them.
+                for _ in 0..<10 where browser.seen.contains(where: { $0.loading }) { await wait(1) }
+                for t in browser.seen where !t.empty {
+                    for _ in 0..<8 { if (await t.tool("fit()") as? [String: Any])?["tight"] as? Bool != true { break }; await wait(1) }
+                }
                 if browser.landing != nil || browser.carrying { said.append("NG \(name): still carrying") }
                 if Bench.mark { said.append("NG \(name): the mark is still on the screen") }
                 if browser.seen.count != many { said.append("NG \(name): \(browser.seen.count) panes, not \(many)") }

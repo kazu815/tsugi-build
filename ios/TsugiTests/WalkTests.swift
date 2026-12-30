@@ -39,7 +39,10 @@ final class WalkTests: XCTestCase {
         XCTAssertTrue(app.buttons["×2"].waitForExistence(timeout: 10))
         for s in ["×2", "×5"] { app.buttons[s].tap(); sleep(1) }
         // Pulled small, only the ring is left of it.
-        any("resize").press(forDuration: 0.1, thenDragTo: any("carry"))
+        // As high as wide: that is what the ring stands for.
+        let corner = any("resize"), left = any("deck").frame.minX, top = any("deck").frame.minY
+        let from = corner.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), at = corner.frame
+        from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: left + 160 - at.midX, dy: top + 160 - at.midY)))
         sleep(1)
         XCTAssertTrue(any("middle").waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["×2"].exists)
