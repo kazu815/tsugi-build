@@ -178,6 +178,7 @@ class Proxy(http.server.BaseHTTPRequestHandler):
         elif path == "/game": body = PAGES["game-cookie.com"].replace("n++}", "n++;c.textContent=n}").encode()
         elif path == "/upload": body = page("<title>写真を送る</title><h1>写真を送る</h1><p><input type=file id=f onchange='o.textContent=\"届いた：\"+f.files[0].name+\" \"+f.files[0].size' style='font-size:30px'></p><h2 id=o></h2>").encode()
         elif path in OWN: body = OWN[path].encode()
+        elif path == "/broad": body = page("<title>幅の広いページ</title><header><b>左のはし</b><b id=r>右のはし</b></header><main><p>" + TEXT + "</main>", "<style>body{margin:0;background:#101319;color:#eee;min-width:1240px;width:1240px}header{display:flex;justify-content:space-between;background:#345;height:60px;align-items:center}main{height:2600px}</style>").encode()
         elif path == "/film": body = page("<title>山の映像</title><video id=v src='/v.mp4' loop playsinline autoplay muted style='width:100%;border-radius:10px'></video><h1>山の朝</h1>" + TEXT, "<style>body{background:#101319;color:#eee}</style>").encode()
         elif path.startswith("/bench/"): body, kind = Proxy.bench.get(path[7:], "").encode(), "text/plain; charset=utf-8"
         elif path == "/log": body, kind = json.dumps(Proxy.log).encode(), "application/json"
