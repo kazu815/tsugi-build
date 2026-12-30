@@ -21,7 +21,9 @@ final class AwayTests: XCTestCase {
             app.activate()
             sleep(1)
             menu.tap()
-            XCTAssertTrue(app.buttons["連打"].firstMatch.waitForExistence(timeout: 6), "touched after return \(i)")
+            sleep(2)
+            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/tsugi-shots/long-\(i).png"))
+            XCTAssertTrue(app.descendants(matching: .any)["menupanel"].firstMatch.waitForExistence(timeout: 6), "touched after return \(i)")
             app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.7)).tap()
             sleep(12)
         }

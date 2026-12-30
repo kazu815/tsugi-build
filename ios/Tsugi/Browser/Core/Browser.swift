@@ -228,6 +228,7 @@ final class Browser {
     }
 
     private func settle(_ p: Panes, on t: Tab) {
+        Pulse.shared.at("分割")
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         withAnimation(.spring(duration: 0.5, bounce: 0.24)) {
             panes = p
@@ -529,6 +530,7 @@ final class Browser {
         #if targetEnvironment(simulator)
         if Bench.on || Demo.on { return }
         #endif
+        Pulse.shared.at("タブの保存")
         let open = tabs.filter { !$0.secret }
         Memory.shared.keep(Session(tabs: open.map { SavedTab(id: $0.id, url: $0.url, title: $0.title, state: $0.state, pinned: $0.pinned) },
                                    current: open.contains { $0.id == current } ? current : open.last?.id,
@@ -539,6 +541,7 @@ final class Browser {
 
     func leaving() { keep(); tending?.cancel(); tending = nil; letGo(); Diary.shared.leaving() }
     func returned() {
+        Pulse.shared.at("戻った時")
         Diary.shared.returned()
         tabs.forEach { $0.rouse() }
         Shield.shared.renewIfOld()
