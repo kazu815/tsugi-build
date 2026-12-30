@@ -23,15 +23,7 @@ fi
   sleep 3; done) >>build/screens/load.txt 2>&1 & guard=$!
 trap 'kill $guard 2>/dev/null' EXIT
 udid=$(xcrun simctl list devices available | grep -F 'iPad (A' | head -1 | grep -oE '[0-9A-F-]{36}')
-[ -n "$udid" ] || # Watches over the machine: what takes memory and time goes to load.txt, and an app that takes too
-# much is looked into and ended before it takes the machine with it.
-(set +e; while :; do
-  echo "== $(date +%T) $(sysctl -n vm.swapusage | cut -d' ' -f4-7) load $(sysctl -n vm.loadavg)"; ps -axo rss,%cpu,time,comm | sort -rn | awk 'NR<6 || /Tsugi.app\/Tsugi/' | sed 's#/.*/##'
-  ps -axo pid,rss,comm | awk '/Tsugi.app\/Tsugi/ {print $1, $2}' | while read -r p m; do
-    [ "$m" -gt 1800000 ] && { echo "TOO MUCH: $m"; t 20 sample "$p" 1 -file "build/screens/heavy-$(date +%s).txt" >/dev/null 2>&1; kill -9 "$p"; }; done
-  sleep 3; done) >>build/screens/load.txt 2>&1 & guard=$!
-trap 'kill $guard 2>/dev/null' EXIT
-udid=$(xcrun simctl list devices available | grep -F 'iPad' | head -1 | grep -oE '[0-9A-F-]{36}')
+[ -n "$udid" ] || udid=$(xcrun simctl list devices available | grep -F 'iPad' | head -1 | grep -oE '[0-9A-F-]{36}')
 if ! xcrun simctl list devices booted | grep -q "$udid"; then
   say boot; tools/save.sh; t 30 xcrun simctl boot "$udid"; t 150 xcrun simctl bootstatus "$udid" >/dev/null
   t 20 xcrun simctl status_bar "$udid" override --time 9:41
