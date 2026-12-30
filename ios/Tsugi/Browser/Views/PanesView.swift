@@ -16,6 +16,7 @@ struct PanesView: View {
 
     var body: some View {
         GeometryReader { space in
+            let _ = browser.beat
             let size = space.size, aim = CGSize(width: room ?? size.width, height: size.height)
             if let kept = browser.panes {
                 // In a window too small for all, the one in use has it to itself.
@@ -60,7 +61,7 @@ struct PanesView: View {
     private func pull(_ l: Panes.Line, _ at: CGPoint, _ done: Bool, _ size: CGSize) {
         guard var p = pulled ?? browser.panes else { return }
         p.pull(l, to: at, in: size)
-        if p != pulled, let old = pulled, p.part == 0.5 && old.part != 0.5 { UISelectionFeedbackGenerator().selectionChanged() }
+        if p != pulled, let old = pulled, p.part == 0.5 && old.part != 0.5 { Buzz.tick() }
         line = done ? nil : l
         if done { browser.pull(p); pulled = nil } else { pulled = p }
     }
@@ -167,7 +168,7 @@ private struct Pane: View {
                 .accessibilityIdentifier("speaker")
         }
         private func open() {
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            Buzz.hit(.medium)
             Task {
                 if await tab.levels() { withAnimation(.spring(duration: 0.3)) { tab.tuning = true } } else {
                     Browser.shared.say(Notice(kind: .word, words: tab.playing == nil ? "動画や音が出ている時に使えます" : "このサイトの音量は変えられません。軽く押すと音を消せます"))
@@ -236,6 +237,9 @@ private struct Landing: View {
     var l: Panes.Landing?
     var body: some View {
         let f = l?.frame ?? .zero
+        #if targetEnvironment(simulator)
+        let _ = (Bench.mark = l != nil)
+        #endif
         ZStack {
             if let l { TimelineView(.animation) { time in glow(l.side, 0.5 + 0.5 * sin(time.date.timeIntervalSinceReferenceDate * 4.5)) }.transition(.identity) }
         }

@@ -47,7 +47,7 @@ final class Tear {
     }
 
     private func away() {
-        UIImpactFeedbackGenerator(style: Theme.skin == .obsidian ? .rigid : .soft).impactOccurred()
+        Buzz.hit(Theme.skin == .obsidian ? .rigid : .soft)
         browser.bare = true
         finish(at: full, in: 0.34, .easeIn(duration: 0.34)) {}
     }
@@ -80,7 +80,7 @@ final class Tear {
         guard on else { if yes { browser.bare = false }; return }
         guard yes else { return finish(at: full, in: 0.25, .easeIn(duration: 0.25)) {} }
         finish(at: 0, in: 0.26, .spring(duration: 0.3, bounce: 0.1)) { [self] in
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Buzz.hit(.light)
             browser.bare = false
         }
     }

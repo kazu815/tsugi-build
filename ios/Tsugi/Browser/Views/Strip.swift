@@ -23,6 +23,7 @@ struct Strip: View {
     @AppStorage(Wish.side) private var side = false
 
     var body: some View {
+        let _ = browser.beat
         let held = browser.shown.filter(\.pinned), fronts = browser.fronts, nodes = browser.nodes, rows = nodes.compactMap { n -> [UUID]? in if case .tabs(let t) = n { t } else { nil } }
         let pins = Double(held.count + fronts.count), fold = room > 420 ? 112.0 : 58, folds = Double(nodes.count - rows.count) * fold
         let twos = Double(rows.filter { $0.count == 2 }.count), more = room > 420, inside = room - (more ? 92 : 44), gaps = Double(max(0, held.count + fronts.count + nodes.count - 1)) * 6

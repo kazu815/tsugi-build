@@ -14,7 +14,7 @@ final class Trial {
     private static let parts = [
         "manifest.json": """
         {"manifest_version":3,"name":"Tsugi trial","version":"1.0","description":"Tsugi's own trial","permissions":["storage"],"host_permissions":["https://example.com/*"],
-        "background":{"service_worker":"back.js"},"action":{"default_title":"Trial","default_popup":"popup.html"},
+        "background":{"scripts":["back.js"],"service_worker":"back.js","preferred_environment":["document","service_worker"]},"action":{"default_title":"Trial","default_popup":"popup.html"},
         "content_scripts":[{"matches":["https://example.com/*"],"js":["page.js"],"css":["page.css"],"run_at":"document_end"}]}
         """,
         "page.css": "h1{color:rgb(1,2,3)!important}",
@@ -25,7 +25,10 @@ final class Trial {
         """,
         "back.js": "chrome.runtime.onMessage.addListener((m,s,r)=>{if(m.t==='hi')r({t:'hello'});return true});",
         "popup.html": "<!doctype html><meta charset=utf-8><title>wait</title><script src=popup.js></script>",
-        "popup.js": "chrome.runtime.sendMessage({t:'hi'}).then(r=>{document.title=r?.t==='hello'?'on':'no'});",
+        "popup.js": """
+        (async()=>{const a=globalThis.browser??globalThis.chrome;try{const r=await a.runtime.sendMessage({t:'hi'});document.title=r?.t==='hello'?'on':'no '+JSON.stringify(r)}
+        catch(e){document.title=[typeof chrome,typeof browser,typeof a?.runtime,typeof a?.runtime?.sendMessage,e].join(' ')}})();
+        """,
     ]
 
     func run() async {
@@ -42,7 +45,11 @@ final class Trial {
             let context = WKWebExtensionContext(for: ext), hub = WKWebExtensionController(configuration: .nonPersistent())
             for p in ext.requestedPermissions { context.setPermissionStatus(.grantedExplicitly, for: p) }
             for m in ext.allRequestedMatchPatterns { context.setPermissionStatus(.grantedExplicitly, for: m) }
+            // The page of the trial keeps nothing, and to WebKit such a page is a private one.
+            context.hasAccessToPrivateData = true
             try hub.load(context)
+            var back = ""
+            do { try await context.loadBackgroundContent() } catch { back = error.localizedDescription }
             defer { try? hub.unload(context) }
 
             let c = WKWebViewConfiguration()
@@ -65,6 +72,7 @@ final class Trial {
             step("ページの見た目を変える", "color", "rgb(1, 2, 3)")
             step("設定をしまう", "store")
             step("裏で動く部分と話す", "back")
+            if !back.isEmpty { steps[steps.count - 1].words += " / " + back }
 
             var title = ""
             if let small = context.action(for: nil)?.popupWebView {

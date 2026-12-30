@@ -67,6 +67,7 @@ struct Rail: View {
     @State private var frames: [UUID: CGRect] = [:]
 
     var body: some View {
+        let _ = browser.beat
         let wide = side.width > Side.slim, pins = browser.shown.filter(\.pinned)
         VStack(spacing: 0) {
             HStack(spacing: 0) {

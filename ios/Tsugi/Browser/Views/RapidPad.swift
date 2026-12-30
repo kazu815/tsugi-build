@@ -105,7 +105,6 @@ struct RapidField: View {
             .frame(maxWidth: 520)
             .panel()
             .padding(12)
-            .sensoryFeedback(.impact(weight: .medium), trigger: r.on)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("rapid")
         }
