@@ -302,6 +302,7 @@ final class Tab: NSObject, Identifiable {
         if s.dark ?? UserDefaults.standard.bool(forKey: "browser.dark") {
             add(Shield.shared.script("third/darkreader.js") + "\n;" + Shield.shared.script("dark.js"), .tsugi)
         }
+        if site == "youtube.com", Wish.on(Wish.tube, true) { add(Shield.shared.script("tube.js"), .tsugi, all: false) }
         guard level != .off, let core = Shield.shared.core else { return }
         for r in Shield.shared.rules { c.add(r) }
         let conf = ShieldCore.json(["key": key, "level": level.rawValue, "allowed": s.allowed, "site": site, "hide": s.hidden] as [String: Any])
@@ -364,6 +365,7 @@ final class Tab: NSObject, Identifiable {
         let t = m["t"] as? String
         // At once, because Tsugi may be waiting for it with leaving.
         if t == "float" { floats = m["on"] as? Bool ?? false; return true }
+        if t == "calm" { if frame.isMainFrame { web?.scrollView.bounces = m["on"] as? Bool != true }; return true }
         guard t == "touch" || t == "page" else { return false }
         if t == "touch" { touched = (m["href"] as? String).map { ($0, .now) } }
         if frame.isMainFrame { thin = m["thin"] as? Bool ?? false }
@@ -712,6 +714,7 @@ extension Tab: WKNavigationDelegate {
         own = nil
         waiting = nil
         turner.landed = true
+        web.scrollView.bounces = true
         (tally, wall, thin, translated, readable, picking, picked) = ([:], false, false, false, false, false, nil)
         (playing, stage, touched, dialogs, tools) = (nil, nil, nil, 0, false)
         rapid = nil

@@ -4,8 +4,8 @@ name: build
 # be downloaded by anyone. What comes out is sealed before it leaves the machine: the filter lists
 # inside aren't ours to hand out.
 on:
-  push: {branches: [main]}
-concurrency: {group: build, cancel-in-progress: true}
+  push: {branches: [main, next]}
+concurrency: {group: "build-${{ github.ref_name }}", cancel-in-progress: true}
 permissions: {contents: write}
 env: {CARGO_TERM_COLOR: never}
 jobs:
@@ -14,9 +14,9 @@ jobs:
     runs-on: xcode-27
     # The tests are shared out: a machine that has less to do finishes, and one that isn't to be had
     # doesn't hold up the others. A part without a line `tests-X:` in the message only builds.
-    strategy: {fail-fast: false, matrix: {part: [a, b, c]}}
+    strategy: {fail-fast: false, matrix: {part: "${{ fromJSON(github.ref_name == 'next' && '[\"a\"]' || '[\"a\",\"b\",\"c\"]') }}"}}
     timeout-minutes: 120
-    env: {WHAT: "${{ github.event.head_commit.message }}", TOKEN: "${{ github.token }}", PART: "${{ matrix.part }}"}
+    env: {WHAT: "${{ github.event.head_commit.message }}", TOKEN: "${{ github.token }}", PART: "${{ github.ref_name == 'next' && 'n' || '' }}${{ matrix.part }}"}
     steps:
       - uses: actions/checkout@v7
       - run: test -s tools/seal.pem

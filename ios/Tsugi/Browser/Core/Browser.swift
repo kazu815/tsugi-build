@@ -41,7 +41,7 @@ final class Browser {
 
     var overview = false
     var typing = false
-    var bare = false
+    var bare = false { didSet { if !Self.posing { UserDefaults.standard.set(bare, forKey: Wish.bare) } } }
     var signer = false
     private(set) var notice: Notice?
     private(set) var question: Question?
@@ -56,6 +56,15 @@ final class Browser {
     @ObservationIgnored private var hiding: Task<Void, Never>?
     @ObservationIgnored private var tending: Task<Void, Never>?
 
+    /// Shown for pictures and tests: then nothing is remembered.
+    private static var posing: Bool {
+        #if targetEnvironment(simulator)
+        Bench.on || Demo.on
+        #else
+        false
+        #endif
+    }
+
     private init() {
         #if targetEnvironment(simulator)
         if Bench.on || Demo.on { tabs = [Tab(self)]; current = tabs[0].id; panes = Panes(tabs[0].id); return }
@@ -69,6 +78,8 @@ final class Browser {
         if tab == nil { current = tabs.last?.id }
         if let current, panes?.has(current) != true { panes = Panes(current) }
         if tabs.isEmpty { open(nil) }
+        // A page to look at without the bar; an empty one is of no use without it.
+        bare = Wish.on(Wish.bare, false) && tab?.empty == false
         NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { Browser.shared.rest(1) }
         }

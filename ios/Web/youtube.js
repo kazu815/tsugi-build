@@ -117,7 +117,7 @@
         if (e.isTrusted && performance.now() - made < 700) { made = -1e9; e.preventDefault(); e.stopImmediatePropagation(); return; }
         touch = null;
         const a = linkOf(e), id = a && film(a.href);
-        if (id && !e.metaKey && !e.ctrlKey) want(id);
+        if (id && !e.metaKey && !e.ctrlKey) { want(id); if (id !== film(location.href) && /^\/watch/.test(a.pathname) && a.target !== '_blank') globalThis.tsugiOpened?.(a, id); }
     }, true);
 
     // A page may start sound for one second after a tap. When YouTube takes longer to get the

@@ -13,36 +13,43 @@ struct Broad: PresentationSizing {
     }
 }
 
-/// The open tabs in a row under the bar, when the iPad lies on its side.
+/// The open tabs, on the left of the bar and never more than half of it. The key for a new one
+/// stands right behind the last.
 struct Strip: View {
     @Environment(Browser.self) private var browser
     @Binding var falling: BrowserView.Falling?
-    var width: Double
+    var room: Double
     @State private var frames: [UUID: CGRect] = [:]
     @AppStorage(Wish.side) private var side = false
 
     var body: some View {
-        let tabs = browser.shown, pins = tabs.filter(\.pinned).count, rest = tabs.count - pins
-        let each = min(250, max(130, (width - 108 - Double(pins) * 48 - Double(tabs.count) * 6) / Double(max(1, rest))))
-        HStack(spacing: 6) {
-            Button("タブを左に並べる", systemImage: "sidebar.left") { withAnimation(.spring(duration: 0.38, bounce: 0.12)) { side = true } }
-                .labelStyle(.iconOnly).buttonStyle(Key()).padding(.leading, 8).accessibilityIdentifier("toside")
+        let tabs = browser.shown, pins = Double(tabs.filter(\.pinned).count), rest = Double(tabs.count) - pins
+        let more = room > 420, inside = room - (more ? 92 : 44), gaps = Double(max(0, tabs.count - 1)) * 6
+        let each = min(210, max(room > 300 ? 112 : 84, (inside - pins * 50 - gaps) / max(1, rest)))
+        HStack(spacing: 4) {
+            if more {
+                Button("タブを左に並べる", systemImage: "sidebar.left") { withAnimation(.spring(duration: 0.38, bounce: 0.12)) { side = true } }
+                    .accessibilityIdentifier("toside")
+            }
             ScrollViewReader { way in
                 ScrollView(.horizontal) {
-                    HStack(spacing: 6) { ForEach(tabs) { t in if t.pinned { pin(t).frame(width: 48) } else { chip(t).frame(width: each) } } }
+                    HStack(spacing: 6) { ForEach(tabs) { t in if t.pinned { pin(t).frame(width: 44) } else { chip(t, slim: each < 104).frame(width: each) } } }
                         .animation(.spring(duration: 0.35, bounce: 0.2), value: tabs.map(\.id))
                 }
                 .scrollIndicators(.hidden)
+                .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                 .onChange(of: browser.current, initial: true) { withAnimation(.spring(duration: 0.3)) { way.scrollTo(browser.current, anchor: .center) } }
+                .accessibilityIdentifier("strip")
             }
-            Button("新しいタブ", systemImage: "plus") { browser.open(nil) }.labelStyle(.iconOnly).buttonStyle(Key()).padding(.trailing, 8)
+            .frame(width: min(inside, pins * 44 + rest * each + gaps))
+            Button("新しいタブ", systemImage: "plus") { browser.open(nil) }.accessibilityIdentifier("plus")
         }
+        .labelStyle(.iconOnly).buttonStyle(Key())
+        .fixedSize(horizontal: true, vertical: false)
         .frame(height: 42)
-        .background(browser.secret && Theme.skin != .liquid && Theme.skin != .lumen ? Color(hex: 0x120D1A) : Theme.strip)
-        .accessibilityIdentifier("strip")
     }
 
-    private func chip(_ t: Tab) -> some View {
+    private func chip(_ t: Tab, slim: Bool) -> some View {
         let on = t.id == browser.current
         return HStack(spacing: 0) {
             Button { browser.show(t) } label: {
@@ -51,15 +58,15 @@ struct Strip: View {
                     Text(t.title.isEmpty ? (t.empty ? "新しいタブ" : t.host) : t.title).font(.footnote.weight(on ? .bold : .medium)).foregroundStyle(on ? Theme.text : Theme.quiet).lineLimit(1)
                     Spacer(minLength: 0)
                 }
-                .padding(.leading, 14).frame(maxHeight: .infinity).contentShape(.rect)
+                .padding(.leading, slim ? 9 : 12).frame(maxHeight: .infinity).contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(on ? .isSelected : [])
-            Button("閉じる", systemImage: "xmark") {
+            if !slim || on { Button("閉じる", systemImage: "xmark") {
                 shut(t)
             }
             .labelStyle(.iconOnly).font(.system(size: 11, weight: .black)).foregroundStyle(on ? Theme.light : Theme.quiet)
-            .frame(width: 38).frame(maxHeight: .infinity).contentShape(.rect).buttonStyle(.plain)
+            .frame(width: slim ? 28 : 34).frame(maxHeight: .infinity).contentShape(.rect).buttonStyle(.plain) }
         }
         .frame(height: 34)
         .modifier(Chip(on: on))

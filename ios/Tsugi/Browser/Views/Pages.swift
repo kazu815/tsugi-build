@@ -150,6 +150,7 @@ struct Settings: View {
     @Environment(Browser.self) private var browser
     @AppStorage(Wish.engine) private var engine = SearchEngine.google.rawValue
     @AppStorage(Wish.autoplay) private var autoplay = false
+    @AppStorage(Wish.tube) private var tube = true
     @AppStorage(Wish.small) private var small = true
     @AppStorage(Wish.restore) private var restore = true
     @AppStorage(Wish.mix) private var mix = true
@@ -184,6 +185,7 @@ struct Settings: View {
             }
             section("動画") {
                 Toggle("アプリを離れたら小窓で続ける", isOn: $small).onChange(of: small) { Floating.forgive() }
+                Toggle("YouTubeをアプリ版に近い操作にする", isOn: $tube)
                 Toggle("いくつものタブの音を同時に鳴らす", isOn: $mix)
                 Toggle("音の出る自動再生を許す（新しいタブから）", isOn: $autoplay)
             }

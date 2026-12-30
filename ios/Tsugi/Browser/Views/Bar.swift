@@ -6,7 +6,11 @@ struct Bar: View {
     @Binding var panel: BrowserView.Panel?
     @FocusState.Binding var typing: Bool
     @Binding var text: String
-    var wide: Bool
+    @Binding var falling: BrowserView.Falling?
+    var width: Double
+    /// The tabs stand here and not in a column.
+    var tabs: Bool
+    private var wide: Bool { width > 620 }
 
     var body: some View {
         if Theme.skin == .liquid { GlassEffectContainer(spacing: 4) { row(gap: 8) } } else { row(gap: wide ? 6 : 2) }
@@ -15,15 +19,18 @@ struct Bar: View {
     private func row(gap: Double) -> some View {
         let tab = browser.tab
         return HStack(spacing: gap) {
+            if typing { Spacer(minLength: 0) }
+            if !typing, tabs { Strip(falling: $falling, room: width * (wide ? 0.5 : 0.42) - 14).transition(.move(edge: .leading).combined(with: .opacity)) }
             if !typing {
                 Button("戻る", systemImage: "chevron.left") { tab?.back() }.disabled(tab?.canBack != true)
                 if wide || tab?.canForward == true {
                     Button("進む", systemImage: "chevron.right") { tab?.forward() }.disabled(tab?.canForward != true)
                 }
             }
-            slab(tab)
+            slab(tab).frame(maxWidth: typing ? 760 : .infinity)
             if typing {
                 Button("やめる") { typing = false; browser.typing = false }.font(.body).buttonStyle(.plain).foregroundStyle(Theme.light).padding(.horizontal, 8)
+                Spacer(minLength: 0)
             } else {
                 if let p = tab?.playing, p.big {
                     Button { toggle(.video) } label: {
@@ -52,7 +59,7 @@ struct Bar: View {
         .buttonStyle(Key())
         .padding(.horizontal, wide ? 14 : 6)
         .padding(.vertical, 7)
-        .animation(.spring(duration: 0.35, bounce: 0.25), value: typing)
+        .animation(.spring(duration: 0.38, bounce: 0.18), value: typing)
         .animation(.spring(duration: 0.4, bounce: 0.3), value: tab?.playing?.big)
         .background { Ledge(secret: browser.secret).ignoresSafeArea(edges: .top) }
         .overlay(alignment: .bottom) { LoadingCrack(progress: tab?.progress ?? 0, active: tab?.loading == true).offset(y: 3) }
