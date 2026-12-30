@@ -1,0 +1,46 @@
+import Foundation
+
+/// The shapes a panel can take. Each one lays its content out anew; between them there is only
+/// the size.
+enum Form: String, Codable { case wide, stack, tall, dial }
+
+/// Where a panel stands and how it looks, for each way the iPad is held.
+struct Seat: Codable, Equatable {
+    var form: Form
+    var scale = 1.0
+    /// Its middle, in parts of the room there is. None: where it opens the first time.
+    var x: Double?
+    var y: Double?
+
+    static func key(_ name: String, _ flat: Bool) -> String { "browser.seat.\(name).\(flat ? "flat" : "upright")" }
+    static func load(_ name: String, _ flat: Bool, among forms: [Form]) -> Seat? {
+        guard let d = UserDefaults.standard.data(forKey: key(name, flat)), let s = try? JSONDecoder().decode(Seat.self, from: d), forms.contains(s.form), s.scale.isFinite else { return nil }
+        return s
+    }
+    func save(_ name: String, _ flat: Bool) { if let d = try? JSONEncoder().encode(self) { UserDefaults.standard.set(d, forKey: Self.key(name, flat)) } }
+
+    static func range(_ f: Form) -> ClosedRange<Double> { f == .dial ? 0.6...1.25 : 0.88...1.3 }
+
+    /// The shape and size that come closest to what a finger has drawn.
+    static func nearest(_ want: CGSize, _ sizes: [Form: CGSize], in room: CGSize) -> (form: Form, scale: Double) {
+        var best = (form: Form.stack, scale: 1.0, off: Double.infinity)
+        for (f, s) in sizes.sorted(by: { $0.key.rawValue < $1.key.rawValue }) where s.width > 0 && s.height > 0 {
+            let r = range(f), most = min(r.upperBound, room.width / s.width)
+            let k = min(max(most, r.lowerBound), max(r.lowerBound, (want.width / s.width * want.height / s.height).squareRoot()))
+            let off = abs(log(max(20, want.width) / (s.width * k))) + abs(log(max(20, want.height) / (s.height * k)))
+            if off < best.off { best = (f, k, off) }
+        }
+        return (best.form, best.scale)
+    }
+
+    /// Kept inside, and drawn to a border that is near.
+    static func fit(_ c: CGPoint, _ size: CGSize, in room: CGRect, near: Double = 0) -> CGPoint {
+        func one(_ v: Double, _ half: Double, _ low: Double, _ high: Double) -> Double {
+            guard high - low > half * 2 else { return (low + high) / 2 }
+            if v - half < low + near { return low + half }
+            if v + half > high - near { return high - half }
+            return v
+        }
+        return CGPoint(x: one(c.x, size.width / 2, room.minX, room.maxX), y: one(c.y, size.height / 2, room.minY, room.maxY))
+    }
+}

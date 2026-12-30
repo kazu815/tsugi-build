@@ -11,7 +11,9 @@ struct RapidField: View {
                 Color.clear
                 if let p = r.spot { Mark(r: r).position(p).allowsHitTesting(false).transition(.scale(scale: 2.2).combined(with: .opacity)) }
             }
-            .animation(.spring(duration: 0.35, bounce: 0.4), value: r.spot)
+            // Under a finger the mark is where the finger is, at once.
+            .animation(.spring(duration: 0.35, bounce: 0.4), value: r.hold ? nil : r.spot)
+            .animation(.spring(duration: 0.25), value: r.spot == nil)
             .allowsHitTesting(false)
             VStack {
                 Spacer()

@@ -65,7 +65,7 @@ class Tab:
         def add(text, world):
             a = (text, WebKit.UserContentInjectedFrames.ALL_FRAMES, WebKit.UserScriptInjectionTime.START)
             self.ucm.add_script(WebKit.UserScript.new_for_world(*a, world, None, None) if world else WebKit.UserScript.new(*a, None, None))
-        for f, w in (("page.js", None), ("shield.js", WORLD), ("youtube.js", WORLD), ("video.js", WORLD), ("rapid.js", WORLD)):
+        for f, w in (("page.js", None), ("shield.js", WORLD), ("youtube.js", WORLD), ("tube.js", WORLD), ("video.js", WORLD), ("rapid.js", WORLD)):
             add((scripts / f).read_text().replace("/*CONF*/{}", json.dumps(conf)).replace("/*DOUBLES*/[]", call("doubles", shield)), w)
         page = json.loads(call("page", shield, url))
         if page["script"]: add(page["script"], None)

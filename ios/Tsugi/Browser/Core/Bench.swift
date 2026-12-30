@@ -169,6 +169,7 @@ extension Demo {
                 browser.beside(URL(string: news)!); await wait(1)
                 browser.focus(browser.tabs[0]); browser.beside(nil); await wait(4)
             }
+        case "bed": open(film); await wait(4); Bed.shared.start()
         case "game":
             open(own + "/game")
         case "library": page(.library)

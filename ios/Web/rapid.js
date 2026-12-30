@@ -5,7 +5,7 @@
     if (globalThis.tsugiRapid) return;
     const native = webkit.messageHandlers.tsugi;
     const say = m => native.postMessage(m).catch(() => {});
-    let aiming = false, holding = false, rate = 10, at = null, timer = 0, last = 0, owed = 0, hits = 0, told = 0, finger = null;
+    let aiming = false, holding = false, rate = 10, at = null, timer = 0, last = 0, owed = 0, hits = 0, told = 0, finger = null, was = null;
 
     const under = (x, y) => {
         let e = document.elementFromPoint(x, y), inner;
@@ -19,6 +19,11 @@
         const pointer = { ...base, pointerId: 1, pointerType: 'touch', isPrimary: true, width: 20, height: 20 };
         const mouse = { ...base, button: 0, detail: 1 };
         let plain = true;
+        // The place is new: a page learns of it before the tap, as it would from a finger. Games
+        // keep it, and let what a tap sets free fly up from there.
+        const moved = !was || was.x !== x || was.y !== y, before = was?.e;
+        was = { x, y, e };
+        if (moved) e.dispatchEvent(new PointerEvent('pointermove', { ...pointer, button: -1, buttons: 0 }));
         const touch = (type, down) => {
             if (typeof Touch !== 'function' || typeof TouchEvent !== 'function') return;
             try {
@@ -32,6 +37,11 @@
         touch('touchend', false);
         // As with a finger: a page that took the touch gets no mouse and no click.
         if (plain) {
+            if (before !== e) {
+                if (before?.isConnected) before.dispatchEvent(new MouseEvent('mouseout', { ...mouse, detail: 0, relatedTarget: e }));
+                e.dispatchEvent(new MouseEvent('mouseover', { ...mouse, detail: 0, relatedTarget: before?.isConnected ? before : null }));
+            }
+            if (moved) e.dispatchEvent(new MouseEvent('mousemove', { ...mouse, detail: 0 }));
             e.dispatchEvent(new MouseEvent('mousedown', { ...mouse, buttons: 1 }));
             e.dispatchEvent(new MouseEvent('mouseup', mouse));
             // A detail of 1 says that a finger did it. Games count clicks without one as key presses.
@@ -72,8 +82,15 @@
             }
         }, { capture: true, passive: false });
     }
-    addEventListener('pointermove', e => { if (e.isTrusted && finger === e.pointerId) at = { x: e.clientX, y: e.clientY }; }, true);
-    addEventListener('touchmove', e => { if (e.isTrusted && finger !== null) swallow(e); }, { capture: true, passive: false });
+    // A finger that wanders takes the tapping along. Outside the page there is nothing under it,
+    // so nothing is tapped until it is back.
+    for (const type of ['pointermove', 'mousemove', 'touchmove']) {
+        addEventListener(type, e => {
+            if (!e.isTrusted || finger === null) return;
+            if (type === 'pointermove' && finger === e.pointerId) at = { x: e.clientX, y: e.clientY };
+            swallow(e);
+        }, { capture: true, passive: false });
+    }
     addEventListener('pagehide', stop);
 
     globalThis.tsugiRapid = {

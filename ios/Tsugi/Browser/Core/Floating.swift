@@ -15,6 +15,8 @@ final class Floating {
     /// The page whose film was made small on leaving.
     private weak var tab: Tab?
     private var clearing: Task<Void, Never>?
+    /// Tsugi itself has something laid over it.
+    var hold = false
 
     /// How often iOS said no although it was asked in time. After the second time it isn't asked again.
     private static let refused = "browser.floatRefused"
@@ -32,7 +34,7 @@ final class Floating {
     private func leave(_ scene: UIWindowScene) {
         clearing?.cancel()
         let store = UserDefaults.standard, browser = Browser.shared
-        guard scene.activationState == .foregroundActive, tab == nil, Wish.on(Wish.small, true), store.integer(forKey: Self.refused) < 2,
+        guard !hold, scene.activationState == .foregroundActive, tab == nil, Wish.on(Wish.small, true), store.integer(forKey: Self.refused) < 2,
               let t = ([browser.tab].compactMap { $0 } + browser.seen).first(where: { $0.playing?.playing == true && $0.playing?.big == true }),
               let p = t.playing, p.can, !p.small, !p.full, let web = t.web, web.window != nil, web.fullscreenState == .notInFullscreen else { return }
         tab = t

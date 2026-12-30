@@ -3,25 +3,63 @@ import SwiftUI
 /// The video's controls: a ring for the speed, up to five times, and the small window.
 struct VideoDeck: View {
     var tab: Tab
-    var flat = false
+    var form = Form.stack
     @State private var pulled: Double?
     @State private var shown = false
+    @State private var hint = false
+    @Environment(\.carry) private var carry
     static let stops = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 4.5, 5]
 
     var body: some View {
         let p = tab.playing ?? Playing()
         // Beside each other when the iPad lies on its side, so that the film stays in sight.
-        let way = flat ? AnyLayout(HStackLayout(spacing: 26)) : AnyLayout(VStackLayout(spacing: 18))
-        Fitting {
-            way {
-                dial(p).frame(width: 240, height: 240).padding(.vertical, flat ? -8 : 0).arrive(0, shown)
-                VStack(spacing: 18) { keys(p) }
+        let way = form == .wide ? AnyLayout(HStackLayout(spacing: 26)) : AnyLayout(VStackLayout(spacing: 18))
+        Group {
+            if form == .dial { alone(p) } else {
+                Fitting {
+                    way {
+                        dial(p).frame(width: 240, height: 240).padding(.vertical, form == .wide ? -8 : 0).arrive(0, shown)
+                        VStack(spacing: 18) { keys(p) }
+                    }
+                    .padding(20)
+                    .modifier(Bearer())
+                }
+                .panel()
             }
-            .padding(20)
         }
-        .panel()
         .onAppear { shown = true }
         .accessibilityIdentifier("deck")
+    }
+
+    /// Small, only the ring is left. Its middle stops the film, two taps there set the speed back,
+    /// and pulled there it moves.
+    private func alone(_ p: Playing) -> some View {
+        dial(p).frame(width: 240, height: 240)
+            .background { Circle().fill(Theme.skin == .lumen ? Color.white.opacity(0.92) : Theme.bottom.opacity(0.86)).shadow(color: .black.opacity(0.4), radius: 14, y: 4) }
+            .overlay(alignment: .center) {
+                Circle().fill(.clear).frame(width: 128, height: 128).contentShape(Circle())
+                    .onTapGesture(count: 2) { set(1) }
+                    .onTapGesture { run("toggle()") }
+                    .gesture(DragGesture(minimumDistance: 8, coordinateSpace: .global).onChanged { carry.move($0.translation) }.onEnded { carry.done($0.translation) })
+                    .accessibilityLabel(p.playing ? "止める" : "再生")
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityIdentifier("middle")
+            }
+            .overlay(alignment: .bottom) { Image(systemName: p.playing ? "pause.fill" : "play.fill").font(.system(size: 15, weight: .bold)).foregroundStyle(Theme.light).padding(.bottom, 26).allowsHitTesting(false) }
+            .overlay(alignment: .bottom) {
+                if hint {
+                    Text("真ん中を押すと停止、2回押すと×1。引くと動きます").font(.footnote.weight(.medium)).foregroundStyle(Theme.text)
+                        .padding(.horizontal, 14).padding(.vertical, 9).panel().fixedSize().offset(y: 46).transition(.opacity).allowsHitTesting(false)
+                }
+            }
+            .task {
+                let key = "browser.dialHint", n = UserDefaults.standard.integer(forKey: key)
+                guard n < 2 else { return }
+                UserDefaults.standard.set(n + 1, forKey: key)
+                withAnimation { hint = true }
+                try? await Task.sleep(for: .seconds(5))
+                withAnimation { hint = false }
+            }
     }
 
     @ViewBuilder private func keys(_ p: Playing) -> some View {
@@ -42,6 +80,7 @@ struct VideoDeck: View {
                 Button("10秒進む", systemImage: "goforward.10") { run("skip(10)") }
                 Spacer()
                 Button("繰り返す", systemImage: "repeat") { run("loop()") }.buttonStyle(Key(lit: p.loop))
+                Button("寝ながらモード", systemImage: "bed.double.fill") { Bed.shared.toggle() }.buttonStyle(Key(lit: Bed.shared.on))
                 Button("全画面", systemImage: "arrow.up.left.and.arrow.down.right") { run("full()") }
             }
             .labelStyle(.iconOnly)
@@ -125,7 +164,7 @@ private struct Triangle: Shape {
 struct ShieldPanel: View {
     @Environment(Browser.self) private var browser
     var tab: Tab
-    var flat = false
+    var form = Form.stack
     var close: () -> Void
     @State private var shown = false
 
@@ -143,7 +182,7 @@ struct ShieldPanel: View {
 
     var body: some View {
         Group {
-            if flat {
+            if form == .wide {
                 Fitting {
                     HStack(alignment: .top, spacing: 28) {
                         VStack(alignment: .leading, spacing: 16) { count }.frame(maxWidth: .infinity, alignment: .leading)
@@ -152,9 +191,10 @@ struct ShieldPanel: View {
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(24)
+                    .modifier(Bearer())
                 }
             } else {
-                Fitting { VStack(alignment: .leading, spacing: 18) { count; doing }.padding(22) }
+                Fitting { VStack(alignment: .leading, spacing: 18) { count; doing }.padding(22).modifier(Bearer()) }
             }
         }
         .panel()
@@ -176,7 +216,7 @@ struct ShieldPanel: View {
                     }
                     .arrive(i + 1, shown)
                 }
-                if flat, tab.stopped == 0 { Text("このページでは、まだ止める物がありません。").font(.subheadline).foregroundStyle(Theme.quiet).arrive(1, shown) }
+                if form == .wide, tab.stopped == 0 { Text("このページでは、まだ止める物がありません。").font(.subheadline).foregroundStyle(Theme.quiet).arrive(1, shown) }
     }
 
     @ViewBuilder private var doing: some View {
@@ -230,18 +270,18 @@ struct Fitting<C: View>: View {
 }
 
 struct MenuPanel: View {
-    enum Act: CaseIterable { case mark, find, read, translate, dark, pick, mobile, bare, rapid, beside, library, settings, signer }
+    enum Act: CaseIterable { case mark, find, read, translate, dark, pick, mobile, bare, bed, rapid, beside, library, settings, signer }
     @Environment(Browser.self) private var browser
     @Environment(Model.self) private var model
     var tab: Tab
-    var flat = false
+    var form = Form.stack
     var close: () -> Void
     var act: (Act) -> Void
     @State private var shown = false
 
     var body: some View {
         Group {
-            if flat {
+            if form == .wide {
                 Fitting {
                     HStack(alignment: .top, spacing: 20) {
                         VStack(spacing: 14) { page }.frame(width: 410)
@@ -250,9 +290,10 @@ struct MenuPanel: View {
                     }
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(18)
+                    .modifier(Bearer())
                 }
             } else {
-                Fitting { VStack(spacing: 14) { page; Divider().overlay(Theme.edge); lines }.padding(16) }
+                Fitting { VStack(spacing: 14) { page; Divider().overlay(Theme.edge); lines }.padding(16).modifier(Bearer()) }
             }
         }
         .panel()
@@ -264,7 +305,7 @@ struct MenuPanel: View {
     @ViewBuilder private var page: some View {
         let s = Memory.shared.site(tab.site), here = !tab.empty
         let dark = s.dark ?? UserDefaults.standard.bool(forKey: "browser.dark")
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: form == .tall ? 2 : 4), spacing: 10) {
                     item(0, .mark, "ブックマーク", Memory.shared.marked(tab.url) ? "star.fill" : "star", lit: Memory.shared.marked(tab.url), on: here)
                     item(1, .find, "ページ内検索", "text.magnifyingglass", on: here)
                     item(2, .read, "読みやすく", "text.justify.left", lit: tab.readable, on: here)
@@ -290,6 +331,7 @@ struct MenuPanel: View {
                     line(9, "新しいタブ", "plus") { close(); browser.open(nil) }
                     line(10, "プライベートタブ", "eyeglasses") { close(); browser.open(nil, secret: true) }
                     if !tab.empty { line(11, tab.rapid == nil ? "連打" : "連打をやめる", "bolt.fill") { act(.rapid) } }
+                    line(11, Bed.shared.on ? "寝ながらモードを終わる" : "寝ながらモード", "bed.double.fill", note: Bed.shared.on ? nil : "顔の向きに合わせる") { act(.bed) }
                     line(11, "画面を分ける", "rectangle.split.2x1", note: "最大4つ") { act(.beside) }
                     line(11, "ブックマーク・履歴・ダウンロード", "books.vertical") { act(.library) }
                     line(12, "ブラウザの設定", "gearshape") { act(.settings) }

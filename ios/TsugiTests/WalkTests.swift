@@ -38,7 +38,12 @@ final class WalkTests: XCTestCase {
         film.tap()
         XCTAssertTrue(app.buttons["×2"].waitForExistence(timeout: 10))
         for s in ["×2", "×5"] { app.buttons[s].tap(); sleep(1) }
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.9)).tap()
+        // Pulled small, only the ring is left of it.
+        any("resize").press(forDuration: 0.1, thenDragTo: any("carry"))
+        sleep(1)
+        XCTAssertTrue(any("middle").waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["×2"].exists)
+        any("shut").tap()
         sleep(1)
         any("tabs").tap()
         sleep(2)

@@ -4,6 +4,7 @@ import SwiftUI
 struct StartPage: View {
     @Environment(Browser.self) private var browser
     @Environment(Model.self) private var model
+    @Environment(\.lift) private var lift
     /// In a pane of its own the stone stands still.
     var calm = false
     var search: () -> Void
@@ -18,9 +19,9 @@ struct StartPage: View {
         GeometryReader { space in
             let wide = space.size.width > 700, high = space.size.height
             ScrollView {
-                if space.size.flat {
-                    // The time on the left, where to go on the right.
-                    HStack(spacing: 0) {
+                if space.size.flat, space.size.width > 640 {
+                    // The time on the left, where to go on the right. Neither side touches the line.
+                    HStack(spacing: 30) {
                         VStack(spacing: high * 0.07) {
                             clock(min(118, space.size.width * 0.088, high * 0.2))
                             stats
@@ -32,7 +33,7 @@ struct StartPage: View {
                             .opacity(shown ? 0.9 : 0).animation(.easeOut(duration: 0.7), value: shown)
                         VStack(spacing: 30) {
                             slab
-                            marks(space.size.width * 0.5 - 72, true)
+                            marks(space.size.width * 0.5 - 102, true)
                             preparing
                         }
                         .frame(maxWidth: .infinity)
@@ -54,7 +55,7 @@ struct StartPage: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .background { Backdrop(wheel: calm ? nil : wheel, light: browser.secret ? 0.12 : 0.4, walled: true).ignoresSafeArea() }
+        .background { Backdrop(wheel: calm ? nil : wheel, light: browser.secret ? 0.12 : 0.4, walled: true).padding(.top, -lift).ignoresSafeArea() }
         .overlay { if browser.secret { Color(hex: 0x3A1E66).opacity(0.22).ignoresSafeArea().allowsHitTesting(false) } }
         .onAppear { shown = true }
         .alert("名前を変える", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {

@@ -150,10 +150,14 @@ struct Settings: View {
     @Environment(Browser.self) private var browser
     @AppStorage(Wish.engine) private var engine = SearchEngine.google.rawValue
     @AppStorage(Wish.autoplay) private var autoplay = false
+    @AppStorage(Wish.tube) private var tube = true
     @AppStorage(Wish.small) private var small = true
     @AppStorage(Wish.restore) private var restore = true
     @AppStorage(Wish.mix) private var mix = true
     @AppStorage(Wish.side) private var side = false
+    @AppStorage(Wish.roof) private var dynamic = true
+    @AppStorage(Wish.near) private var near = true
+    @AppStorage(Wish.tongue) private var tongue = true
     @AppStorage("browser.dark") private var dark = false
     @State private var clearing = false
     @State private var cleared = false
@@ -184,10 +188,20 @@ struct Settings: View {
             }
             section("動画") {
                 Toggle("アプリを離れたら小窓で続ける", isOn: $small).onChange(of: small) { Floating.forgive() }
+                Toggle("YouTubeをアプリ版に近い操作にする", isOn: $tube)
                 Toggle("いくつものタブの音を同時に鳴らす", isOn: $mix)
                 Toggle("音の出る自動再生を許す（新しいタブから）", isOn: $autoplay)
             }
+            section("寝ながらモード") {
+                Toggle("動画だけを合わせ、空いた所に関連動画を出す", isOn: $near).onChange(of: near) { Bed.shared.stop() }
+                Text(near ? "オフにすると、ページも検索もボタンも、ブラウザの画面全体が寝た向きに合います。" : "ブラウザの画面全体が寝た向きに合います。").font(.footnote).foregroundStyle(Theme.quiet)
+                Toggle("ベロを1秒出して操作する", isOn: $tongue)
+                Text("目を開けて出すと10秒戻り、目を閉じて出すと関連動画の一番上を再生します。引っ込めれば取り消せます。").font(.footnote).foregroundStyle(Theme.quiet)
+                Stepper("傾きの強さ \(Bed.shared.strength)", value: Binding { Bed.shared.strength } set: { Bed.shared.strength = $0 }, in: 0...10)
+                Text("顔はこのiPadの中だけで読みます。カメラの映像は、保存も送信もしません。").font(.footnote).foregroundStyle(Theme.quiet)
+            }
             section("表示") {
+                Toggle("ダイナミックタブバー（サイトの色をバーの後ろまで広げる）", isOn: $dynamic)
                 Toggle("タブを左に縦に並べる", isOn: $side)
                 Toggle("どのサイトも暗くする", isOn: $dark)
                 Toggle("前に開いていたタブを戻す", isOn: $restore)
@@ -204,6 +218,8 @@ struct Settings: View {
                 }
                 if let p = shield.problem { Text(p).font(.footnote).foregroundStyle(Theme.warning) }
             }
+            section("パスキー") { PasskeyList() }
+            section("メールのコード") { MailBoxes() }
             section("記録") {
                 Text("履歴、ブックマーク、タブはこのiPadの中だけに置き、どこにも送りません。").font(.subheadline).foregroundStyle(Theme.quiet)
                 Button(cleared ? "消しました" : "Cookieとサイトのデータを消す") { clearing = true }.buttonStyle(StoneButton()).disabled(cleared)

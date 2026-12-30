@@ -29,7 +29,8 @@ final class SplitTests: XCTestCase {
         XCTAssertEqual(panes(app).count, 2)
         XCTAssertFalse(app.descendants(matching: .any)["landing"].exists, "the mark for the drop goes once it has landed")
         shot("split-2")
-        carry(0.5, to: CGVector(dx: 0.8, dy: 0.93))
+        XCTAssertTrue(app.descendants(matching: .any)["joint"].exists, "those that share the screen are one plate")
+        carry(0.85, to: CGVector(dx: 0.8, dy: 0.93))
         let three = panes(app)
         XCTAssertEqual(three.count, 3)
         XCTAssertEqual(three.filter { $0.minX > app.frame.midX - 20 }.count, 2, "the right side is cut in two")
@@ -40,6 +41,16 @@ final class SplitTests: XCTestCase {
         sleep(2)
         XCTAssertLessThan(panes(app)[0].width, before - 80)
         shot("split-pulled")
+        // A new tab has the whole screen, and the others come back as they stood.
+        let kept = panes(app)
+        app.descendants(matching: .any)["plus"].firstMatch.tap()
+        sleep(2)
+        XCTAssertEqual(panes(app).count, 0)
+        shot("split-newtab")
+        app.buttons.matching(NSPredicate(format: "label ENDSWITH '、分割'")).firstMatch.tap()
+        sleep(3)
+        XCTAssertEqual(panes(app).map { $0.width.rounded() }, kept.map { $0.width.rounded() })
+        shot("split-again")
     }
 
     /// A link, lifted out of a page.

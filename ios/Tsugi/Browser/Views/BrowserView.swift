@@ -19,6 +19,8 @@ struct BrowserView: View {
     @FocusState private var typing: Bool
     @State private var sideways = false
     @AppStorage(Wish.side) private var column = false
+    @AppStorage(Wish.roof) private var dynamic = true
+    @State private var ledge = 0.0
     @AppStorage(Wish.sideOpen) private var columnOpen = true
 
     struct Falling: Identifiable { let id = UUID(); var image: UIImage?; var frame: CGRect }
@@ -29,10 +31,15 @@ struct BrowserView: View {
             ZStack(alignment: .top) {
                 if Theme.skin == .liquid { Wall().ignoresSafeArea() } else { Theme.bottom.ignoresSafeArea() }
                 VStack(spacing: 0) {
-                    if !browser.bare { Bar(panel: $panel, typing: $typing, text: $text, wide: wide).transition(.move(edge: .top)) }
-                    if flat, side.width == 0, !browser.bare, browser.shown.count > 1 { Strip(falling: $falling, width: space.size.width).transition(.move(edge: .top).combined(with: .opacity)) }
+                    if !browser.bare {
+                        Bar(panel: $panel, typing: $typing, text: $text, falling: $falling, width: space.size.width, tabs: side.width == 0)
+                            .opacity(Tear.shared.on ? 0 : 1)
+                            .onGeometryChange(for: Double.self, of: { $0.size.height }) { ledge = $0 }
+                            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { Tear.shared.zone = CGRect(x: 0, y: 0, width: $0.width, height: $0.maxY) }
+                            .transition(.identity)
+                    }
                     ZStack(alignment: .topLeading) {
-                        content(side.width > 0 ? space.size.width - side.taken : nil)
+                        content(side.width > 0 ? space.size.width - side.taken : nil, dynamic && !browser.bare && ledge > 0 ? ledge + space.safeAreaInsets.top : 0)
                             .frame(maxWidth: .infinity, maxHeight: .infinity).padding(.leading, side.taken)
                         // Opened over the page, a tap beside it shuts it.
                         if side.over { Color.black.opacity(Theme.skin == .lumen ? 0.12 : 0.25).ignoresSafeArea(edges: .bottom).onTapGesture { withAnimation(.spring(duration: 0.38, bounce: 0.12)) { columnOpen = false } }.transition(.opacity).accessibilityHidden(true) }
@@ -43,14 +50,19 @@ struct BrowserView: View {
                 .opacity(browser.overview ? 0 : 1)
                 .allowsHitTesting(!browser.overview)
                 .accessibilityHidden(browser.overview)
-                if browser.bare { grip }
+                if browser.bare { marks }
                 if typing || browser.typing { typed }
-                if panel != nil { shade }
+                if panel != nil, panel != .video { shade }
                 panels(wide, flat, space.size)
                 if browser.overview { TabsView(falling: $falling).transition(.scale(scale: 1.12).combined(with: .opacity)) }
                 ForEach(falling.map { [$0] } ?? []) { f in Shatter(image: f.image, frame: f.frame) { falling = nil }.ignoresSafeArea() }
+                Torn().ignoresSafeArea()
+                TearHands().allowsHitTesting(false)
                 Notices()
+                if Bed.shared.stage == nil { VStack { Spacer(); Gauge() }.padding(.bottom, 40).frame(maxWidth: .infinity) }
+                if let t = Bed.shared.stage { BedView(tab: t).id(t.id).transition(.opacity) }
                 if let q = browser.question { Asking(question: q).id(q.id) }
+                if let a = PasskeyDesk.shared.ask { PasskeySheet(ask: a).id(a.id) }
                 if let w = Hand.shared.wanted { HandOver(wanted: w, flat: flat).id(w.id) }
             }
             .animation(.spring(duration: 0.42, bounce: 0.14), value: browser.overview)
@@ -65,8 +77,9 @@ struct BrowserView: View {
         .onChange(of: browser.current) { panel = nil; typing = false }
         .onChange(of: phase) {
             switch phase {
-            case .active: browser.returned()
+            case .active: browser.returned(); Bed.shared.away(false)
             case .inactive: browser.leaving()
+            case .background: Bed.shared.away(true)
             default: break
             }
         }
@@ -100,17 +113,26 @@ struct BrowserView: View {
 
     // MARK: The page
 
-    private func content(_ room: Double?) -> some View { PanesView(room: room) { text = ""; browser.typing = true; typing = true } }
+    private func content(_ room: Double?, _ roof: Double) -> some View { PanesView(room: room, roof: roof) { text = ""; browser.typing = true; typing = true } }
 
-    /// Brings the bar back.
-    private var grip: some View {
-        Button { browser.bare = false } label: {
-            CrackLine(seed: 3).stroke(Theme.goldFill, style: StrokeStyle(lineWidth: Theme.skin == .obsidian ? 2.5 : 5, lineCap: Theme.skin == .obsidian ? .butt : .round)).frame(width: 74, height: 9)
-                .shadow(color: Theme.aura(1), radius: 6)
-                .padding(.horizontal, 20).padding(.vertical, 12)
-                .contentShape(.rect)
+    /// Where the bar went: two short lines at the upper borders. A sweep from there brings it back,
+    /// a tap does, too.
+    private var marks: some View {
+        HStack {
+            mark
+            Spacer()
+            mark
+        }
+        .padding(.top, 34)
+        .transition(.opacity.animation(.easeOut(duration: 0.3).delay(0.35)))
+    }
+    private var mark: some View {
+        Button { Tear.shared.back() } label: {
+            Capsule().fill(Theme.goldFill).frame(width: 3, height: 44).opacity(0.75).shadow(color: .black.opacity(0.5), radius: 2)
+                .frame(width: 18, height: 60).contentShape(.rect)
         }
         .accessibilityLabel("バーを出す")
+        .accessibilityIdentifier("mark")
     }
 
     private var typed: some View {
@@ -122,8 +144,7 @@ struct BrowserView: View {
     }
 
     @ViewBuilder private var shade: some View {
-        // The film stays bright while its speed is being set.
-        Color.black.opacity(panel == .video && sideways ? 0.02 : Theme.skin == .lumen ? 0.16 : Theme.skin == .liquid ? 0.12 : 0.35).ignoresSafeArea().onTapGesture { withAnimation(.easeOut(duration: 0.2)) { panel = nil } }
+        Color.black.opacity(Theme.skin == .lumen ? 0.16 : Theme.skin == .liquid ? 0.12 : 0.35).ignoresSafeArea().onTapGesture { withAnimation(.easeOut(duration: 0.2)) { panel = nil } }
             .transition(.opacity)
             .accessibilityLabel("閉じる")
             .accessibilityAddTraits(.isButton)
@@ -132,22 +153,20 @@ struct BrowserView: View {
     @ViewBuilder private func panels(_ wide: Bool, _ flat: Bool, _ size: CGSize) -> some View {
         let close = { withAnimation(.easeOut(duration: 0.2)) { panel = nil } }
         if let tab = browser.tab, let panel {
-            HStack {
-                if panel != .shield { Spacer(minLength: 0) }
-                Group {
-                    switch panel {
-                    case .shield: ShieldPanel(tab: tab, flat: flat, close: close)
-                    case .menu: MenuPanel(tab: tab, flat: flat, close: close, act: act)
-                    case .video: VideoDeck(tab: tab, flat: flat)
-                    }
+            let top: CGFloat = browser.bare ? 10 : 64
+            let room = CGRect(x: 10, y: top, width: max(100, size.width - 20), height: max(100, size.height - top - 12))
+            Group {
+                switch panel {
+                case .shield:
+                    Floater(name: "shield", forms: [.wide: CGSize(width: 780, height: 330), .stack: CGSize(width: 370, height: 480)], room: room, flat: flat, home: .topLeading, content: { ShieldPanel(tab: tab, form: $0, close: close) })
+                case .menu:
+                    Floater(name: "menu", forms: [.wide: CGSize(width: 780, height: 440), .stack: CGSize(width: 430, height: 640), .tall: CGSize(width: 270, height: 780)], room: room, flat: flat, home: .topTrailing, content: { MenuPanel(tab: tab, form: $0, close: close, act: act) })
+                case .video:
+                    // Sideways a film stands above; its controls go below it. The page stays in reach
+                    // while they are open, so they have a key of their own to be shut.
+                    Floater(name: "video", forms: [.wide: CGSize(width: 680, height: 290), .stack: CGSize(width: 370, height: 560), .dial: CGSize(width: 240, height: 240)], room: room, flat: flat, home: flat ? .bottomTrailing : .topTrailing, close: close, content: { VideoDeck(tab: tab, form: $0) })
                 }
-                .frame(maxWidth: flat ? (panel == .video ? 680 : 780) : panel == .menu ? 430 : 370)
-                if panel == .shield { Spacer(minLength: 0) }
             }
-            .padding(.horizontal, wide ? 16 : 10)
-            .padding(.top, 64).padding(.bottom, 14)
-            // Sideways a film stands above; its controls go below it.
-            .frame(maxHeight: size.height, alignment: flat && panel == .video ? .bottom : .top)
             .transition(.scale(scale: 0.8, anchor: panel == .shield ? .topLeading : flat && panel == .video ? .bottomTrailing : .topTrailing).combined(with: .opacity))
         }
     }
@@ -186,7 +205,8 @@ struct BrowserView: View {
         case .mobile:
             Memory.shared.change(tab.site) { $0.mobile = $0.mobile == true ? nil : true }
             tab.reload()
-        case .bare: browser.bare = true
+        case .bare: Tear.shared.alone()
+        case .bed: Bed.shared.toggle()
         case .library: page = .library
         case .settings: page = .settings
         case .signer: browser.signer = true

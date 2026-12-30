@@ -6,7 +6,12 @@ struct Bar: View {
     @Binding var panel: BrowserView.Panel?
     @FocusState.Binding var typing: Bool
     @Binding var text: String
-    var wide: Bool
+    @Binding var falling: BrowserView.Falling?
+    var width: Double
+    /// The tabs stand here and not in a column.
+    var tabs: Bool
+    private var wide: Bool { width > 620 }
+    @AppStorage(Wish.roof) private var dynamic = true
 
     var body: some View {
         if Theme.skin == .liquid { GlassEffectContainer(spacing: 4) { row(gap: 8) } } else { row(gap: wide ? 6 : 2) }
@@ -15,15 +20,18 @@ struct Bar: View {
     private func row(gap: Double) -> some View {
         let tab = browser.tab
         return HStack(spacing: gap) {
+            if typing { Spacer(minLength: 0) }
+            if !typing, tabs { Strip(falling: $falling, room: width * (wide ? 0.5 : 0.42) - 14).transition(.move(edge: .leading).combined(with: .opacity)) }
             if !typing {
                 Button("戻る", systemImage: "chevron.left") { tab?.back() }.disabled(tab?.canBack != true)
                 if wide || tab?.canForward == true {
                     Button("進む", systemImage: "chevron.right") { tab?.forward() }.disabled(tab?.canForward != true)
                 }
             }
-            slab(tab)
+            slab(tab).frame(maxWidth: typing ? 760 : .infinity)
             if typing {
                 Button("やめる") { typing = false; browser.typing = false }.font(.body).buttonStyle(.plain).foregroundStyle(Theme.light).padding(.horizontal, 8)
+                Spacer(minLength: 0)
             } else {
                 if let p = tab?.playing, p.big {
                     Button { toggle(.video) } label: {
@@ -35,7 +43,10 @@ struct Bar: View {
                     }
                     .buttonStyle(Key(lit: true))
                     .accessibilityLabel("動画の操作")
-                    .transition(.scale(scale: 0.4).combined(with: .opacity))
+                    // Its place is there at once and it only fades in. Growing while the bar made room,
+                    // it stood in the wrong place and ran together with its neighbour.
+                    .modifier(Still())
+                    .transition(.opacity.animation(.easeOut(duration: 0.25)))
                 }
                 Button { panel = nil; browser.overview = true } label: {
                     ZStack {
@@ -52,11 +63,27 @@ struct Bar: View {
         .buttonStyle(Key())
         .padding(.horizontal, wide ? 14 : 6)
         .padding(.vertical, 7)
-        .animation(.spring(duration: 0.35, bounce: 0.25), value: typing)
-        .animation(.spring(duration: 0.4, bounce: 0.3), value: tab?.playing?.big)
-        .background { Ledge(secret: browser.secret).ignoresSafeArea(edges: .top) }
+        .animation(.spring(duration: 0.38, bounce: 0.18), value: typing)
+        .background {
+            if dynamic {
+                // It ends softly, a little below the bar, and touches stop at it.
+                GeometryReader { g in
+                    let up = g.frame(in: .global).minY, high = g.size.height + max(0, up)
+                    Veil(tabs: browser.upper, secret: browser.secret)
+                        .frame(height: high + 9)
+                        .mask { VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 16) } }
+                        .offset(y: -max(0, up))
+                        .allowsHitTesting(false)
+                }
+                Color.clear.contentShape(.rect).onTapGesture {}.accessibilityHidden(true)
+            } else { Ledge(secret: browser.secret).ignoresSafeArea(edges: .top) }
+        }
         .overlay(alignment: .bottom) { LoadingCrack(progress: tab?.progress ?? 0, active: tab?.loading == true).offset(y: 3) }
         .zIndex(2)
+    }
+
+    private struct Still: ViewModifier {
+        func body(content: Content) -> some View { if Theme.skin == .liquid { content.glassEffectTransition(.identity) } else { content } }
     }
 
     private func toggle(_ p: BrowserView.Panel) { withAnimation(.spring(duration: 0.35, bounce: 0.2)) { panel = panel == p ? nil : p } }

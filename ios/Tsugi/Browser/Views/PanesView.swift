@@ -7,6 +7,8 @@ struct PanesView: View {
     @Environment(Browser.self) private var browser
     /// Set while something stands beside the pages: the room they will have once it has moved.
     var room: Double?
+    /// How far the bar reaches down, where the pages go on behind it.
+    var roof = 0.0
     var search: () -> Void
     /// While a line is being pulled only this changes; the pages get their new size at the end.
     @State private var pulled: Panes?
@@ -24,7 +26,7 @@ struct PanesView: View {
                 ZStack(alignment: .topLeading) {
                     ForEach(browser.tabs.filter { set.has($0.id) }) { t in
                         let f = now[t.id] ?? still[t.id] ?? .zero, whole = still[t.id]?.size ?? f.size
-                        Pane(tab: t, split: set.split, tight: room != nil, size: whole, search: { browser.focus(t); search() })
+                        Pane(tab: t, split: set.split, tight: room != nil, size: whole, roof: (still[t.id] ?? f).minY < 1 ? roof : 0, search: { browser.focus(t); search() })
                             .frame(width: f.width, height: f.height)
                             .offset(x: f.minX, y: f.minY)
                             .transition(.asymmetric(insertion: .scale(scale: 0.86).combined(with: .opacity), removal: .opacity))
@@ -71,17 +73,19 @@ private struct Pane: View {
     /// The column of tabs takes some of the width.
     var tight: Bool
     var size: CGSize
+    var roof: Double
     var search: () -> Void
 
     static let head = 34.0
 
     var body: some View {
-        let on = browser.current == tab.id
+        let on = browser.current == tab.id, lift = roof > 0 ? roof + (split ? Self.head : 0) : 0
         VStack(spacing: 0) {
-            if split { head(on) }
+            if split { head(on).zIndex(1) }
             ZStack {
                 if tab.empty { StartPage(calm: split, search: search) } else {
-                    PageHost(tab: tab, size: CGSize(width: size.width, height: max(0, size.height - (split ? Self.head : 0))), narrow: split || tight)
+                    PageHost(tab: tab, size: CGSize(width: size.width, height: max(0, size.height - (split ? Self.head : 0)) + lift), lift: lift, narrow: split || tight)
+                        .padding(.top, -lift)
                     if let since = tab.waiting, tab.trouble == nil { Waiting(tab: tab, since: since).transition(.opacity) }
                     if let t = tab.trouble { Trouble(text: t) { tab.reload() } }
                 }
@@ -90,16 +94,17 @@ private struct Pane: View {
                     Spacer()
                     if tab.wall { WallBanner(tab: tab) }
                     if tab.picking { PickBar(tab: tab) }
+                    CodeKey(tab: tab)
                 }
                 TurnLayer(tab: tab)
             }
-            .clipped()
+            .environment(\.lift, lift)
+            .clipShape(Raised(corner: 0, up: lift))
             .animation(.spring(duration: 0.38, bounce: 0.18), value: tab.empty)
             .animation(.easeOut(duration: 0.2), value: tab.waiting == nil)
         }
-        .clipShape(Cut(corner: split ? 14 : 0))
-        .overlay { if split { Cut(corner: 14).stroke(on ? AnyShapeStyle(Theme.goldFill) : AnyShapeStyle(Theme.edge.opacity(0.5)), lineWidth: on ? 1.5 : 1).allowsHitTesting(false) } }
-        .shadow(color: Theme.aura(split && on ? 0.5 : 0), radius: 12)
+        .clipShape(Raised(corner: split ? 14 : 0, up: roof))
+        .overlay { if split, roof == 0 { Cut(corner: 14).stroke(Theme.edge.opacity(0.5), lineWidth: 1).allowsHitTesting(false) } }
         .simultaneousGesture(TapGesture().onEnded { browser.focus(tab) }, isEnabled: tab.empty)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("pane")
@@ -117,8 +122,7 @@ private struct Pane: View {
             .onTapGesture { browser.focus(tab) }
             .onDrag { browser.carry(.tab(tab.id)); return NSItemProvider(object: tab.id.uuidString as NSString) }
             .accessibilityIdentifier("panehead")
-            Button(tab.hushed ? "音を戻す" : "音を消す", systemImage: tab.hushed ? "speaker.slash.fill" : "speaker.wave.2.fill") { tab.hush(!tab.hushed) }
-                .opacity(tab.hushed || tab.playing?.playing == true ? 1 : 0.35)
+            Speaker(tab: tab)
             Button("入れ替える", systemImage: "arrow.left.arrow.right") { browser.swap(tab) }
             Button("大きくする", systemImage: "arrow.up.left.and.arrow.down.right") { browser.alone(tab) }
             Button("分割から外す", systemImage: "xmark") { browser.leave(tab) }
@@ -126,7 +130,55 @@ private struct Pane: View {
         .labelStyle(.iconOnly)
         .buttonStyle(Small())
         .frame(height: Self.head)
-        .background { Head(on: on) }
+        .background { if roof > 0 { Veil(tabs: [tab]) } else { Head(on: on) } }
+    }
+
+    /// A tap silences the page; held, it brings out a slider, and the finger may go on along it.
+    private struct Speaker: View {
+        var tab: Tab
+        @State private var from: Double?
+        @State private var leaving: Task<Void, Never>?
+        var body: some View {
+            Image(systemName: tab.hushed ? "speaker.slash.fill" : tab.loud < 0.5 ? "speaker.wave.1.fill" : "speaker.wave.2.fill")
+                .font(.system(size: 12, weight: .bold)).foregroundStyle(tab.tuning ? Theme.gold : Theme.light)
+                .frame(width: 36).frame(maxHeight: .infinity).contentShape(.rect)
+                .opacity(tab.hushed || tab.playing?.playing == true ? 1 : 0.35)
+                .onTapGesture { if tab.hushed, tab.loud == 0 { Task { await tab.level(1) } } else { tab.hush(!tab.hushed) } }
+                .gesture(LongPressGesture(minimumDuration: 0.35).sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global)).onChanged { g in
+                    guard case .second(true, let d) = g else { return }
+                    if from == nil { from = tab.loud; open() }
+                    if let d, let from, tab.tuning, abs(d.translation.width) > 6 { tune(from + d.translation.width / 180) }
+                }.onEnded { _ in from = nil; later() })
+                .popover(isPresented: Binding { tab.tuning } set: { tab.tuning = $0 }, arrowEdge: .top) {
+                    HStack(spacing: 12) {
+                        Image(systemName: "speaker.fill").foregroundStyle(Theme.quiet)
+                        Slider(value: Binding { tab.loud } set: { tune($0) }, in: 0...1) { on in if on { leaving?.cancel() } else { later() } }.tint(Theme.gold).frame(width: 200)
+                        Text("\(Int((tab.loud * 100).rounded()))").font(.subheadline.weight(.bold).monospacedDigit()).foregroundStyle(Theme.text).frame(width: 36, alignment: .trailing)
+                    }
+                    .padding(.horizontal, 18).padding(.vertical, 12)
+                    .presentationCompactAdaptation(.popover)
+                    .accessibilityIdentifier("loud")
+                }
+                .accessibilityElement()
+                .accessibilityLabel(tab.hushed ? "音を戻す" : "音を消す")
+                .accessibilityHint("長押しで音量を変えられます")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { tab.hush(!tab.hushed) }
+                .accessibilityIdentifier("speaker")
+        }
+        private func open() {
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            Task {
+                if await tab.levels() { withAnimation(.spring(duration: 0.3)) { tab.tuning = true } } else {
+                    Browser.shared.say(Notice(kind: .word, words: tab.playing == nil ? "動画や音が出ている時に使えます" : "このサイトの音量は変えられません。軽く押すと音を消せます"))
+                }
+            }
+        }
+        private func tune(_ x: Double) { Task { await tab.level(x) } }
+        private func later() {
+            leaving?.cancel()
+            leaving = Task { try? await Task.sleep(for: .seconds(3)); if !Task.isCancelled { tab.tuning = false } }
+        }
     }
 
     private struct Head: View {
@@ -248,26 +300,45 @@ struct PageHost: UIViewRepresentable {
     @Environment(Browser.self) private var browser
     var tab: Tab
     var size: CGSize
+    var lift = 0.0
     var narrow: Bool
 
     final class Stand: UIView {
         weak var web: WKWebView?
+        var lift = 0.0
+        override func safeAreaInsetsDidChange() { super.safeAreaInsetsDidChange(); setNeedsLayout() }
         override func layoutSubviews() {
             super.layoutSubviews()
             guard let web, web.superview === self, web.bounds.width > 0 else { return }
             let s = bounds.width / web.bounds.width
             web.transform = abs(s - 1) < 0.002 ? .identity : CGAffineTransform(scaleX: s, y: s)
             web.center = CGPoint(x: web.frame.width / 2, y: web.frame.height / 2)
+            (web as? PageView)?.lie(under: lift, foot: safeAreaInsets.bottom)
         }
     }
 
-    /// Sees each finger come down and never takes it.
-    final class Spy: UIGestureRecognizer {
+    /// Sees each finger come down and never takes it. Where it goes is of interest only while it taps.
+    final class Spy: UIGestureRecognizer, UIGestureRecognizerDelegate {
         var seen: ((CGPoint) -> Void)?
+        var tapping: (() -> Bool)?
+        /// Where it is now; nil once it is up or off the page.
+        var at: ((CGPoint?) -> Void)?
+        private var one: UITouch?
+
+        private func tell() { if let one, let view { let p = one.location(in: view); at?(view.bounds.contains(p) ? p : nil) } }
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+            if one != nil { return }
             if let t = touches.first, let view { seen?(t.location(in: view)) }
-            state = .failed
+            if tapping?() == true { one = touches.first; tell() } else { state = .failed }
         }
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) { if let one, touches.contains(one) { tell() } }
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { if let one, touches.contains(one) { state = .failed } }
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { touchesEnded(touches, with: event) }
+        override func reset() {
+            super.reset()
+            if one != nil { one = nil; at?(nil) }
+        }
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     }
 
     func makeUIView(context: Context) -> Stand {
@@ -276,6 +347,12 @@ struct PageHost: UIViewRepresentable {
         v.clipsToBounds = true
         let spy = Spy()
         spy.cancelsTouchesInView = false
+        spy.delegate = spy
+        spy.tapping = { [weak tab] in tab?.rapid?.hold == true }
+        spy.at = { [weak tab] p in
+            guard let tab, tab.rapid?.hold == true else { return }
+            tab.rapid?.spot = p.flatMap { $0.y < tab.lift ? nil : CGPoint(x: $0.x, y: $0.y - tab.lift) }
+        }
         spy.delaysTouchesBegan = false
         v.addGestureRecognizer(spy)
         tab.turner.pan(on: v)
@@ -291,7 +368,7 @@ struct PageHost: UIViewRepresentable {
         let web = tab.web ?? tab.wake()
         (v.gestureRecognizers?.first as? Spy)?.seen = { [weak tab, browser] p in
             guard let tab else { return }
-            tab.touch = p
+            tab.touch = CGPoint(x: p.x, y: p.y - tab.lift)
             // A finger on the page: whatever was carried has long been let go.
             if browser.landing != nil { browser.letGo() }
             browser.focus(tab)
@@ -305,6 +382,8 @@ struct PageHost: UIViewRepresentable {
             v.web = web
             v.addSubview(web)
         }
+        v.lift = lift
+        tab.lift = lift
         let size = size, narrow = narrow
         Task {
             await tab.resize(size, narrow: narrow)
