@@ -8,4 +8,4 @@ for i in $(seq 40); do mkdir build/saving 2>/dev/null && break; sleep 3; done; t
 rm -rf build/sealed; tools/seal.sh build/sealed
 (cd build/sealed; echo "$GITHUB_RUN_ID" > run.txt; git init -q -b out; git add -A
 git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Run $GITHUB_RUN_ID"
-perl -e 'alarm 120; exec @ARGV' git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" out || echo "not saved this time")
+perl -e 'alarm 120; exec @ARGV' git push -qf "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" "out:out-${PART:-a}" || echo "not saved this time")
