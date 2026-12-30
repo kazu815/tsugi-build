@@ -50,6 +50,23 @@
 
     let texts = [], first = [];
 
+    // YouTube's row at the top: with too little room its parts slide over each other, and the search
+    // field shrinks to a sliver.
+    const tight = () => {
+        const row = document.querySelector('ytd-masthead #container');
+        if (!row) return false;
+        const seen = e => { const r = e?.getBoundingClientRect(); return r && r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== 'hidden' ? r : null; };
+        const bits = [...row.querySelectorAll('button,a[href],input,yt-icon-button,img')].filter(e => !e.querySelector('button,a[href],input')).map(e => ({ e, r: seen(e) })).filter(b => b.r && b.r.width > 8 && b.r.top < 60);
+        for (const a of bits) for (const b of bits) {
+            if (a === b || a.e.contains(b.e) || b.e.contains(a.e)) continue;
+            const w = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left), h = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
+            // Buttons in one and the same case may lie over each other on purpose.
+            if (w > 6 && h > 6 && a.e.parentElement?.parentElement !== b.e.parentElement?.parentElement && !a.e.closest('form')?.contains(b.e)) return true;
+        }
+        const field = seen(row.querySelector('input[name="search_query"],input#search'));
+        return !!field && field.width < 150 && !document.activeElement?.matches('input');
+    };
+
     globalThis.tsugiTools = {
         pick(on) {
             frame?.remove();
@@ -134,7 +151,7 @@
                 };
                 walk(body, 4);
             }
-            return { have, need: Math.ceil(need), cut };
+            return { have, need: Math.ceil(need), cut, tight: tight() };
         },
 
         // A page that gets narrower or wider flows anew. What was at the top stays there.

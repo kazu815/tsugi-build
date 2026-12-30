@@ -56,6 +56,7 @@ struct Session: Codable {
     var current: UUID?
     var panes: Panes?
     var kept: [Panes]?
+    var shelf: Shelf?
 }
 
 enum SearchEngine: String, CaseIterable, Identifiable {
@@ -212,14 +213,21 @@ final class Memory {
 enum Wish {
     static let engine = "browser.engine"
     static let autoplay = "browser.autoplay"
-    static let small = "browser.smallOnLeave"
     static let restore = "browser.restore"
     static let mix = "browser.mix"
+    /// A button by the film that makes it small.
+    static let pip = "browser.pip"
     /// YouTube handled the way its app is.
     static let tube = "browser.tube"
     /// The tabs in a column on the left, and whether it is open.
     static let side = "browser.side"
     static let sideOpen = "browser.sideOpen"
+    /// Watching while lying down: videos beside the film, the tongue, how strongly it turns.
+    static let near = "browser.bedNear"
+    static let tongue = "browser.bedTongue"
+    static let lean = "browser.bedLean"
+    /// Pages reach up behind the bar.
+    static let roof = "browser.roof"
     /// The bar has been put away.
     static let bare = "browser.bare"
     static func on(_ key: String, _ otherwise: Bool) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? otherwise }

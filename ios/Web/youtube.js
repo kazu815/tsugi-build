@@ -182,6 +182,72 @@
         }, 250);
     }
 
+    // ---- Where an ad was taken out of the rows of videos ----
+    // The next video moves up. Two things keep it from doing so by itself: the first video of each
+    // row has a wider margin, worked out while the ad was still there; and a shelf that goes across
+    // the whole page (Shorts, for one) stands where the ad had filled the row above it.
+
+    const FILL = 'data-tsugi-fill', ORDER = 'data-tsugi-order';
+    const rows = new CSSStyleSheet();
+    rows.replaceSync(`[${FILL}]{padding-left:var(--tsugi-more)!important;box-sizing:border-box!important}
+        [${FILL}] ytd-rich-item-renderer[is-in-first-column]{margin-left:var(--tsugi-side)!important}
+        [${FILL}] ytd-rich-grid-row,[${FILL}] ytd-rich-grid-row>#contents{display:contents!important}
+        [${FILL}] [data-tsugi-gone]{display:none!important}`);
+    const AD = 'ytd-ad-slot-renderer,ytd-in-feed-ad-layout-renderer,ytd-display-ad-renderer,ytd-promoted-sparkles-web-renderer,ytd-promoted-video-renderer,ytd-video-masthead-ad-v3-renderer,ad-slot-renderer,feed-ad-metadata-view-model';
+    const wide = e => e.localName !== 'ytd-rich-item-renderer';
+    const fill = grid => {
+        const list = [...grid.children].flatMap(e => e.localName === 'ytd-rich-grid-row' ? [...e.querySelectorAll('ytd-rich-item-renderer')] : [e]);
+        const items = list.filter(e => !wide(e));
+        if (items.length < 3) return;
+        if (!document.adoptedStyleSheets.includes(rows)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, rows];
+        for (const e of items) { const ad = !!e.querySelector(AD); if (ad !== e.hasAttribute('data-tsugi-gone')) e.toggleAttribute('data-tsugi-gone', ad); }
+        // The margins, as they are without the change made here.
+        const first = items.find(e => e.hasAttribute('is-in-first-column')), other = items.find(e => !e.hasAttribute('is-in-first-column'));
+        if (!grid.hasAttribute(FILL)) {
+            const side = other ? parseFloat(getComputedStyle(other).marginLeft) || 0 : 0;
+            const more = first && other ? Math.max(0, (parseFloat(getComputedStyle(first).marginLeft) || 0) - side) : 0;
+            grid.style.setProperty('--tsugi-more', (parseFloat(getComputedStyle(grid).paddingLeft) || 0) + more + 'px');
+            grid.style.setProperty('--tsugi-side', side + 'px');
+            grid.setAttribute(FILL, '');
+        }
+        const shown = list.filter(e => e.offsetWidth > 0 && e.offsetHeight > 0);
+        const one = shown.find(e => !wide(e));
+        if (!one) return;
+        const m = getComputedStyle(one), room = grid.clientWidth - parseFloat(getComputedStyle(grid).paddingLeft) - parseFloat(getComputedStyle(grid).paddingRight);
+        const many = Math.max(1, Math.floor((room + 2) / (one.getBoundingClientRect().width + parseFloat(m.marginLeft) + parseFloat(m.marginRight))));
+        // Shelves wait until the row above them is full.
+        const out = [], late = [];
+        let n = 0;
+        for (const e of shown) {
+            if (e.localName === 'ytd-continuation-item-renderer') { late.push(e); continue; }
+            if (wide(e)) { if (n % many) late.push(e); else out.push(e); continue; }
+            out.push(e);
+            if (++n % many === 0) for (let i = late.length; i--;) if (late[i].localName !== 'ytd-continuation-item-renderer') out.push(...late.splice(i, 1));
+        }
+        const end = late.sort((a, b) => (a.localName === 'ytd-continuation-item-renderer') - (b.localName === 'ytd-continuation-item-renderer'));
+        out.push(...end);
+        const plain = out.every((e, i) => e === shown[i]);
+        if (plain && !grid.hasAttribute(ORDER)) return;
+        grid.toggleAttribute(ORDER, !plain);
+        out.forEach((e, i) => { const o = plain ? '' : String(i + 1); if (e.style.order !== o) e.style.order = o; });
+    };
+    if (window === window.top) {
+        let next = 0, last = '';
+        const gaps = () => {
+            if (document.hidden) return;
+            for (const g of document.querySelectorAll('ytd-rich-grid-renderer>#contents')) {
+                if (!g.offsetWidth) continue;
+                // Only when something has changed.
+                const now = [g.childElementCount, g.clientWidth, g.querySelectorAll('ytd-rich-item-renderer').length, g.querySelectorAll(AD).length, g.offsetHeight].join();
+                if (now === g.tsugiWas) continue;
+                fill(g);
+                g.tsugiWas = [g.childElementCount, g.clientWidth, g.querySelectorAll('ytd-rich-item-renderer').length, g.querySelectorAll(AD).length, g.offsetHeight].join();
+            }
+        };
+        setInterval(gaps, 400);
+        addEventListener('resize', () => later(gaps, 150));
+    }
+
     // ---- "Watch this in the app" ----
     // Known by what they say and where they stand, because YouTube's own names for them change.
     // What Tsugi hides can come back as something else, so each is looked at again every time.

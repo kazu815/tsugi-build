@@ -15,6 +15,24 @@ final class SplitTests: XCTestCase {
     }
     private func panes(_ app: XCUIApplication) -> [CGRect] { app.descendants(matching: .any).matching(identifier: "panehead").allElementsBoundByIndex.map(\.frame).sorted { ($0.minX, $0.minY) < ($1.minX, $1.minY) } }
 
+    /// Waits for as many panes, for up to 20 seconds: this Mac may be slow.
+    private func split(_ app: XCUIApplication, _ n: Int, _ note: String) {
+        for _ in 0..<20 where panes(app).count != n { sleep(1) }
+        XCTAssertEqual(panes(app).count, n, note)
+        sleep(3)
+    }
+    /// Every page is as wide as its pane, and no mark for a drop is left on any.
+    private func filled(_ app: XCUIApplication, _ note: String) {
+        XCTAssertFalse(app.descendants(matching: .any)["landing"].exists, "\(note): the mark for the drop goes once it has landed")
+        let heads = panes(app), pages = app.webViews.allElementsBoundByIndex.map(\.frame).filter { $0.width > 100 }
+        print("filled", note, heads, pages)
+        for p in pages {
+            guard let h = heads.min(by: { abs($0.midX - p.midX) + abs($0.minY - p.minY) < abs($1.midX - p.midX) + abs($1.minY - p.minY) }) else { continue }
+            XCTAssertEqual(p.width, h.width, accuracy: 6, note)
+            XCTAssertEqual(p.minX, h.minX, accuracy: 6, note)
+        }
+    }
+
     /// A tab from the row to the right, another one under it, and a line pulled.
     func test1DragATabBeside() {
         let app = start("strip")
@@ -22,17 +40,18 @@ final class SplitTests: XCTestCase {
         XCTAssertTrue(strip.waitForExistence(timeout: 30))
         sleep(6)
         func carry(_ x: Double, to: CGVector) {
-            strip.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)).press(forDuration: 0.9, thenDragTo: app.coordinate(withNormalizedOffset: to), withVelocity: 500, thenHoldForDuration: 0.7)
+            strip.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.5)).press(forDuration: 1.3, thenDragTo: app.coordinate(withNormalizedOffset: to), withVelocity: 400, thenHoldForDuration: 1.2)
             sleep(2)
         }
         carry(0.06, to: CGVector(dx: 0.93, dy: 0.6))
-        XCTAssertEqual(panes(app).count, 2)
-        XCTAssertFalse(app.descendants(matching: .any)["landing"].exists, "the mark for the drop goes once it has landed")
+        split(app, 2, "from the row")
+        filled(app, "two from the row")
         shot("split-2")
         XCTAssertTrue(app.descendants(matching: .any)["joint"].exists, "those that share the screen are one plate")
         carry(0.85, to: CGVector(dx: 0.8, dy: 0.93))
+        split(app, 3, "a third from the row")
+        filled(app, "three from the row")
         let three = panes(app)
-        XCTAssertEqual(three.count, 3)
         XCTAssertEqual(three.filter { $0.minX > app.frame.midX - 20 }.count, 2, "the right side is cut in two")
         shot("split-3")
         let grip = app.descendants(matching: .any).matching(identifier: "grip").firstMatch
@@ -40,6 +59,7 @@ final class SplitTests: XCTestCase {
         grip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.33, dy: 0.5)))
         sleep(2)
         XCTAssertLessThan(panes(app)[0].width, before - 80)
+        filled(app, "the line pulled")
         shot("split-pulled")
         // A new tab has the whole screen, and the others come back as they stood.
         let kept = panes(app)
@@ -68,7 +88,8 @@ final class SplitTests: XCTestCase {
     func test3FourAndTheSameSiteTwice() {
         let app = start("split4")
         sleep(16)
-        XCTAssertEqual(panes(app).count, 4)
+        split(app, 4, "four")
+        filled(app, "four")
         shot("split-4")
     }
 
@@ -118,16 +139,18 @@ final class SplitTests: XCTestCase {
         XCTAssertLessThan(rail.frame.width, 80)
         beside("shut")
         shot("rail-shut")
-        rail.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).press(forDuration: 0.9, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.6)), withVelocity: 500, thenHoldForDuration: 0.7)
-        sleep(3)
-        XCTAssertEqual(panes(app).count, 2)
+        rail.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).press(forDuration: 1.3, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.6)), withVelocity: 400, thenHoldForDuration: 1.2)
+        split(app, 2, "from the column")
+        filled(app, "two from the column")
         beside("split")
         shot("rail-split")
         XCUIDevice.shared.orientation = .portrait
         sleep(3)
         beside("upright")
+        filled(app, "upright")
         app.buttons["railtoggle"].firstMatch.tap()
-        sleep(2)
+        sleep(4)
+        filled(app, "the column opened")
         shot("rail-upright")
     }
 

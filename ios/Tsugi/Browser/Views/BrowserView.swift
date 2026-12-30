@@ -19,6 +19,8 @@ struct BrowserView: View {
     @FocusState private var typing: Bool
     @State private var sideways = false
     @AppStorage(Wish.side) private var column = false
+    @AppStorage(Wish.roof) private var dynamic = true
+    @State private var ledge = 0.0
     @AppStorage(Wish.sideOpen) private var columnOpen = true
 
     struct Falling: Identifiable { let id = UUID(); var image: UIImage?; var frame: CGRect }
@@ -32,11 +34,12 @@ struct BrowserView: View {
                     if !browser.bare {
                         Bar(panel: $panel, typing: $typing, text: $text, falling: $falling, width: space.size.width, tabs: side.width == 0)
                             .opacity(Tear.shared.on ? 0 : 1)
+                            .onGeometryChange(for: Double.self, of: { $0.size.height }) { ledge = $0 }
                             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { Tear.shared.zone = CGRect(x: 0, y: 0, width: $0.width, height: $0.maxY) }
                             .transition(.identity)
                     }
                     ZStack(alignment: .topLeading) {
-                        content(side.width > 0 ? space.size.width - side.taken : nil)
+                        content(side.width > 0 ? space.size.width - side.taken : nil, dynamic && !browser.bare && ledge > 0 ? ledge + space.safeAreaInsets.top : 0)
                             .frame(maxWidth: .infinity, maxHeight: .infinity).padding(.leading, side.taken)
                         // Opened over the page, a tap beside it shuts it.
                         if side.over { Color.black.opacity(Theme.skin == .lumen ? 0.12 : 0.25).ignoresSafeArea(edges: .bottom).onTapGesture { withAnimation(.spring(duration: 0.38, bounce: 0.12)) { columnOpen = false } }.transition(.opacity).accessibilityHidden(true) }
@@ -56,7 +59,10 @@ struct BrowserView: View {
                 Torn().ignoresSafeArea()
                 TearHands().allowsHitTesting(false)
                 Notices()
+                if Bed.shared.stage == nil { VStack { Spacer(); Gauge() }.padding(.bottom, 40).frame(maxWidth: .infinity) }
+                if let t = Bed.shared.stage { BedView(tab: t).id(t.id).transition(.opacity) }
                 if let q = browser.question { Asking(question: q).id(q.id) }
+                if let a = PasskeyDesk.shared.ask { PasskeySheet(ask: a).id(a.id) }
                 if let w = Hand.shared.wanted { HandOver(wanted: w, flat: flat).id(w.id) }
             }
             .animation(.spring(duration: 0.42, bounce: 0.14), value: browser.overview)
@@ -65,14 +71,16 @@ struct BrowserView: View {
             .onChange(of: flat, initial: true) { sideways = flat }
         }
         .ignoresSafeArea(.keyboard)
+        .modifier(Naming(browser: browser))
         .foregroundStyle(Theme.text)
         .environment(browser)
         .onChange(of: typing) { if !typing { browser.typing = false } }
         .onChange(of: browser.current) { panel = nil; typing = false }
         .onChange(of: phase) {
             switch phase {
-            case .active: browser.returned()
+            case .active: browser.returned(); Bed.shared.away(false)
             case .inactive: browser.leaving()
+            case .background: Bed.shared.away(true)
             default: break
             }
         }
@@ -106,7 +114,7 @@ struct BrowserView: View {
 
     // MARK: The page
 
-    private func content(_ room: Double?) -> some View { PanesView(room: room) { text = ""; browser.typing = true; typing = true } }
+    private func content(_ room: Double?, _ roof: Double) -> some View { PanesView(room: room, roof: roof) { text = ""; browser.typing = true; typing = true } }
 
     /// Where the bar went: two short lines at the upper borders. A sweep from there brings it back,
     /// a tap does, too.
@@ -199,6 +207,7 @@ struct BrowserView: View {
             Memory.shared.change(tab.site) { $0.mobile = $0.mobile == true ? nil : true }
             tab.reload()
         case .bare: Tear.shared.alone()
+        case .bed: Bed.shared.toggle()
         case .library: page = .library
         case .settings: page = .settings
         case .signer: browser.signer = true

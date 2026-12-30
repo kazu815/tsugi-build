@@ -64,9 +64,15 @@ final class Tab: NSObject, Identifiable {
     var picking = false
     var picked: String?
     var translated = false
+    /// The page has a field for a code that was sent.
+    private(set) var asksCode = false
     var readable = false
     /// Silenced by the person, whatever plays in it.
     var hushed = false
+    /// How loud, against the iPad's own volume.
+    private(set) var loud = 1.0
+    /// The slider for it is out.
+    var tuning = false
     var rapid: Rapid?
     /// Draws the change from one page to the next.
     @ObservationIgnored private(set) lazy var turner = Turner(self)
@@ -86,6 +92,8 @@ final class Tab: NSObject, Identifiable {
     @ObservationIgnored private var watching: [NSKeyValueObservation] = []
     /// The name of the event page.js speaks to shield.js with. The page never learns it.
     @ObservationIgnored private let key = "k" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
+    /// The same for passkey.js and passline.js.
+    @ObservationIgnored private let pass = "p" + UUID().uuidString.replacingOccurrences(of: "-", with: "")
     @ObservationIgnored private var touched: (href: String, at: Date)?
     /// A small window with this page's film really stands.
     @ObservationIgnored var floats = false
@@ -104,8 +112,23 @@ final class Tab: NSObject, Identifiable {
     /// Where the last finger came down on the page.
     @ObservationIgnored var touch = CGPoint.zero
     @ObservationIgnored private var pace: Double?
+    /// How far the page reaches up behind the bar, and its colour there.
+    @ObservationIgnored var lift = 0.0 { didSet { if lift != oldValue { tasteSoon() } } }
+    private(set) var roof: Roof?
+    @ObservationIgnored private var tasting: Task<Void, Never>?
     @ObservationIgnored private var sizing = 0
     @ObservationIgnored private var narrow = false
+    /// The room the page has on the screen; its own sheet may be larger.
+    @ObservationIgnored private var room = CGSize.zero
+    /// How often in a row the page didn't answer, and since when.
+    @ObservationIgnored private var mute: Date?
+    @ObservationIgnored private var asking = false
+    @ObservationIgnored private var retried: URL?
+    /// Where the page is on its way to, and since when. None: it can't simply be asked for again.
+    @ObservationIgnored private var aim: URL?
+    @ObservationIgnored private var began: Date?
+    @ObservationIgnored private var curing: Task<Void, Never>?
+    @ObservationIgnored private var cured: [Date] = []
     /// Magnified by the person: not undone while they look.
     @ObservationIgnored private var pinched = false
     @ObservationIgnored private var dialogs = 0
@@ -163,7 +186,7 @@ final class Tab: NSObject, Identifiable {
         // A window's settings come with its opener's line to the app. Each tab gets its own.
         c.userContentController = WKUserContentController()
         c.userContentController.addScriptMessageHandler(Ear(tab: self), contentWorld: .tsugi, name: "tsugi")
-        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 1000, height: 1000), configuration: c)
+        let web = PageView(frame: CGRect(x: 0, y: 0, width: 1000, height: 1000), configuration: c)
         web.navigationDelegate = self
         web.uiDelegate = self
         web.isFindInteractionEnabled = true
@@ -181,6 +204,7 @@ final class Tab: NSObject, Identifiable {
             web.observe(\.canGoForward) { [weak self] w, _ in MainActor.assumeIsolated { self?.canForward = w.canGoForward } },
             web.observe(\.hasOnlySecureContent) { [weak self] w, _ in MainActor.assumeIsolated { self?.secure = w.hasOnlySecureContent && w.url?.scheme == "https" } },
             web.observe(\.title) { [weak self] w, _ in MainActor.assumeIsolated { self?.named(w) } },
+            web.scrollView.observe(\.contentOffset) { [weak self] _, _ in MainActor.assumeIsolated { self?.tasteSoon() } },
             web.observe(\.url) { [weak self] w, _ in MainActor.assumeIsolated { self?.moved(w) } },
         ]
         self.web = web
@@ -214,6 +238,7 @@ final class Tab: NSObject, Identifiable {
         web.overrideUserInterfaceStyle = Look.shared.scheme == .light ? .light : .dark
         web.backgroundColor = UIColor(Theme.bottom)
         web.underPageBackgroundColor = UIColor(Theme.bottom)
+        tasteSoon()
         web.scrollView.refreshControl?.tintColor = UIColor(Theme.gold)
     }
 
@@ -306,10 +331,16 @@ final class Tab: NSObject, Identifiable {
         }
         add(Shield.shared.script("video.js"), .tsugi)
         add(Shield.shared.script("rapid.js"), .tsugi)
+        add(Shield.shared.script("watch.js"), .tsugi, all: false)
+        // WebKit makes only the words larger where it finds a page small. Then they no longer fit.
+        add("document.documentElement?.style.setProperty('-webkit-text-size-adjust','100%','important')", .tsugi)
         if s.dark ?? UserDefaults.standard.bool(forKey: "browser.dark") {
             add(Shield.shared.script("third/darkreader.js") + "\n;" + Shield.shared.script("dark.js"), .tsugi)
         }
-        if site == "youtube.com", Wish.on(Wish.tube, true) { add(Shield.shared.script("tube.js"), .tsugi, all: false) }
+        if site == "youtube.com", Wish.on(Wish.tube, true) { add("globalThis.tsugiPip = \(Wish.on(Wish.pip, true));", .tsugi, all: false); add(Shield.shared.script("tube.js"), .tsugi, all: false) }
+        if url?.scheme == "https", !MailDesk.shared.boxes.isEmpty { add(Shield.shared.script("code.js"), .tsugi, all: false) }
+        let pass = ShieldCore.json(["key": pass])
+        for (file, world) in [("passkey.js", WKContentWorld.page), ("passline.js", .tsugi)] { add(Shield.shared.script(file).replacingOccurrences(of: "/*PASS*/{}", with: pass), world, all: false) }
         guard level != .off, let core = Shield.shared.core else { return }
         for r in Shield.shared.rules { c.add(r) }
         let conf = ShieldCore.json(["key": key, "level": level.rawValue, "allowed": s.allowed, "site": site, "hide": s.hidden] as [String: Any])
@@ -394,6 +425,10 @@ final class Tab: NSObject, Identifiable {
                 _ = try? await web?.evaluateJavaScript(String(decoding: data, as: UTF8.self) + "\n;0", in: frame, contentWorld: .page)
             }
             return ["blocked": v.blocked]
+        case "code":
+            if frame.isMainFrame { withAnimation(.spring(duration: 0.35)) { asksCode = m["on"] as? Bool ?? false } }
+        case "passkey":
+            return await PasskeyDesk.shared.hear(m, from: frame, in: self)
         case "window":
             if m["touched"] as? Bool == true, let to = (m["to"] as? String).flatMap(URL.init(string:)) { stopped(to, "elsewhere") }
         case "wall":
@@ -426,12 +461,20 @@ final class Tab: NSObject, Identifiable {
                 return nil
             }
             return secret ? pace : Memory.shared.site(site).pace ?? 1
+        case "film":
+            // Whichever frame it came from: only numbers count.
+            let n = min(9, max(0, (m["n"] as? NSNumber)?.intValue ?? 0))
+            Diary.shared.note(m["went"] as? Bool == true ? .filmWent : m["gave"] as? Bool == true ? .filmStayed : .film, n)
+        case "pictures":
+            guard frame.isMainFrame else { return nil }
+            missed(min(99, max(0, (m["n"] as? NSNumber)?.intValue ?? 0)), (m["one"] as? String).flatMap(URL.init(string:)))
         case "live":
             if web?.window != nil { browser.say(Notice(kind: .word, words: "ライブに追いつきました。1倍に戻します")) }
         case "frame":
             if frame.isMainFrame { frames = [] }
             if frames.count < 60 { frames.append(frame) }
             if hushed { await call("tsugiVideo.mute(true)", in: frame) }
+            if loud < 1 { await call("tsugiVideo.level(\(loud))", in: frame) }
             if browser.follows(self) { await call("tsugiVideo.mix('ambient')", in: frame) }
         case "start":
             // youtube.js: the video that was chosen stands still, because it came too late after the
@@ -461,6 +504,43 @@ final class Tab: NSObject, Identifiable {
     func video(_ call: String) async -> Any? {
         try? await web?.callAsyncJavaScript("return await tsugiVideo.\(call)", arguments: [:], in: stage, contentWorld: .tsugi)
     }
+
+    /// The film alone fills the page, or everything is as before. The picture's size, nil without a film.
+    func bed(_ on: Bool) async -> CGSize? {
+        guard on, let got = await video("bed(true)") as? [NSNumber], got.count == 4 else {
+            for f in frames { _ = await call("tsugiVideo.bed(false)", in: f) }
+            return nil
+        }
+        // In a frame: that frame fills the one around it, and so on up to the page.
+        var size = (got[2].doubleValue, got[3].doubleValue), here = stage
+        for _ in 0..<4 {
+            guard let f = here, !f.isMainFrame else { break }
+            here = nil
+            for other in frames where other != f {
+                if let up = await call("tsugiVideo.bedFrame(\(size.0),\(size.1))", in: other) as? [NSNumber], up.count == 2 { (size, here) = ((up[0].doubleValue, up[1].doubleValue), other); break }
+            }
+        }
+        return CGSize(width: got[0].doubleValue, height: got[1].doubleValue)
+    }
+
+    /// The page goes back to its place among the others.
+    func back(to old: UIView?) {
+        stand = old
+        web?.removeFromSuperview()
+        made += 1
+    }
+
+    /// What YouTube shows beside the film.
+    func near() async -> [Bed.Near] {
+        guard site == "youtube.com", let got = try? await web?.callAsyncJavaScript("return globalThis.tsugiNear ? tsugiNear.list() : []", arguments: [:], in: nil, contentWorld: .tsugi) as? [[String: Any]] else { return [] }
+        return got.compactMap { d in
+            guard let id = d["id"] as? String, id.wholeMatch(of: #/[\w-]{6,20}/#) != nil, let title = d["title"] as? String else { return nil }
+            return Bed.Near(id: id, title: String(title.prefix(200)), by: "", length: d["length"] as? String ?? "", picture: URL(string: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg"))
+        }
+    }
+    func play(near id: String) async { _ = try? await web?.callAsyncJavaScript("tsugiNear.go(id)", arguments: ["id": id], in: nil, contentWorld: .tsugi) }
+
+    func code(_ code: String) async -> Bool { await call("globalThis.tsugiCode ? tsugiCode.fill(\(ShieldCore.json(code))) : false", in: nil) as? Bool ?? false }
 
     /// For when nothing may wait for the answer.
     func ask(_ call: String) { web?.callAsyncJavaScript("return await tsugiVideo.\(call)", arguments: [:], in: stage, in: .tsugi) { _ in } }
@@ -507,28 +587,70 @@ final class Tab: NSObject, Identifiable {
 
     // MARK: Sharing the screen
 
-    /// Gives the page a new size once, and makes it fit: all of its width is to be seen, whatever it
-    /// was made for. What was being read stays in sight.
-    func resize(_ size: CGSize, narrow: Bool) async {
-        guard let web, size.width > 0, web.bounds.size != size || narrow != self.narrow else { return }
+    // One rule for every pane: a page is laid out on a sheet that is as wide as it needs, and the
+    // sheet is shown smaller, once, as a whole. So words, pictures and buttons keep to each other
+    // exactly as on a whole screen. WebKit's own ways to make a page smaller (its magnification, the
+    // page's zoom, larger words on a small page) never come on top of it.
+
+    /// Below this, sites for computers begin to push their parts over each other.
+    private var least: Double {
+        if Memory.shared.site(site).mobile == true { return 320 }
+        return switch site { case "youtube.com": 900; case "pixiv.net": 1000; default: 768 }
+    }
+    private static let broadest = 1400.0
+    /// What pages of a site turned out to need, and those that are wider than any sheet.
+    private static var needs: [String: Double] = [:]
+    private static var elastic: Set<String> = []
+
+    /// The sheet for a room of this size.
+    func sheet(for room: CGSize, narrow: Bool) -> CGSize {
+        guard narrow, room.width > 0 else { return room }
+        let w = max(room.width, min(Self.broadest, max(least, Self.needs[host] ?? 0))).rounded()
+        return CGSize(width: w, height: (room.height * w / room.width).rounded())
+    }
+
+    /// Points of the sheet to one of the screen.
+    var grain: Double { narrow && room.width > 0 ? (web.map { Double($0.bounds.width) } ?? room.width) / room.width : 1 }
+
+    /// For a page that isn't on screen yet.
+    func place(_ room: CGSize, narrow: Bool) {
+        (self.room, self.narrow) = (room, narrow)
+        web?.bounds.size = sheet(for: room, narrow: narrow)
+    }
+
+    private func spread() {
+        // Elsewhere for a while (watching lying down) it has the size of that place.
+        guard let web, room.width > 0, stand == nil || web.superview === stand else { return }
+        let new = sheet(for: room, narrow: narrow)
+        guard web.bounds.size != new else { return }
+        web.bounds.size = new
+        stand?.setNeedsLayout()
+        stand?.layoutIfNeeded()
+    }
+
+    /// Gives the page a new size once. What was being read stays in sight.
+    func resize(_ room: CGSize, narrow: Bool) async {
+        guard let web, room.width > 0, room != self.room || narrow != self.narrow || web.bounds.size != sheet(for: room, narrow: narrow) else { return }
         sizing += 1
         let mine = sizing, turn = !narrow && !self.narrow
-        let wide = web.bounds.width != size.width || narrow != self.narrow
-        self.narrow = narrow
-        if !wide || empty { web.bounds.size = size; return }
+        (self.room, self.narrow) = (room, narrow)
+        if web.bounds.width == sheet(for: room, narrow: narrow).width || empty { return spread() }
         // Turning the iPad is WebKit's own business, but for the magnification that it keeps.
         if turn {
             let s = web.scrollView, close = s.zoomScale > s.minimumZoomScale * 1.02
-            web.bounds.size = size
+            spread()
             if !close { try? await Task.sleep(for: .milliseconds(300)); if mine == sizing { whole() } }
             return
         }
-        await within(0.2) { await self.tool("keep()") }
+        await within(0.2) { await self.tool("keep()") as? Bool }
         guard mine == sizing else { return }
-        web.bounds.size = size
+        spread()
         pinched = false
+        try? await Task.sleep(for: .milliseconds(140))
+        guard mine == sizing else { return }
+        whole()
         await fit()
-        if mine == sizing { await within(0.3) { await self.tool("settle()") } }
+        if mine == sizing { await within(0.3) { await self.tool("settle()") as? Bool } }
         if narrow { await refit([700, 1500]) } else { try? await Task.sleep(for: .milliseconds(400)); if mine == sizing { whole() } }
     }
 
@@ -539,29 +661,36 @@ final class Tab: NSObject, Identifiable {
         guard let web, web.bounds.width > 0 else { return 1 }
         let s = web.scrollView
         if !pinched, !s.isZooming, s.zoomScale > s.minimumZoomScale * 1.002 { s.setZoomScale(s.minimumZoomScale, animated: false) }
-        // What sticks out even so.
-        return pinched || s.isZooming ? 1 : Double(s.contentSize.width / web.bounds.width)
+        // How much wider the page is than its sheet. Shown smaller by WebKit it fills it exactly.
+        return pinched || s.isZooming ? 1 : max(Double(s.contentSize.width / web.bounds.width), s.zoomScale < 0.99 ? Double(1 / s.zoomScale) : 1)
     }
     @objc private func pinch(_ g: UIGestureRecognizer) { if g.state == .began { pinched = true } }
 
-    /// `anew`: from the size the person chose for this site. Otherwise it only gets smaller, if need be.
-    func fit(anew: Bool = true) async {
-        guard let web else { return }
-        let mine = sizing
-        var z = anew ? Memory.shared.site(site).zoom ?? 1 : web.pageZoom
-        if web.pageZoom != z { web.pageZoom = z }
-        whole()
-        guard narrow else { return }
-        for _ in 0..<3 {
-            try? await Task.sleep(for: .milliseconds(140))
-            guard mine == sizing, !pinched, let m = await tool("fit()") as? [String: Any],
-                  let have = (m["have"] as? NSNumber)?.doubleValue, let need = (m["need"] as? NSNumber)?.doubleValue, mine == sizing, have > 0 else { return }
-            let over = max(need / have, whole())
-            guard over > 1.02, z > 0.3 else { return }
-            z = max(0.3, z / over)
-            web.pageZoom = z
+    /// Looks whether the page needs a wider sheet, and gives it one. Pages that are always a bit
+    /// wider than what they get keep the first.
+    private func fit() async {
+        let mine = sizing, at = host
+        guard let web, narrow, !Self.elastic.contains(at), web.pageZoom <= 1.01 else { return }
+        let first = Self.needs[at]
+        var before = 0.0
+        for turn in 0..<6 {
+            guard mine == sizing, !pinched, host == at, let m = await tool("fit()") as? [String: Any],
+                  let have = (m["have"] as? NSNumber)?.doubleValue, let need = (m["need"] as? NSNumber)?.doubleValue, mine == sizing, host == at, have > 0 else { return }
+            var over = max(need / have, whole())
+            let was = Double(web.bounds.width), tight = over <= 1.02 && m["tight"] as? Bool == true
+            if tight { over = 1.1 }
+            guard over > 1.02 else { return }
+            if turn > 0, !tight, over > before - 0.01 || turn == 5 {
+                Self.needs[at] = first
+                Self.elastic.insert(at)
+                return spread()
+            }
+            guard was < Self.broadest - 1 else { return }
+            before = over
+            Self.needs[at] = min(Self.broadest, (was * over).rounded(.up))
+            spread()
+            try? await Task.sleep(for: .milliseconds(200))
         }
-        whole()
     }
 
     /// Pages that put themselves together piece by piece are looked at again.
@@ -570,17 +699,19 @@ final class Tab: NSObject, Identifiable {
         for w in waits {
             try? await Task.sleep(for: .milliseconds(w))
             guard mine == sizing, narrow, !pinched else { return }
-            await fit(anew: false)
+            whole()
+            await fit()
         }
     }
 
     /// A page that hangs doesn't hold up the screen.
-    private func within(_ seconds: Double, _ work: @escaping @MainActor () async -> Void) async {
-        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+    @discardableResult
+    func within<T: Sendable>(_ seconds: Double, _ work: @escaping @MainActor () async -> T?) async -> T? {
+        await withCheckedContinuation { (done: CheckedContinuation<T?, Never>) in
             var open = true
-            let end = { @MainActor in if open { open = false; done.resume() } }
-            Task { @MainActor in await work(); end() }
-            Task { @MainActor in try? await Task.sleep(for: .seconds(seconds)); end() }
+            let end: @MainActor (T?) -> Void = { value in if open { open = false; done.resume(returning: value) } }
+            Task { @MainActor in end(await work()) }
+            Task { @MainActor in try? await Task.sleep(for: .seconds(seconds)); end(nil) }
         }
     }
 
@@ -596,6 +727,20 @@ final class Tab: NSObject, Identifiable {
         guard icon == nil, !host.isEmpty, let offers = await tool("icons()") as? [String], self.host == host else { return }
         let found = await Icons.shared.find(host, offers, keep: !secret)
         if self.host == host, let found { icon = found }
+    }
+
+    /// False where the page's sound can't be made quieter.
+    @discardableResult
+    func level(_ x: Double) async -> Bool {
+        loud = min(1, max(0, x))
+        if (loud == 0) != hushed { hush(loud == 0) }
+        return await levels()
+    }
+    /// Whether that works for what plays here.
+    func levels() async -> Bool {
+        var did = false
+        for f in frames { if await call("tsugiVideo.level(\(max(0.01, loud)))", in: f) as? Bool == true { did = true } }
+        return did
     }
 
     func hush(_ on: Bool) {
@@ -656,8 +801,34 @@ final class Tab: NSObject, Identifiable {
         guard let web, web.bounds.width > 10, url != nil else { return }
         let c = WKSnapshotConfiguration()
         c.snapshotWidth = 520
+        let lift = lift * grain
+        if lift > 0 { c.rect = CGRect(x: 0, y: lift, width: web.bounds.width, height: web.bounds.height - lift) }
         c.afterScreenUpdates = false
         if let image = try? await web.takeSnapshot(configuration: c) { picture = image }
+    }
+}
+
+extension Tab {
+    /// Once the page stands still. While it moves, the blur alone shows its colours.
+    func tasteSoon() {
+        guard lift > 0, tasting == nil else { return }
+        tasting = Task { [weak self] in
+            repeat { try? await Task.sleep(for: .milliseconds(350)) } while self?.web?.scrollView.isDragging == true || self?.web?.scrollView.isDecelerating == true
+            await self?.taste()
+            self?.tasting = nil
+        }
+    }
+
+    /// At the top of a page there is nothing of it behind the bar yet: its upper edge goes on there.
+    private func taste() async {
+        let lift = lift * grain
+        guard let web, lift > 0, web.window != nil, web.url != nil, web.bounds.width > 20, web.bounds.height > lift + 20 else { return }
+        let top = web.scrollView.contentOffset.y <= -lift + 2, c = WKSnapshotConfiguration()
+        c.rect = CGRect(x: 0, y: top ? lift : 0, width: web.bounds.width, height: top ? 8 : lift)
+        c.afterScreenUpdates = false
+        guard let image = try? await web.takeSnapshot(configuration: c), self.web === web, let r = Roof(image) else { return }
+        if roof != r { roof = r }
+        web.underPageBackgroundColor = top ? r.color : UIColor(Theme.bottom)
     }
 }
 
@@ -720,6 +891,7 @@ extension Tab: WKNavigationDelegate {
         preferences.preferredContentMode = s.mobile == true ? .mobile : s.mobile == false ? .desktop : .recommended
         web.pageZoom = s.zoom ?? 1
         if kind != "back", !same(to, web.url) { turner.leaving() }
+        aim = to.scheme == "https" && (action.request.httpMethod ?? "GET") == "GET" ? to : nil
         return (.allow, preferences)
     }
 
@@ -756,14 +928,18 @@ extension Tab: WKNavigationDelegate {
 
     func webView(_ web: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         underway = true
+        began = .now
         trouble = nil
     }
 
     func webView(_ web: WKWebView, didCommit navigation: WKNavigation!) {
         underway = false
+        began = nil
         own = nil
         waiting = nil
         pinched = false
+        retried = nil
+        asksCode = false
         turner.landed = true
         web.scrollView.bounces = true
         (tally, wall, thin, translated, readable, picking, picked) = ([:], false, false, false, false, false, nil)
@@ -773,16 +949,19 @@ extension Tab: WKNavigationDelegate {
         let was = host
         url = web.url ?? url
         if host != was || icon == nil { icon = secret ? nil : Icons.shared.known(host) }
+        if narrow { spread() }
         if !secret, let url { Memory.shared.visited(url, web.title ?? "") }
         browser.keepSoon()
     }
 
     func webView(_ web: WKWebView, didFinish navigation: WKNavigation!) {
+        tasteSoon()
+        Task { try? await Task.sleep(for: .seconds(1.5)); tasteSoon() }
         Task {
             readable = await tool("readable()") as? Bool ?? false
             await look()
             // Some pages put themselves together after they have loaded.
-            if narrow { await fit(); await refit([1500, 2500]) }
+            if narrow { await refit([10, 1500, 2500]) }
         }
     }
 
@@ -791,6 +970,7 @@ extension Tab: WKNavigationDelegate {
 
     private func failed(_ error: Error) {
         underway = false
+        began = nil
         own = nil
         let e = error as NSError
         // Stopped by the person, by the shield or because it became a download.
@@ -810,6 +990,8 @@ extension Tab: WKNavigationDelegate {
     func webViewWebContentProcessDidTerminate(_ web: WKWebView) {
         playing = nil
         floats = false
+        mute = nil
+        Diary.shared.note(.ended)
         // iOS ends pages that need too much memory, most of all those nobody is looking at. Such a
         // one is loaded again when it's wanted; reloading all of them would only end the next.
         guard UIApplication.shared.applicationState == .active, browser.seen.contains(where: { $0 === self }) else { ended = true; return }
@@ -831,9 +1013,79 @@ extension Tab: WKNavigationDelegate {
         if ended { return revive() }
         // Taken from its place by one that has gone.
         if web.window == nil { made += 1 }
+        listen()
+        if let since = began, since < .now - 12, underway, web.isLoading, let aim, retried != aim { retried = aim; fetchAnew(aim, since) }
         guard web.url == nil, !web.isLoading, let url, url.scheme != "about" else { idle = 0; return }
         idle += 1
         if idle == 2 { load(url) } else if idle > 4 { idle = 0; waiting = nil; trouble = "ページを開けませんでした。" }
+    }
+
+    /// The page has been awaited for long. If its server answers the iPad, the fault is in here.
+    private func fetchAnew(_ aim: URL, _ since: Date) {
+        Task {
+            guard let host = aim.host(), let door = URL(string: "https://\(host)/favicon.ico"), await Wire.answers(door), let web, underway, began == since else { return }
+            _ = await Wire.anew(web.configuration.websiteDataStore)
+            guard underway, began == since else { return }
+            Diary.shared.note(.page, Int(Date.now.timeIntervalSince(since)))
+            load(aim)
+        }
+    }
+
+    /// Back from the Home screen: what was asked before doesn't count.
+    func rouse() { (asking, mute) = (false, nil); if began != nil { began = .now } }
+
+    /// A page that is busy for ever takes no tap. WebKit waits for it without end; Tsugi makes
+    /// it anew. One that has put a question to the person is quiet for a good reason.
+    private func listen() {
+        if browser.question != nil || web?.isLoading == true { mute = nil; return }
+        if let since = mute {
+            guard since < .now - 40 else { return }
+            mute = nil
+            Diary.shared.note(.silent, Int(Date.now.timeIntervalSince(since)))
+            if ends.count < 3 { ends.append(.now); remake() }
+            return
+        }
+        guard !asking, let web else { return }
+        asking = true
+        let start = Date.now
+        // Answered or not, only the first two seconds count as prompt.
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            if asking, self.web === web, UIApplication.shared.applicationState == .active { mute = start }
+        }
+        web.evaluateJavaScript("1", in: nil, in: .tsugi) { [weak self] _ in
+            guard let self else { return }
+            if let since = mute, since < .now - 4 { Diary.shared.note(.silent, Int(Date.now.timeIntervalSince(since))) }
+            (asking, mute) = (false, nil)
+        }
+    }
+
+    private func remake() {
+        asleep = web?.interactionState as? Data
+        drop()
+        asking = false
+        Diary.shared.note(.renewed)
+        wake()
+    }
+
+    /// Pictures on the screen that don't come. First the page asks for them once more by itself;
+    /// this is called when that hasn't helped. 0: they are all there now.
+    private func missed(_ n: Int, _ one: URL?) {
+        if n == 0 { Diary.shared.note(.picturesCame); return }
+        guard curing == nil, let web, cured.count < 2 || cured[0] < .now - 600 else { return }
+        if let one {
+            // Refused by the shield, or broken at the site: nothing is wrong with the line.
+            guard one.scheme == "https", let page = web.url, Shield.shared.core?.check(one.absoluteString, on: page.absoluteString, as: "image").blocked != true else { return }
+        }
+        Diary.shared.note(.pictures, n)
+        curing = Task {
+            defer { curing = nil }
+            if let one { guard await Wire.answers(one, well: true) else { return } }
+            cured = (cured + [.now]).suffix(2)
+            guard self.web === web, await Wire.anew(web.configuration.websiteDataStore) else { return }
+            // A film that plays goes on; its pictures are asked for once more.
+            if playing?.playing == true { _ = try? await web.callAsyncJavaScript("return tsugiPictures()", arguments: [:], in: nil, contentWorld: .tsugi) } else { reload() }
+        }
     }
 }
 

@@ -46,7 +46,7 @@ PACE = [1]
 class Tab:
     def __init__(self, level="strong"):
         self.level, self.url, self.said, self.windows, self.touched, self.thin, self.tally, self.wall, self.moving = level, "", [], 0, None, False, {}, False, True
-        self.touched_at = 0; self.video = None; self.hits = 0; self.starts = 0; self.aimed = None; self.key = "k" + str(random.random())[2:]
+        self.touched_at = 0; self.video = None; self.hits = 0; self.starts = 0; self.aimed = None; self.log = []; self.key = "k" + str(random.random())[2:]
         self.ucm = WebKit.UserContentManager()
         if level != "off":
             for f in filters: self.ucm.add_filter(f)
@@ -66,7 +66,7 @@ class Tab:
         def add(text, world):
             a = (text, WebKit.UserContentInjectedFrames.ALL_FRAMES, WebKit.UserScriptInjectionTime.START)
             self.ucm.add_script(WebKit.UserScript.new_for_world(*a, world, None, None) if world else WebKit.UserScript.new(*a, None, None))
-        for f, w in (("page.js", None), ("shield.js", WORLD), ("youtube.js", WORLD), ("tube.js", WORLD), ("video.js", WORLD), ("rapid.js", WORLD)):
+        for f, w in (("page.js", None), ("shield.js", WORLD), ("youtube.js", WORLD), ("tube.js", WORLD), ("video.js", WORLD), ("rapid.js", WORLD), ("watch.js", WORLD)):
             add((scripts / f).read_text().replace("/*CONF*/{}", json.dumps(conf)).replace("/*DOUBLES*/[]", call("doubles", shield)), w)
         page = json.loads(call("page", shield, url))
         if page["script"]: add(page["script"], None)
@@ -108,6 +108,7 @@ class Tab:
         elif m["t"] == "rapid": self.hits += m["hits"]
         elif m["t"] == "aim": self.aimed = (m["x"], m["y"])
         elif m["t"] == "wall": self.wall = True
+        elif m["t"] in ("film", "pictures"): self.log.append(m)
         elif m["t"] == "count":
             for k, n in m["tally"].items(): self.tally[k] = self.tally.get(k, 0) + n
         reply.return_value(JSC.Value.new_from_json(value.get_context(), json.dumps(out)))

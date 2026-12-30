@@ -80,6 +80,7 @@ struct VideoDeck: View {
                 Button("10秒進む", systemImage: "goforward.10") { run("skip(10)") }
                 Spacer()
                 Button("繰り返す", systemImage: "repeat") { run("loop()") }.buttonStyle(Key(lit: p.loop))
+                Button("寝ながらモード", systemImage: "bed.double.fill") { Bed.shared.toggle() }.buttonStyle(Key(lit: Bed.shared.on))
                 Button("全画面", systemImage: "arrow.up.left.and.arrow.down.right") { run("full()") }
             }
             .labelStyle(.iconOnly)
@@ -269,7 +270,7 @@ struct Fitting<C: View>: View {
 }
 
 struct MenuPanel: View {
-    enum Act: CaseIterable { case mark, find, read, translate, dark, pick, mobile, bare, rapid, beside, library, settings, signer }
+    enum Act: CaseIterable { case mark, find, read, translate, dark, pick, mobile, bare, bed, rapid, beside, library, settings, signer }
     @Environment(Browser.self) private var browser
     @Environment(Model.self) private var model
     var tab: Tab
@@ -330,6 +331,7 @@ struct MenuPanel: View {
                     line(9, "新しいタブ", "plus") { close(); browser.open(nil) }
                     line(10, "プライベートタブ", "eyeglasses") { close(); browser.open(nil, secret: true) }
                     if !tab.empty { line(11, tab.rapid == nil ? "連打" : "連打をやめる", "bolt.fill") { act(.rapid) } }
+                    line(11, Bed.shared.on ? "寝ながらモードを終わる" : "寝ながらモード", "bed.double.fill", note: Bed.shared.on ? nil : "顔の向きに合わせる") { act(.bed) }
                     line(11, "画面を分ける", "rectangle.split.2x1", note: "最大4つ") { act(.beside) }
                     line(11, "ブックマーク・履歴・ダウンロード", "books.vertical") { act(.library) }
                     line(12, "ブラウザの設定", "gearshape") { act(.settings) }

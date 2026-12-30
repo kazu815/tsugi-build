@@ -1,0 +1,113 @@
+import Foundation
+import Observation
+
+/// What went wrong and what Tsugi did about it, kept on this iPad only: what kind of thing and when.
+/// No site, no address, no title. It leaves the iPad only if the person shares it.
+@MainActor @Observable
+final class Diary {
+    static let shared = Diary()
+
+    enum Kind: String, Codable {
+        case sheet, busy, silent, renewed, ended, film, filmWent, filmStayed, pictures, picturesCame, line, page, away
+    }
+    struct Entry: Codable, Identifiable {
+        var at: Date
+        var kind: Kind
+        var n: Int?
+        var id: Date { at }
+        var words: String {
+            let n = n ?? 0
+            return switch kind {
+            case .sheet: "透明な窓がかぶさっていたので外した"
+            case .busy: "画面が\(n)秒動けなかった"
+            case .silent: "ページが\(n)秒返事をしなかった"
+            case .renewed: "返事のないページを作り直した"
+            case .ended: "ページがiPadに終わらせられた"
+            case .film: "読み込みで止まった動画をつついた（\(n)回目）"
+            case .filmWent: "止まっていた動画が動き出した（\(n)回目のあと）"
+            case .filmStayed: "動画は止まったままだった"
+            case .pictures: "画像が\(n)枚届いていない"
+            case .picturesCame: "画像が届くようになった"
+            case .line: "通信をつなぎ直した（方法\(n)）"
+            case .page: "ページが\(n)秒来ないので、もう一度開いた"
+            case .away: "ホームなどから戻った（\(n)秒）"
+            }
+        }
+    }
+
+    private(set) var all: [Entry]
+    @ObservationIgnored private static let key = "browser.diary"
+    @ObservationIgnored private var left: Date?
+
+    private init() {
+        all = UserDefaults.standard.data(forKey: Self.key).flatMap { try? JSONDecoder().decode([Entry].self, from: $0) } ?? []
+        // It hung and never came back: the last start ended with it.
+        let stuck = UserDefaults.standard.integer(forKey: Pulse.key)
+        if stuck > 0 { UserDefaults.standard.removeObject(forKey: Pulse.key); note(.busy, stuck) }
+    }
+
+    func note(_ kind: Kind, _ n: Int? = nil) {
+        all = (all + [Entry(at: .now, kind: kind, n: n)]).suffix(300)
+        UserDefaults.standard.set(try? JSONEncoder().encode(all), forKey: Self.key)
+    }
+    func forget() { all = []; UserDefaults.standard.removeObject(forKey: Self.key) }
+
+    func leaving() { left = .now; Pulse.shared.on(false) }
+    func returned() {
+        if let left { note(.away, Int(Date.now.timeIntervalSince(left))) }
+        left = nil
+        Pulse.shared.on(true)
+    }
+
+    /// As text, to be shown to whoever repairs Tsugi.
+    var text: String {
+        let f = Date.FormatStyle(locale: Locale(identifier: "ja_JP")).month(.twoDigits).day(.twoDigits).hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits)
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        return "Tsugi \(version)\n" + all.map { "\($0.at.formatted(f))  \($0.words)" }.joined(separator: "\n")
+    }
+}
+
+/// Knocks at the main thread once a second and measures how long it takes to answer.
+final class Pulse: @unchecked Sendable {
+    static let shared = Pulse()
+    static let key = "browser.stuck"
+    private let queue = DispatchQueue(label: "tsugi.pulse")
+    private var timer: DispatchSourceTimer?
+    private var asked: DispatchTime?
+    private var turn = 0
+    private var told = false
+
+    func on(_ on: Bool) {
+        queue.async { [self] in
+            turn += 1
+            (asked, told) = (nil, false)
+            timer?.cancel()
+            timer = nil
+            guard on else { return }
+            let t = DispatchSource.makeTimerSource(queue: queue)
+            t.schedule(deadline: .now() + 1, repeating: 1)
+            t.setEventHandler { [weak self] in self?.knock() }
+            t.resume()
+            timer = t
+        }
+    }
+
+    private func knock() {
+        if let asked {
+            let late = Int(Double(DispatchTime.now().uptimeNanoseconds - asked.uptimeNanoseconds) / 1e9)
+            if late >= 4 { told = true; UserDefaults.standard.set(late, forKey: Self.key) }
+            return
+        }
+        let mine = turn, start = DispatchTime.now()
+        asked = start
+        DispatchQueue.main.async { [self] in
+            let late = Double(DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds) / 1e9
+            queue.async { [self] in
+                guard mine == turn else { return }
+                asked = nil
+                if told { told = false; UserDefaults.standard.removeObject(forKey: Self.key) }
+            }
+            if late >= 2 { MainActor.assumeIsolated { Diary.shared.note(.busy, Int(late.rounded())) } }
+        }
+    }
+}

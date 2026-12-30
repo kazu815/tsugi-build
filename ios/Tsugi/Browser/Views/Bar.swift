@@ -10,7 +10,9 @@ struct Bar: View {
     var width: Double
     /// The tabs stand here and not in a column.
     var tabs: Bool
+    @AppStorage(Wish.pip) private var pip = true
     private var wide: Bool { width > 620 }
+    @AppStorage(Wish.roof) private var dynamic = true
 
     var body: some View {
         if Theme.skin == .liquid { GlassEffectContainer(spacing: 4) { row(gap: 8) } } else { row(gap: wide ? 6 : 2) }
@@ -33,6 +35,12 @@ struct Bar: View {
                 Spacer(minLength: 0)
             } else {
                 if let p = tab?.playing, p.big {
+                    if pip, p.can, wide || p.small {
+                        Button(p.small ? "小窓から戻す" : "小窓にする", systemImage: p.small ? "pip.exit" : "pip.enter") { Task { await tab?.video("small()") } }
+                            .buttonStyle(Key()).accessibilityIdentifier("pip")
+                            .modifier(Still())
+                            .transition(.opacity.animation(.easeOut(duration: 0.25)))
+                    }
                     Button { toggle(.video) } label: {
                         HStack(spacing: 5) {
                             Image(systemName: p.small ? "pip.fill" : "play.rectangle.fill")
@@ -63,7 +71,20 @@ struct Bar: View {
         .padding(.horizontal, wide ? 14 : 6)
         .padding(.vertical, 7)
         .animation(.spring(duration: 0.38, bounce: 0.18), value: typing)
-        .background { Ledge(secret: browser.secret).ignoresSafeArea(edges: .top) }
+        .background {
+            if dynamic {
+                // It ends softly, a little below the bar, and touches stop at it.
+                GeometryReader { g in
+                    let up = g.frame(in: .global).minY, high = g.size.height + max(0, up)
+                    Veil(tabs: browser.upper, secret: browser.secret)
+                        .frame(height: high + 9)
+                        .mask { VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 16) } }
+                        .offset(y: -max(0, up))
+                        .allowsHitTesting(false)
+                }
+                Color.clear.contentShape(.rect).onTapGesture {}.accessibilityHidden(true)
+            } else { Ledge(secret: browser.secret).ignoresSafeArea(edges: .top) }
+        }
         .overlay(alignment: .bottom) { LoadingCrack(progress: tab?.progress ?? 0, active: tab?.loading == true).offset(y: 3) }
         .zIndex(2)
     }

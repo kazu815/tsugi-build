@@ -118,6 +118,17 @@ mod tests {
         judge(None, &m).r#do
     }
 
+    /// Passkeys rest on this: an ending that many share is nobody's own.
+    #[test]
+    fn shared_endings_belong_to_nobody() {
+        for shared in ["com", "co.jp", "github.io", "pages.dev", "vercel.app", "localhost", "net"] {
+            assert_eq!(site(&format!("https://x.{shared}/")), format!("x.{shared}"));
+        }
+        for own in ["pixiv.net", "example.co.jp", "me.github.io"] {
+            assert_eq!(site(&format!("https://x.{own}/")), own);
+        }
+    }
+
     #[test]
     fn sites() {
         assert_eq!(site("https://a.b.example.co.jp:8080/x"), "example.co.jp");

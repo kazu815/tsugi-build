@@ -151,10 +151,14 @@ struct Settings: View {
     @AppStorage(Wish.engine) private var engine = SearchEngine.google.rawValue
     @AppStorage(Wish.autoplay) private var autoplay = false
     @AppStorage(Wish.tube) private var tube = true
-    @AppStorage(Wish.small) private var small = true
+    @AppStorage(Wish.pip) private var pip = true
     @AppStorage(Wish.restore) private var restore = true
+    @State private var diary = false
     @AppStorage(Wish.mix) private var mix = true
     @AppStorage(Wish.side) private var side = false
+    @AppStorage(Wish.roof) private var dynamic = true
+    @AppStorage(Wish.near) private var near = true
+    @AppStorage(Wish.tongue) private var tongue = true
     @AppStorage("browser.dark") private var dark = false
     @State private var clearing = false
     @State private var cleared = false
@@ -184,12 +188,21 @@ struct Settings: View {
                 Picker("検索に使うサイト", selection: $engine) { ForEach(SearchEngine.allCases) { Text($0.name).tag($0.rawValue) } }.pickerStyle(.menu)
             }
             section("動画") {
-                Toggle("アプリを離れたら小窓で続ける", isOn: $small).onChange(of: small) { Floating.forgive() }
+                Toggle("小窓にするボタンを出す", isOn: $pip)
                 Toggle("YouTubeをアプリ版に近い操作にする", isOn: $tube)
                 Toggle("いくつものタブの音を同時に鳴らす", isOn: $mix)
                 Toggle("音の出る自動再生を許す（新しいタブから）", isOn: $autoplay)
             }
+            section("寝ながらモード") {
+                Toggle("動画だけを合わせ、空いた所に関連動画を出す", isOn: $near).onChange(of: near) { Bed.shared.stop() }
+                Text(near ? "オフにすると、ページも検索もボタンも、ブラウザの画面全体が寝た向きに合います。" : "ブラウザの画面全体が寝た向きに合います。").font(.footnote).foregroundStyle(Theme.quiet)
+                Toggle("ベロを1秒出して操作する", isOn: $tongue)
+                Text("目を開けて出すと10秒戻り、目を閉じて出すと関連動画の一番上を再生します。引っ込めれば取り消せます。").font(.footnote).foregroundStyle(Theme.quiet)
+                Stepper("傾きの強さ \(Bed.shared.strength)", value: Binding { Bed.shared.strength } set: { Bed.shared.strength = $0 }, in: 0...10)
+                Text("顔はこのiPadの中だけで読みます。カメラの映像は、保存も送信もしません。").font(.footnote).foregroundStyle(Theme.quiet)
+            }
             section("表示") {
+                Toggle("ダイナミックタブバー（サイトの色をバーの後ろまで広げる）", isOn: $dynamic)
                 Toggle("タブを左に縦に並べる", isOn: $side)
                 Toggle("どのサイトも暗くする", isOn: $dark)
                 Toggle("前に開いていたタブを戻す", isOn: $restore)
@@ -206,10 +219,25 @@ struct Settings: View {
                 }
                 if let p = shield.problem { Text(p).font(.footnote).foregroundStyle(Theme.warning) }
             }
+            section("パスキー") { PasskeyList() }
+            section("メールのコード") { MailBoxes() }
             section("記録") {
                 Text("履歴、ブックマーク、タブはこのiPadの中だけに置き、どこにも送りません。").font(.subheadline).foregroundStyle(Theme.quiet)
                 Button(cleared ? "消しました" : "Cookieとサイトのデータを消す") { clearing = true }.buttonStyle(StoneButton()).disabled(cleared)
             }
+            section("不具合の記録") {
+                Text("固まった時や読み込みが止まった時に、何が起きて、どう直したかをこのiPadの中だけに残します。サイトの名前やアドレスは入りません。").font(.subheadline).foregroundStyle(Theme.quiet)
+                let log = Diary.shared
+                HStack {
+                    Button(diary ? "閉じる" : "見る（\(log.all.count)件）") { withAnimation { diary.toggle() } }.buttonStyle(StoneButton()).disabled(log.all.isEmpty)
+                    if !log.all.isEmpty {
+                        ShareLink(item: log.text) { Text("書き出す") }.buttonStyle(StoneButton())
+                        Button("消す") { log.forget(); diary = false }.buttonStyle(StoneButton())
+                    }
+                }
+                if diary { Text(log.all.suffix(40).reversed().map { "\($0.at.formatted(.dateTime.month().day().hour().minute().second().locale(Locale(identifier: "ja_JP"))))  \($0.words)" }.joined(separator: "\n")).font(.footnote).foregroundStyle(Theme.quiet).textSelection(.enabled) }
+            }
+            section("拡張機能（試し）") { TrialCard() }
             section("使わせてもらっている物") {
                 Text("広告の一覧：uBlock Origin、EasyList、AdGuard、Peter Lowe。仕組み：adblock-rust（Brave）、uBlock Originのスクリプト。暗い表示：Dark Reader。読みやすい表示：Readability（Mozilla）。").font(.footnote).foregroundStyle(Theme.quiet)
             }
@@ -302,6 +330,24 @@ struct Reader: View {
             blockquote{border-left:3px solid \(c.mark);margin-left:0;padding-left:1.2em;color:\(c.quiet)}figure{margin:1.6em 0}figcaption{font-size:.8em;color:\(c.quiet)}table{border-collapse:collapse}td,th{border:1px solid \(c.line);padding:.4em}
             </style><h1>\(plain(article.title))</h1><div class="by">\(plain([article.site, article.by].filter { !$0.isEmpty }.joined(separator: "　")))</div>\(article.body)</html>
             """, baseURL: article.url)
+        }
+    }
+}
+
+/// One press, and what came of it.
+struct TrialCard: View {
+    var body: some View {
+        let t = Trial.shared
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Tsugiで拡張機能が動くかを、自作の小さい拡張機能で確かめます。開いているタブには触りません。").font(.subheadline).foregroundStyle(Theme.quiet)
+            Button(t.busy ? "試しています…" : "試す") { Task { await t.run() } }.buttonStyle(StoneButton()).disabled(t.busy).accessibilityIdentifier("trial")
+            ForEach(t.steps) { s in
+                Label { Text(s.words.isEmpty ? s.name : "\(s.name)：\(s.words)").font(.footnote).foregroundStyle(Theme.text) } icon: {
+                    Image(systemName: s.good ? "checkmark.circle.fill" : "xmark.circle").foregroundStyle(s.good ? AnyShapeStyle(Theme.goldFill) : AnyShapeStyle(Theme.warning))
+                }
+                .labelStyle(.titleAndIcon)
+                .accessibilityElement(children: .ignore).accessibilityLabel((s.good ? "動いた：" : "動かない：") + s.name + (s.words.isEmpty ? "" : "（\(s.words)）")).accessibilityIdentifier("trialstep")
+            }
         }
     }
 }

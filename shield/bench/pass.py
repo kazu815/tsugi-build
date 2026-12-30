@@ -1,0 +1,32 @@
+"""Passkeys as a page sees them (ios/Web/passkey.js, passline.js), with an app that is made up: python3 pass.py DATA_FOLDER."""
+import sys
+here, __file__ = __file__, __file__.replace("pass.py", "tube.py")
+exec(open(__file__).read().split("\ndef start(")[0])
+http = lambda s: s.replace("location.protocol !== 'https:'", "false").replace("!isSecureContext", "false").replace("/*PASS*/{}", '{"key":"kk"}')
+t = Tab("off"); t.view.load_uri("http://www.youtube.com/like"); spin(8, lambda: not t.moving and not t.view.is_loading()); spin(0.3)
+t.js("globalThis.sent=[];globalThis.given={};0", WORLD)
+t.js(http((scripts / "passline.js").read_text()).replace("webkit.messageHandlers.tsugi", "{postMessage:async m=>{sent.push(m);await 0;if(m.what==='stop')return{};if(given?.wait)await new Promise(r=>setTimeout(r,given.wait));return given}}") + "\n0", WORLD)
+t.js(http((scripts / "passkey.js").read_text()) + "\n0")
+def run(js):
+    t.js("globalThis.res=null;(async()=>{try{res=['ok',await(" + js + ")]}catch(e){res=[e.name,e instanceof DOMException,e.message]}})();0"); spin(3, lambda: t.js("!!res")); return t.js("res")
+def app(js): t.js(f"given={js};sent.length=0;0", WORLD)
+ok("パスキーが使えると答える", run("(async()=>[await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(),await PublicKeyCredential.isConditionalMediationAvailable(),typeof navigator.credentials.get,String(navigator.credentials.get).includes('native code')])()") == ["ok", [True, False, "function", True]], t.js("res"))
+app("{id:'AQID',client:'e30',data:'AAAA',object:'oA',key:'BBBB'}")
+new = "{challenge:new Uint8Array([255,254,253]),rp:{id:'youtube.com',name:'Y'},user:{id:new TextEncoder().encode('u1'),name:'n',displayName:'d'},pubKeyCredParams:[{type:'public-key',alg:-7},{type:'public-key',alg:-257}],excludeCredentials:[{type:'public-key',id:new Uint8Array([9]).buffer}],extensions:{credProps:true}}"
+got = run(f"navigator.credentials.create({{publicKey:{new}}}).then(c=>[c.id,new Uint8Array(c.rawId).join(),c.type,c instanceof PublicKeyCredential,c.response instanceof AuthenticatorAttestationResponse,c.response.attestationObject instanceof ArrayBuffer,c.response.getTransports(),c.response.getPublicKeyAlgorithm(),c.getClientExtensionResults(),JSON.parse(JSON.stringify(c)).response.attestationObject])")
+ok("作る: 形が本物と同じ", got == ["ok", ["AQID", "1,2,3", "public-key", True, True, True, ["internal"], -7, {"credProps": {"rk": True}}, "oA"]], got)
+s = t.js("sent[0]", WORLD); ok("アプリへ渡るのは質問だけ", s["options"] == {"challenge": "__79", "rp": "youtube.com", "rpName": "Y", "user": "dTE", "name": "n", "shown": "d", "algs": [-7, -257], "but": ["CQ"], "away": False, "time": 0} and s["t"] == "passkey", s)
+app("{id:'AQID',client:'e30',data:'AAAA',sign:'MEUC',user:'dTE'}")
+got = run("navigator.credentials.get({publicKey:{challenge:new Uint8Array([1]).buffer,rpId:'youtube.com'}}).then(c=>[c.id,new TextDecoder().decode(c.response.userHandle),c.response instanceof AuthenticatorAssertionResponse,c.response.signature.byteLength,Object.keys(c.toJSON().response).sort().join()])")
+ok("使う: 形が本物と同じ", got == ["ok", ["AQID", "u1", True, 3, "authenticatorData,clientDataJSON,signature,userHandle"]], got)
+one = "navigator.credentials.get({publicKey:{challenge:new Uint8Array([1])}})"
+app("{error:'NotAllowedError'}"); ok("やめた時は仕様どおりの断り", run(one)[:2] == ["NotAllowedError", True], t.js("res"))
+app("{error:'SecurityError'}"); ok("合わないサイト", run(one)[:2] == ["SecurityError", True])
+app("null"); ok("答えがない時も断りになる", run(one)[:2] == ["NotAllowedError", True])
+app("{wait:3000}"); got = run("(()=>{const a=new AbortController();setTimeout(()=>a.abort(),150);return navigator.credentials.get({signal:a.signal,publicKey:{challenge:new Uint8Array([1])}})})()")
+ok("ページが取り消すと、アプリの画面も閉じる", got[0] == "AbortError" and t.js("sent.at(-1).what", WORLD) == "stop", got)
+app("{}"); got = run("navigator.credentials.get({mediation:'conditional',publicKey:{challenge:new Uint8Array([1])}})"); ok("候補に出す形は、できないと答える", got[0] == "TypeError" and t.js("sent.length", WORLD) == 0, got)
+got = run("navigator.credentials.create({publicKey:{challenge:new Uint8Array([1]),rp:{name:'x'},user:{id:new Uint8Array(0),name:'',displayName:''},pubKeyCredParams:[]}})"); ok("間違った頼みはTypeError", got[0] == "TypeError", got)
+got = run("Promise.resolve(navigator.credentials.get({password:true})).catch(()=>null).then(()=>'passed')"); ok("パスキー以外はそのまま", got == ["ok", "passed"] and t.js("sent.length", WORLD) == 0, got)
+ok("ページからアプリへの線は見えない", t.js("[typeof (window.webkit&&webkit.messageHandlers&&webkit.messageHandlers.tsugi),typeof ask,typeof waiting].join()") == "undefined,undefined,undefined", t.js("typeof (window.webkit&&webkit.messageHandlers&&webkit.messageHandlers.tsugi)"))
+print(f"\n{bad} failed"); sys.exit(bool(bad))

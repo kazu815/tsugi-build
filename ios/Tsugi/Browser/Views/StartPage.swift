@@ -4,6 +4,7 @@ import SwiftUI
 struct StartPage: View {
     @Environment(Browser.self) private var browser
     @Environment(Model.self) private var model
+    @Environment(\.lift) private var lift
     /// In a pane of its own the stone stands still.
     var calm = false
     var search: () -> Void
@@ -54,7 +55,7 @@ struct StartPage: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .background { Backdrop(wheel: calm ? nil : wheel, light: browser.secret ? 0.12 : 0.4, walled: true).ignoresSafeArea() }
+        .background { Backdrop(wheel: calm ? nil : wheel, light: browser.secret ? 0.12 : 0.4, walled: true).padding(.top, -lift).ignoresSafeArea() }
         .overlay { if browser.secret { Color(hex: 0x3A1E66).opacity(0.22).ignoresSafeArea().allowsHitTesting(false) } }
         .onAppear { shown = true }
         .alert("名前を変える", isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {

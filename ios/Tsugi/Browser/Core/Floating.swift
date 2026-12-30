@@ -1,88 +1,57 @@
 import UIKit
 import WebKit
 
-/// Lets the film go on in a small window when Tsugi is left.
+/// Films in a small window, when Tsugi is left and when it comes back.
 ///
-/// From full screen, iOS does it by itself. From within a page a small window has to be asked for,
-/// and iOS only begins one while the app is still in front. Asked a moment later it says no, and
-/// WebKit, which has already laid a clear window over all of Tsugi for it, may leave that window
-/// there: the film plays on and nothing can be touched any more. So it is asked for before Tsugi
-/// stops being in front, Tsugi waits with leaving until the window stands, and whatever is left
-/// over is taken away on the way back.
+/// From full screen, iOS makes a film small by itself. From within a page there is no such way: it
+/// can only be asked for by a finger, and what is asked for while Tsugi is being left fails, now and
+/// then leaving WebKit's clear window over all of Tsugi: the film plays on and nothing can be
+/// touched any more. So nothing is asked for on leaving. Should such a window ever be there, it is
+/// taken away on the way back.
 @MainActor
 final class Floating {
     static let shared = Floating()
-    /// The page whose film was made small on leaving.
-    private weak var tab: Tab?
     private var clearing: Task<Void, Never>?
-
-    /// How often iOS said no although it was asked in time. After the second time it isn't asked again.
-    private static let refused = "browser.floatRefused"
-    static func forgive() { UserDefaults.standard.removeObject(forKey: refused) }
+    /// Tsugi itself has something laid over it.
+    var hold = false
 
     func watch() {
-        NotificationCenter.default.addObserver(forName: UIScene.willDeactivateNotification, object: nil, queue: nil) { n in
-            MainActor.assumeIsolated { if let s = n.object as? UIWindowScene { Floating.shared.leave(s) } }
+        NotificationCenter.default.addObserver(forName: UIScene.willDeactivateNotification, object: nil, queue: nil) { _ in
+            MainActor.assumeIsolated { Floating.shared.clearing?.cancel() }
         }
         NotificationCenter.default.addObserver(forName: UIScene.didActivateNotification, object: nil, queue: nil) { n in
             MainActor.assumeIsolated { if let s = n.object as? UIWindowScene { Floating.shared.back(s) } }
         }
     }
 
-    private func leave(_ scene: UIWindowScene) {
-        clearing?.cancel()
-        let store = UserDefaults.standard, browser = Browser.shared
-        guard scene.activationState == .foregroundActive, tab == nil, Wish.on(Wish.small, true), store.integer(forKey: Self.refused) < 2,
-              let t = ([browser.tab].compactMap { $0 } + browser.seen).first(where: { $0.playing?.playing == true && $0.playing?.big == true }),
-              let p = t.playing, p.can, !p.small, !p.full, let web = t.web, web.window != nil, web.fullscreenState == .notInFullscreen else { return }
-        tab = t
-        t.floats = false
-        t.ask("small(true)")
-        if wait(1.0, until: { t.floats }) { return store.removeObject(forKey: Self.refused) }
-        // Taken back while iOS still listens.
-        store.set(store.integer(forKey: Self.refused) + 1, forKey: Self.refused)
-        t.ask("small(false)")
-        _ = wait(0.25) { false }
-    }
-
-    /// The page and WebKit answer in the meantime; only leaving waits.
-    private func wait(_ seconds: Double, until done: () -> Bool) -> Bool {
-        let end = Date.now + seconds
-        while !done(), Date.now < end { RunLoop.main.run(mode: .default, before: .now + 0.01) }
-        return done()
-    }
-
     private func back(_ scene: UIWindowScene) {
-        let t = tab, went = t?.floats == true
-        tab = nil
-        if went { t?.ask("small(false)") }
         clearing?.cancel()
         clearing = Task {
-            for (i, pause) in [0.4, 0.8, 1.5].enumerated() {
+            for pause in [0.05, 0.35, 0.8, 1.5] {
                 try? await Task.sleep(for: .seconds(pause))
                 guard !Task.isCancelled, scene.activationState == .foregroundActive else { return }
-                await clear(scene, t, last: i == 2)
+                await clear(scene)
             }
-            if t != nil, !went { Browser.shared.say(Notice(kind: .word, words: "小窓にできませんでした。全画面の動画なら小窓になります")) }
         }
     }
 
     /// Takes away WebKit's window for a film that isn't in it.
-    private func clear(_ scene: UIWindowScene, _ t: Tab?, last: Bool) async {
-        let left = scene.windows.filter { !$0.isHidden && Self.films($0) }
-        let mode = await t?.mode()
-        if !left.isEmpty {
-            // A film may really fill the screen in that window.
-            for t in Browser.shared.tabs where t.web != nil {
-                if t.web?.fullscreenState != .notInFullscreen { return }
-                if await t.mode() == "fullscreen" { return }
-            }
-            for w in left { w.isHidden = true }
-            scene.windows.first { !$0.isHidden && $0.windowLevel == .normal }?.makeKey()
+    private func clear(_ scene: UIWindowScene) async {
+        guard !hold, scene.windows.contains(where: { !$0.isHidden && Self.films($0) }) else { return }
+        // A film may really fill the screen in that window. A page that doesn't answer has none.
+        for t in Browser.shared.tabs where t.web != nil {
+            if t.web?.fullscreenState != .notInFullscreen { return }
+            if await t.within(0.5, { await t.mode() }) == "fullscreen" { return }
         }
-        // The page still takes its film for a small one, and there is no window: it starts over
-        // where it was.
-        if let t, !t.floats, mode == "picture-in-picture" { if last { t.again() } else { t.ask("small(false)") } }
+        let left = scene.windows.filter { !$0.isHidden && Self.films($0) }
+        guard !left.isEmpty else { return }
+        for w in left { w.isHidden = true }
+        scene.windows.first { !$0.isHidden && $0.windowLevel == .normal }?.makeKey()
+        Diary.shared.note(.sheet)
+        // The page still takes its film for a small one, and there is no window.
+        for t in Browser.shared.tabs where t.web != nil && !t.floats {
+            if await t.within(0.5, { await t.mode() }) == "picture-in-picture" { t.ask("small(false)") }
+        }
     }
 
     /// WebKit's: a plain clear window with an empty controller, above everything of Tsugi's.
