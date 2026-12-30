@@ -192,8 +192,7 @@ final class Browser {
     func carry(_ c: Carried) { carried = c; carrier = UUID(); since = .now }
     func letGo() {
         withAnimation(.spring(duration: 0.35)) { emptyHand() }
-        // Should the screen have missed it, it looks once more.
-        Task { try? await Task.sleep(for: .milliseconds(120)); beat += 1 }
+        glance()
     }
     private func emptyHand() {
         if landing != nil { landing = nil }
@@ -202,8 +201,14 @@ final class Browser {
         over?.wait.cancel()
         over = nil
     }
-    /// Counts up to have everything that shows what is carried drawn anew.
+    /// Counts up to have the bar, the column and the panes drawn anew.
     private(set) var beat = 0
+    @ObservationIgnored private var glancing: Task<Void, Never>?
+    /// Should the screen have missed a change, it looks once more a moment later.
+    private func glance() {
+        glancing?.cancel()
+        glancing = Task { try? await Task.sleep(for: .milliseconds(160)); if !Task.isCancelled { beat += 1 } }
+    }
     /// A link that was pressed but never lifted is forgotten.
     var carrying: Bool { carried != nil && since > .now - 60 }
     /// The tab a finger carries.
@@ -533,6 +538,7 @@ final class Browser {
     // MARK: Remembering
 
     func keepSoon() {
+        glance()
         #if targetEnvironment(simulator)
         if Bench.on || Demo.on { return }
         #endif
@@ -559,6 +565,7 @@ final class Browser {
     func leaving() { keep(); tending?.cancel(); tending = nil; letGo(); Diary.shared.leaving() }
     func returned() {
         Pulse.shared.at("戻った時")
+        glance()
         Diary.shared.returned()
         tabs.forEach { $0.rouse() }
         Shield.shared.renewIfOld()
