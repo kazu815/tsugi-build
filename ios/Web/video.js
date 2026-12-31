@@ -46,7 +46,7 @@
         last = text;
         native.postMessage({ t: 'video', state }).catch(() => {});
     };
-    const live = v => v.duration > 1e8 || !!v.closest('.html5-video-player')?.querySelector('.ytp-time-display.ytp-live');
+    const live = v => globalThis.tsugiLive?.(v) ?? (v.duration > 1e8 || !!v.closest('.html5-video-player')?.querySelector('.ytp-time-display.ytp-live'));
     const want = v => live(v) ? own.get(v) ?? (wished ? 1 : 0) : wished;
     const hold = v => {
         const r = want(v);
@@ -82,44 +82,90 @@
     setInterval(edge, 250);
 
     // ---- Standing still ----
-    // Now and then a film that should play gets nothing more, although the line is good: a leap of
-    // ten seconds by hand set it going at once. So Tsugi leaps for the person, first so little that
-    // nobody sees it. The last leap is a large one, taken back once the film runs again.
-    const STEPS = [[2500, 0.1], [2500, 1], [4000, 10]];
-    let stand = null;
-    const tell = m => native.postMessage({ t: 'film', ...m }).catch(() => {});
+    // Now and then a film that should play gets nothing more. Tsugi first leaps a little for the
+    // person, so little that nobody sees it; if that doesn't help the player alone is opened anew at
+    // the same place, and at last the line and the page. Each once, and then it's left alone.
+    const STEPS = [[2500, 0.1], [2000, 1], [2500, 'open'], [7000, 'line']];
+    let stand = null, touchedLast = -1e9, sent = null;
+    addEventListener('pointerdown', e => { if (e.isTrusted) touchedLast = performance.now(); }, true);
+    // When the site last sent a piece of a film, and what it said. Only that, never from where.
+    try {
+        new PerformanceObserver(l => { for (const e of l.getEntries()) if (/videoplayback|\.(m4s|ts|mp4|webm|m3u8)(\?|$)/i.test(e.name)) sent = { at: e.responseEnd || performance.now(), status: e.responseStatus || 0 }; }).observe({ type: 'resource', buffered: true });
+    } catch { /* older */ }
+    const tell = m => native.postMessage({ t: 'film', ...m }).then(r => r, () => null);
     const leap = (v, to) => { v.currentTime = Math.max(0, Math.min(Number.isFinite(v.duration) ? v.duration - 0.5 : 1e9, to)); };
-    const nudge = () => {
+    const ahead = v => { for (let i = 0; i < v.buffered.length; i++) if (v.buffered.start(i) <= v.currentTime + 0.3 && v.buffered.end(i) > v.currentTime) return v.buffered.end(i) - v.currentTime; return 0; };
+    const how = (v, s) => ({
+        ready: v.readyState, net: v.networkState, ahead: Math.min(999, Math.round(ahead(v) * 10) / 10), at: Math.round(v.currentTime), err: v.error?.code ?? 0, rate: v.playbackRate, live: live(v),
+        what: location.pathname.startsWith('/shorts') ? 'short' : 'film', paused: v.paused, ring: ringing(v.closest('.html5-video-player')), ad: !!v.closest('.ad-showing'), built: s.built, sent: sent ? Math.min(999, Math.round((performance.now() - sent.at) / 1000)) : -1, status: sent?.status ?? 0, touched: Math.min(999, Math.round((performance.now() - touchedLast) / 1000)),
+    });
+    // A plain file can be opened anew right here; how that goes at YouTube only the app can do.
+    const reopen = (v, at) => {
+        if (!/^https?:/.test(v.currentSrc) || v.srcObject) return false;
+        const rate = v.playbackRate;
+        v.addEventListener('loadedmetadata', () => { if (at > 1 && !live(v)) v.currentTime = at; v.playbackRate = rate; v.play().catch(() => {}); }, { once: true });
+        v.load();
+        v.play().catch(() => {});
+        return true;
+    };
+    const ringing = player => {
+        const r = player?.querySelector('.ytp-spinner');
+        return !!player && (player.classList.contains('buffering-mode') || !!r && getComputedStyle(r).display !== 'none' && r.getBoundingClientRect().width > 0);
+    };
+    let turning = 0, turned = false;
+    const nudge = async () => {
         const v = main, now = performance.now();
-        const meant = v && v.localName === 'video' && !v.paused && !v.ended && !v.error && (v.currentSrc || v.srcObject) && size(v) >= 12000 && !document.hidden && navigator.onLine;
-        if (!meant || v.closest('.ad-showing')) { stand = null; return; }
-        if (stand?.v !== v || stand.src !== v.currentSrc) stand = { v, src: v.currentSrc, time: v.currentTime, since: now, n: 0, from: 0, ran: 0 };
-        const s = stand, moved = Math.abs(v.currentTime - s.time) > 0.04 && !v.seeking;
+        const player = v?.closest('.html5-video-player'), page = location.pathname + (new URLSearchParams(location.search).get('v') ?? '');
+        const there = v && v.localName === 'video' && size(v) >= 12000 && !document.hidden;
+        // YouTube's turning ring counts as well, whatever the film says of itself: one that was refused
+        // its start counts as paused, and nobody has paused it.
+        const rings = there && v.paused && ringing(player);
+        const meant = there && !v.ended && (rings || !v.paused && !v.error && (v.currentSrc || v.srcObject));
+        if (!meant) {
+            // Or the page itself is on its way and doesn't come.
+            const bar = document.querySelector('yt-page-navigation-progress'), on = !document.hidden && window === window.top && !!bar && !bar.hidden && bar.offsetHeight > 0 && Number(bar.getAttribute('aria-valuenow') ?? 0) < 100;
+            turning = on ? turning || now : 0;
+            if (turning && now - turning > 5000 && !turned) { turned = true; tell({ wait: true, what: 'page', ready: 0, touched: Math.min(999, Math.round((now - touchedLast) / 1000)) }); }
+            if (!on && turned) { turned = false; if (!stand?.said) tell({ wait: false }); }
+            // Gone for a moment while the player is being put together: the count goes on.
+            if (stand && (stand.page !== page || !(now - stand.seen < 3000))) quietDown();
+            return;
+        }
+        if (stand?.page !== page) { quietDown(); stand = { page, v, src: v.currentSrc, time: v.currentTime, since: now, n: 0, ran: 0, began: false, built: 0 }; }
+        const s = stand;
+        s.seen = now;
+        if (s.v !== v || s.src !== v.currentSrc) { if (s.src) s.built++; [s.v, s.src, s.time] = [v, v.currentSrc, v.currentTime]; }
+        const moved = Math.abs(v.currentTime - s.time) > 0.04 && !v.seeking;
         if (moved && v.readyState > 2) {
-            s.time = v.currentTime; s.since = now;
-            if (!s.n) return;
+            s.time = v.currentTime; s.since = now; s.first = undefined;
+            if (!s.n && !s.said) { s.began = true; return; }
             s.ran ||= now;
             if (now - s.ran < 700) return;
-            tell({ went: true, n: s.n });
-            if (s.back !== undefined) { const to = s.back; s.back = undefined; s.once = true; leap(v, to); }
-            s.n = 0; s.ran = 0;
+            s.began = true;
+            if (s.n) tell({ went: true, n: s.n });
+            if (s.said) tell({ wait: false });
+            [s.n, s.ran, s.said, s.gave] = [0, 0, false, false];
             return;
         }
         s.ran = 0;
         s.time = v.currentTime;
-        // Something is there to play: it is a matter of the picture, not of the line, and takes
-        // a little longer to be sure of.
+        // What the app shows while one waits: whose fault it is.
+        if (now - (s.first ??= s.since) > 4500 && now - (s.said || 0) > 4000) { s.said = now; tell({ wait: true, ...how(v, s) }); }
         const step = STEPS[s.n];
-        if (!step) { if (!s.gave && now - s.since > 6000) { s.gave = true; tell({ gave: true, n: s.n }); } return; }
-        if (now - s.since < step[0] + (v.readyState > 2 ? 2500 : 0)) return;
-        if (live(v) && s.n > 1 || step[1] === 10 && (s.once || (v.duration || 0) - v.currentTime < 20)) { s.n = STEPS.length; return; }
-        if (!s.n) s.from = v.currentTime;
+        if (!step) { if (!s.gave && now - s.since > 9000) { s.gave = true; tell({ gave: true, n: s.n, ...how(v, s) }); } return; }
+        // One that hasn't begun yet is still looking for its place, and has a little more time. A leap
+        // would make a live one start far behind what is happening now: it goes on to the next step.
+        const fresh = !s.began && !s.n;
+        if (now - s.since < step[0] + (v.readyState > 2 && !s.n ? 2000 : 0) + (fresh ? 3000 : 0)) return;
+        if (typeof step[1] === 'number' && (!s.began && !v.paused || live(v) || v.closest('.ad-showing'))) { s.n = 2; return; }
         s.n++; s.since = now;
-        tell({ n: s.n });
-        if (step[1] === 10) s.back = v.currentTime;
-        leap(v, v.currentTime + step[1]);
-        s.time = v.currentTime;
+        const told = tell({ n: s.n, step: typeof step[1] === 'number' ? 'leap' : step[1], ...how(v, s) });
+        // Refused its start: what the app starts counts as the person's.
+        if (v.paused) native.postMessage({ t: 'start' }).catch(() => {});
+        if (typeof step[1] === 'number') { leap(v, v.currentTime + step[1]); s.time = v.currentTime; }
+        else if (step[1] === 'open' && !await told && !reopen(v, v.currentTime)) s.since = now - 60000;
     };
+    const quietDown = () => { if (stand?.said) tell({ wait: false }); stand = null; };
     setInterval(nudge, 500);
 
     const hush = v => { if (quiet && !v.muted) { v.muted = true; v.tsugiHushed = true; } else if (!quiet && v.tsugiHushed) { v.muted = false; v.tsugiHushed = false; } };
@@ -224,6 +270,9 @@
             else if (on) await v.requestPictureInPicture(); else await document.exitPictureInPicture();
             return true;
         },
+        // How the film is that doesn't go on, for the notes, when the person says so.
+        how() { const v = main ?? pick(); return v ? how(v, stand ?? { built: 0 }) : null; },
+        drawn() { const v = main ?? pick(); return v ? [v.getVideoPlaybackQuality?.().totalVideoFrames ?? 0, Math.round(v.currentTime)] : null; },
         mode() { return main?.webkitPresentationMode ?? 'inline'; },
         // The film fills the page and nothing else is to be seen: for watching while lying down.
         // Gives the picture's size, or null where there is no film.

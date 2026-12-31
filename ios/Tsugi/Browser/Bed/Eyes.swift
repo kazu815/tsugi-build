@@ -28,6 +28,7 @@ final class Eyes: NSObject, ARSessionDelegate {
     private let session = ARSession(), motion = CMMotionManager()
     private var on = false, running = false
     private var since = Date.now, last = 0.0, frames = 0, missed = 0
+    private var met = Date.distantPast
     private var ticking: Task<Void, Never>?
     private var up: CMAcceleration?
 
@@ -62,16 +63,16 @@ final class Eyes: NSObject, ARSessionDelegate {
         if running { session.pause(); running = false }
     }
 
-    private func run() {
+    private func run(anew: Bool = false) {
         guard on, !running else { return }
         let c = ARFaceTrackingConfiguration()
         c.worldAlignment = .camera
         c.maximumNumberOfTrackedFaces = 1
         c.isLightEstimationEnabled = false
-        // The smallest picture and the fewest of them.
-        if let f = ARFaceTrackingConfiguration.supportedVideoFormats.min(by: { ($0.framesPerSecond, $0.imageResolution.width) < ($1.framesPerSecond, $1.imageResolution.width) }) { c.videoFormat = f }
+        // Few pictures, but large ones: a face far away or askew is read better from them.
+        if let f = ARFaceTrackingConfiguration.supportedVideoFormats.min(by: { ($0.framesPerSecond, -$0.imageResolution.width) < ($1.framesPerSecond, -$1.imageResolution.width) }) { c.videoFormat = f }
         (running, since, frames, last) = (true, .now, 0, 0)
-        session.run(c)
+        session.run(c, options: anew ? [.resetTracking, .removeExistingAnchors] : [])
     }
 
     private func pause(_ seconds: Double) {
@@ -82,10 +83,18 @@ final class Eyes: NSObject, ARSessionDelegate {
     private func tick() {
         guard on else { return }
         if !running { if Date.now >= since { run() }; return }
-        let gone = Date.now.timeIntervalSince(since)
-        // Nobody to be seen: looks again later, less and less often.
-        if frames == 0, gone > 2.5 { missed = min(missed + 1, 5); return pause(Double(missed)) }
-        if frames > 6, let s = rest?() { pause(s) }
+        let gone = Date.now.timeIntervalSince(max(since, met))
+        // Was there and isn't any more: ARKit can hold on to a face it has lost, so it starts afresh.
+        // Only after minutes without anybody the camera rests in between.
+        if gone > 5 {
+            missed += 1
+            if missed == 1, met > .distantPast { Diary.shared.note(.face) }
+            if missed > 40 { return pause(3) }
+            session.pause()
+            running = false
+            return run(anew: true)
+        }
+        if frames > 6, gone < 0.5, let s = rest?() { pause(s) }
     }
 
     /// The iPad was moved while the camera rested.
@@ -106,26 +115,27 @@ final class Eyes: NSObject, ARSessionDelegate {
         }
     }
     nonisolated func sessionWasInterrupted(_ session: ARSession) {}
+    nonisolated func sessionInterruptionEnded(_ session: ARSession) {
+        MainActor.assumeIsolated { running = false; run(anew: true) }
+    }
 
     private func read(_ frame: ARFrame) {
-        guard on, running, let face = frame.anchors.lazy.compactMap({ $0 as? ARFaceAnchor }).first, face.isTracked,
-              let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first(where: { $0.activationState == .foregroundActive }) else { return }
-        let way = scene.effectiveGeometry.interfaceOrientation, view = frame.camera.viewMatrix(for: way)
-        // The camera's own directions: its right is the screen's left, and it looks along its -z.
-        func onScreen(_ m: simd_float4x4) -> SIMD3<Double> {
-            let p = view * face.transform * m.columns.3
-            return SIMD3(-Double(p.x), -Double(p.y), -Double(p.z)) * 1000
-        }
-        let a = onScreen(face.leftEyeTransform), b = onScreen(face.rightEyeTransform), place = Lens.place(way, scene.screen.bounds.size)
-        let mid = ((a + b) / 2 + place) * Lens.points, d = b - a, l = (d * d).sum().squareRoot()
-        guard mid.z > 200, l > 20 else { return }
+        // One that was seen before a rest can still be in the list, no longer followed, ahead of the
+        // one that is there now.
+        guard on, running, let face = frame.anchors.lazy.compactMap({ $0 as? ARFaceAnchor }).first(where: \.isTracked),
+              let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first(where: { $0.activationState != .background && $0.activationState != .unattached }) else { return }
+        let way = scene.effectiveGeometry.interfaceOrientation, m = frame.camera.viewMatrix(for: way) * face.transform
+        func seenBy(_ v: simd_float4) -> SIMD3<Double> { let p = m * v; return SIMD3(Double(p.x), Double(p.y), Double(p.z)) }
+        guard let pose = Pose(eyes: seenBy(face.leftEyeTransform.columns.3), seenBy(face.rightEyeTransform.columns.3), up: seenBy(SIMD4(0, 1, 0, 0)),
+                              camera: Lens.place(way, scene.screen.bounds.size), points: Lens.points) else { return }
+        met = .now
         frames += 1
         missed = 0
         // The first ones after a rest are still finding the face.
         guard frames > 2 else { last = frame.timestamp; return }
         let shapes = face.blendShapes
         func much(_ k: ARFaceAnchor.BlendShapeLocation) -> Double { shapes[k]?.doubleValue ?? 0 }
-        seen?(Look(pose: Pose(eye: mid, line: d / l), tongue: much(.tongueOut) > 0.45, shut: min(much(.eyeBlinkLeft), much(.eyeBlinkRight)) > 0.6, dt: min(0.2, frame.timestamp - last), first: frames == 3))
+        seen?(Look(pose: pose, tongue: much(.tongueOut) > 0.45, shut: min(much(.eyeBlinkLeft), much(.eyeBlinkRight)) > 0.6, dt: min(0.2, frame.timestamp - last), first: frames == 3))
         last = frame.timestamp
     }
 

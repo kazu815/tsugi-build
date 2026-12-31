@@ -13,6 +13,22 @@ struct Pose: Equatable {
     /// How far from straight in front the person looks, in degrees.
     var aside: Double { atan2(hypot(eye.x, eye.y), eye.z) * 180 / .pi }
     var roll: Double { atan2(line.y, line.x) * 180 / .pi }
+    init(eye: SIMD3<Double>, line: SIMD3<Double>) { (self.eye, self.line) = (eye, line) }
+
+    /// From what ARKit gives, seen by its camera, in metres: both eyes and the face's own upward direction.
+    /// ARKit hands over everything the front camera sees as in a mirror (its frames, its faces and
+    /// where they are), so its x runs to the right of the screen already. Only y, which points up
+    /// there, and z, which points away from the person, are turned round. Which eye is called the
+    /// left one doesn't matter then: the right one is a quarter turn clockwise from the crown.
+    init?(eyes a: SIMD3<Double>, _ b: SIMD3<Double>, up: SIMD3<Double>, camera: SIMD3<Double>, points: Double) {
+        let turn = SIMD3(1.0, -1, -1), p = a * turn * 1000, q = b * turn * 1000, u = up * turn
+        var d = q - p
+        let l = (d * d).sum().squareRoot()
+        eye = ((p + q) / 2 + camera) * points
+        guard l > 20, eye.z > 200 else { return nil }
+        if d.x * -u.y + d.y * u.x < 0 { d = -d }
+        line = d / l
+    }
 }
 
 struct Lie: Equatable {

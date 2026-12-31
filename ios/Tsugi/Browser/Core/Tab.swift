@@ -57,6 +57,16 @@ final class Tab: NSObject, Identifiable {
     var trouble: String?
     /// Since when there is nothing to see although a page was asked for.
     var waiting: Date?
+    /// Shown in one line while something stands still.
+    private(set) var slow: Slow?
+    @ObservationIgnored private var blamed: Slow?
+    @ObservationIgnored private var weighing: Task<Void, Never>?
+    @ObservationIgnored private var mended: (page: String, at: Date)?
+    /// How far the film of this page has got, and where one is to go on after the page was opened anew.
+    @ObservationIgnored private var watched: (page: String, at: Int)?
+    @ObservationIgnored private var resume: (page: String, at: Int, since: Date)?
+    /// When the page last said anything by itself.
+    @ObservationIgnored private var spoke = Date.distantPast
     /// Counts the views made for this tab and those that lost their place, so that the screen takes up the right one.
     private(set) var made = 0
     /// The page asked for the blocker to be switched off.
@@ -118,8 +128,12 @@ final class Tab: NSObject, Identifiable {
     @ObservationIgnored private var tasting: Task<Void, Never>?
     @ObservationIgnored private var sizing = 0
     @ObservationIgnored private var narrow = false
+    /// It stands beside other pages.
+    @ObservationIgnored var paned = false { didSet { if paned != oldValue { beside() } } }
     /// The room the page has on the screen; its own sheet may be larger.
     @ObservationIgnored private var room = CGSize.zero
+    /// When the page last got another size.
+    @ObservationIgnored private var sized = Date.distantPast
     /// How often in a row the page didn't answer, and since when.
     @ObservationIgnored private var mute: Date?
     @ObservationIgnored private var asking = false
@@ -195,7 +209,7 @@ final class Tab: NSObject, Identifiable {
         web.isOpaque = false
         web.scrollView.keyboardDismissMode = .interactive
         let pull = UIRefreshControl()
-        pull.addAction(UIAction { [weak self, weak pull] _ in self?.reload(); pull?.endRefreshing() }, for: .valueChanged)
+        pull.addAction(UIAction { [weak self, weak pull] _ in if (self?.web as? PageView)?.held != true { self?.reload() }; pull?.endRefreshing() }, for: .valueChanged)
         web.scrollView.refreshControl = pull
         dress(web)
         watching = [
@@ -405,7 +419,14 @@ final class Tab: NSObject, Identifiable {
         let t = m["t"] as? String
         // At once, because Tsugi may be waiting for it with leaving.
         if t == "float" { floats = m["on"] as? Bool ?? false; return true }
-        if t == "calm" { if frame.isMainFrame { web?.scrollView.bounces = m["on"] as? Bool != true }; return true }
+        // Off again only with the next finger that comes down somewhere else.
+        if t == "calm" { if frame.isMainFrame, m["on"] as? Bool == true { web?.scrollView.bounces = false }; return true }
+        if t == "hands" {
+            if frame.isMainFrame, let page = web as? PageView, let all = m["at"] as? [[Double]] {
+                page.hands = all.prefix(4).filter { $0.count == 5 && $0.allSatisfy(\.isFinite) }.map { (CGRect(x: $0[1], y: $0[2], width: $0[3], height: $0[4]), $0[0] == 1) }
+            }
+            return true
+        }
         guard t == "touch" || t == "page" else { return false }
         if t == "touch" { touched = (m["href"] as? String).map { ($0, .now) } }
         if frame.isMainFrame { thin = m["thin"] as? Bool ?? false }
@@ -413,6 +434,7 @@ final class Tab: NSObject, Identifiable {
     }
 
     fileprivate func heard(_ m: [String: Any], from frame: WKFrameInfo) async -> Any? {
+        spoke = .now
         switch m["t"] as? String {
         case "hello":
             guard let core = Shield.shared.core, let url = m["url"] as? String, url.count < 20_000 else { return nil }
@@ -449,6 +471,7 @@ final class Tab: NSObject, Identifiable {
             // A small video beside the one that plays doesn't take its place.
             if let playing, playing.playing, playing.big, !new.playing || !new.big, stage?.request.url != frame.request.url { return nil }
             stage = frame
+            if new.big, new.length > 0 { goOn(new); if resume == nil, new.time > 0, let page = web?.url { watched = (Self.film(page), new.time) } }
             if playing != new {
                 let was = playing?.playing
                 playing = new
@@ -464,9 +487,11 @@ final class Tab: NSObject, Identifiable {
             }
             return secret ? pace : Memory.shared.site(site).pace ?? 1
         case "film":
-            // Whichever frame it came from: only numbers count.
-            let n = min(9, max(0, (m["n"] as? NSNumber)?.intValue ?? 0))
-            Diary.shared.note(m["went"] as? Bool == true ? .filmWent : m["gave"] as? Bool == true ? .filmStayed : .film, n)
+            return await stood(m, in: frame)
+        case "talk":
+            guard frame.isMainFrame else { return nil }
+            func n(_ k: String) -> Int { min(999, max(-1, (m[k] as? NSNumber)?.intValue ?? 0)) }
+            Diary.shared.note(.talk, n("n"), "\(n("late"))秒、出し方\(n("way") + 1)" + (m["again"] as? Bool == true ? "、頼み直した" : ""))
         case "pictures":
             guard frame.isMainFrame else { return nil }
             missed(min(99, max(0, (m["n"] as? NSNumber)?.intValue ?? 0)), (m["one"] as? String).flatMap(URL.init(string:)))
@@ -478,6 +503,7 @@ final class Tab: NSObject, Identifiable {
             if hushed { await call("tsugiVideo.mute(true)", in: frame) }
             if loud < 1 { await call("tsugiVideo.level(\(loud))", in: frame) }
             if browser.follows(self) { await call("tsugiVideo.mix('ambient')", in: frame) }
+            if narrow, frame.isMainFrame { beside() }
         case "start":
             // youtube.js: the video that was chosen stands still, because it came too late after the
             // tap. What the app runs counts as the person's.
@@ -587,6 +613,12 @@ final class Tab: NSObject, Identifiable {
         Memory.shared.change(site) { $0.zoom = z == 1 ? nil : z }
     }
 
+    /// tube.js: whether the page stands beside others, and how wide it really is on the screen.
+    private func beside() {
+        let (on, wide) = (paned, narrow ? Int(room.width) : 0)
+        Task { await call("globalThis.tsugiPaned?.(\(on), \(wide))", in: nil) }
+    }
+
     // MARK: Sharing the screen
 
     // One rule for every pane: a page is laid out on a sheet that is as wide as it needs, and the
@@ -637,6 +669,10 @@ final class Tab: NSObject, Identifiable {
         sizing += 1
         let mine = sizing, turn = !narrow && !self.narrow
         (self.room, self.narrow) = (room, narrow)
+        // The page hears of its room together with its new size, not before: a Short would otherwise be
+        // laid out twice, once for a size that it doesn't have yet.
+        if !empty { sized = .now }
+        defer { if site == "youtube.com" { beside() } }
         if web.bounds.width == sheet(for: room, narrow: narrow).width || empty { return spread() }
         // Turning the iPad is WebKit's own business, but for the magnification that it keeps.
         if turn {
@@ -648,6 +684,7 @@ final class Tab: NSObject, Identifiable {
         await within(0.2) { await self.tool("keep()") as? Bool }
         guard mine == sizing else { return }
         spread()
+        if site == "youtube.com" { beside() }
         pinched = false
         try? await Task.sleep(for: .milliseconds(140))
         guard mine == sizing else { return }
@@ -673,7 +710,8 @@ final class Tab: NSObject, Identifiable {
     /// wider than what they get keep the first.
     private func fit() async {
         let mine = sizing, at = host
-        guard let web, narrow, !Self.elastic.contains(at), web.pageZoom <= 1.01 else { return }
+        // A Short fits into any width; with each new sheet it would be laid out once more.
+        guard let web, narrow, !Self.elastic.contains(at), web.pageZoom <= 1.01, !(at.hasSuffix("youtube.com") && web.url?.path().hasPrefix("/shorts/") == true) else { return }
         let first = Self.needs[at]
         var before = 0.0
         for turn in 0..<6 {
@@ -816,25 +854,52 @@ extension Tab {
     func tasteSoon() {
         guard lift > 0, tasting == nil else { return }
         tasting = Task { [weak self] in
-            repeat { try? await Task.sleep(for: .milliseconds(350)) } while self?.web?.scrollView.isDragging == true || self?.web?.scrollView.isDecelerating == true
+            // It follows while the page is being scrolled, too, only not for each point.
+            let calm = ProcessInfo.processInfo.isLowPowerModeEnabled
+            try? await Task.sleep(for: .milliseconds(140))
+            while let self, web?.scrollView.isDragging == true || web?.scrollView.isDecelerating == true {
+                if !calm { await taste() }
+                try? await Task.sleep(for: .milliseconds(420))
+            }
             await self?.taste()
             self?.tasting = nil
         }
     }
 
     /// At the top of a page there is nothing of it behind the bar yet: its upper edge goes on there.
+    /// What stands at the page's upper edge: 1 for a row of its own that stays there, 2 for a picture
+    /// or a film, 0 for anything else, and the page's ground.
+    private static let edge = """
+        (()=>{let n=0,m=0;for(const k of [.06,.3,.5,.7,.94]){const f=document.elementFromPoint(innerWidth*k,2);if(!f)continue;
+        if(f.closest('video,img,canvas,iframe,picture,.html5-video-player')||f.querySelector?.(':scope>video,:scope>img'))m++;
+        for(let e=f;e;e=e.parentElement??e.getRootNode().host){const p=getComputedStyle(e).position;if(p==='fixed'||p==='sticky'&&scrollY>2&&e.getBoundingClientRect().top<3){const r=e.getBoundingClientRect();if(r.height<innerHeight*.6&&r.width>innerWidth*.5)n++;break}}}
+        let c=null;for(const e of [document.body,document.documentElement,document.querySelector('ytd-app')]){const v=e&&getComputedStyle(e).backgroundColor.match(/[\\d.]+/g)?.map(Number);if(v&&(v.length<4||v[3]>.9)){c=v;if(e!==document.body||c)break}}
+        const y=document.querySelector('ytd-app');if(y){const d=document.documentElement.hasAttribute('dark');c=d?[15,15,15]:[255,255,255]}
+        c??=getComputedStyle(document.documentElement).colorScheme.includes('dark')&&matchMedia('(prefers-color-scheme: dark)').matches?[18,18,18]:[255,255,255];
+        return [n>=3?1:m>=2?2:0,c[0],c[1],c[2]]})()
+        """
     private func taste() async {
         let lift = lift * grain
-        guard let web, lift > 0, web.window != nil, web.url != nil, web.bounds.width > 20, web.bounds.height > lift + 20 else { return }
-        let top = web.scrollView.contentOffset.y <= -lift + 2, c = WKSnapshotConfiguration()
-        c.rect = CGRect(x: 0, y: top ? lift : 0, width: web.bounds.width, height: top ? 8 : lift)
-        c.afterScreenUpdates = false
-        guard let image = try? await web.takeSnapshot(configuration: c), self.web === web, let r = Roof(image) else { return }
-        if roof != r { roof = r }
-        let under = top ? r.color : UIColor(Theme.bottom)
+        guard let web, lift > 0, web.window != nil, web.url != nil, web.bounds.width > 20, web.bounds.height > lift + 40 else { return }
+        let said = await within(0.4) { (try? await web.evaluateJavaScript(Self.edge, in: nil, contentWorld: .tsugi)) as? [NSNumber] }
+        guard self.web === web else { return }
+        let kind = said?.first?.intValue ?? 0
+        let ground = said.flatMap { $0.count == 4 ? UIColor(red: $0[1].doubleValue / 255, green: $0[2].doubleValue / 255, blue: $0[3].doubleValue / 255, alpha: 1) : nil }
+        let top = web.scrollView.contentOffset.y <= -lift + 2
+        let new: Roof
+        if kind == 2, let ground { new = Roof(ground, solid: true, was: roof) } else {
+            let c = WKSnapshotConfiguration(), high = kind == 1 || top ? 3 * grain : 36 * grain
+            c.rect = CGRect(x: 0, y: lift, width: web.bounds.width, height: high)
+            c.afterScreenUpdates = false
+            guard let image = try? await web.takeSnapshot(configuration: c), self.web === web, let mean = UIColor(mean: image) else { return }
+            new = kind == 1 || top ? Roof(mean, solid: true, was: roof) : Roof(mean.calmed(0.25).mixed(ground ?? mean, 0.6), solid: false, was: roof)
+        }
+        if roof != new { roof = new }
+        let under = new.solid ? new.color : ground ?? new.color
         web.underPageBackgroundColor = under
         // A page that isn't opaque shows this one there.
         web.backgroundColor = under
+        stand?.backgroundColor = under
     }
 }
 
@@ -939,12 +1004,14 @@ extension Tab: WKNavigationDelegate {
     }
 
     func webView(_ web: WKWebView, didCommit navigation: WKNavigation!) {
+        (web as? PageView)?.hands = []
         underway = false
         began = nil
         own = nil
         waiting = nil
         pinched = false
         retried = nil
+        calm()
         asksCode = false
         turner.landed = true
         web.scrollView.bounces = true
@@ -978,6 +1045,7 @@ extension Tab: WKNavigationDelegate {
         underway = false
         began = nil
         own = nil
+        calm()
         let e = error as NSError
         // Stopped by the person, by the shield or because it became a download.
         if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
@@ -1008,6 +1076,7 @@ extension Tab: WKNavigationDelegate {
 
     /// A page whose process has ended shows nothing. WebKit only reloads one that had already come.
     private func revive() {
+        again("iPadがページを終わらせた")
         ended = false
         waiting = .now
         if web?.url == nil { if let url { load(url) } } else { web?.reload() }
@@ -1016,14 +1085,148 @@ extension Tab: WKNavigationDelegate {
     /// Looks after a page on screen: every way it could stay empty without anybody noticing ends here.
     func tend() {
         guard !empty, trouble == nil, !settled, let web, Shield.shared.ready else { idle = 0; return }
+        // A site may turn from bright to dark without being scrolled.
+        if lift > 0, web.window != nil, !ProcessInfo.processInfo.isLowPowerModeEnabled { tasteSoon() }
         if ended { return revive() }
         // Taken from its place by one that has gone.
         if web.window == nil { made += 1 }
         listen()
-        if let since = began, since < .now - 12, underway, web.isLoading, let ahead, retried != ahead { retried = ahead; fetchAnew(ahead, since) }
+        if let since = began, since < .now - 5, underway, web.isLoading { weigh() }
+        if let since = began, since < .now - (blamed == .inside ? 7 : 12), underway, web.isLoading, let ahead, retried != ahead { retried = ahead; fetchAnew(ahead, since) }
         guard web.url == nil, !web.isLoading, let url, url.scheme != "about" else { idle = 0; return }
         idle += 1
         if idle == 2 { load(url) } else if idle > 4 { idle = 0; waiting = nil; trouble = "ページを開けませんでした。" }
+    }
+
+    // MARK: Standing still
+
+    /// video.js: the film doesn't go on. Whichever frame it came from, only numbers count.
+    private func stood(_ m: [String: Any], in frame: WKFrameInfo) async -> Any? {
+        func n(_ k: String) -> Int { min(999, max(-1, (m[k] as? NSNumber)?.intValue ?? 0)) }
+        if let on = m["wait"] as? Bool {
+            if on { weigh(what: m["what"] as? String == "page" ? "ページの中の移動" : m["what"] as? String == "short" ? "ショート" : "動画", film: n("ready") > 2 || n("ahead") >= 1) } else { calm() }
+            if !on { return nil }
+        }
+        var how = "残り\(n("ahead"))秒、準備\(n("ready"))、通信\(n("net"))"
+        if n("err") > 0 { how += "、エラー\(n("err"))" }
+        if let r = (m["rate"] as? NSNumber)?.doubleValue, r != 1 { how += "、\(r.formatted(.number.precision(.fractionLength(0...2))))倍" }
+        if m["live"] as? Bool == true { how += "、ライブ" }
+        if m["ad"] as? Bool == true { how += "、広告の途中" }
+        if m["paused"] as? Bool == true { how += "、始められていない" }
+        if m["ring"] as? Bool == true { how += "、丸が回っている" }
+        if m["what"] as? String == "short" { how += "、ショート" }
+        if paned { how += "、分割中" }
+        if n("built") > 0 { how += "、作り直し\(n("built"))回" }
+        how += n("sent") < 0 ? "、映像はまだ届いていない" : "、最後に届いたのは\(n("sent"))秒前" + (n("status") > 0 ? "(\(n("status")))" : "")
+        how += "、触ってから\(n("touched"))秒、止めた広告\(min(999, stopped))"
+        if m["told"] as? Bool == true { Diary.shared.note(.told, nil, how); return nil }
+        if m["went"] as? Bool == true { Diary.shared.note(.filmWent, n("n")); return nil }
+        if m["gave"] as? Bool == true { Diary.shared.note(.filmStayed, nil, how); return nil }
+        guard let step = m["step"] as? String else { return nil }
+        Diary.shared.note(.film, n("n"), (step == "open" ? "プレーヤーを開き直す。" : step == "line" ? "通信をつなぎ直して、ページを開き直す。" : "") + how)
+        switch step {
+        case "open":
+            if slow != nil { slow = .mending }
+            guard frame.isMainFrame, ShieldCore.site(web?.url) == "youtube.com" else { return false }
+            // YouTube's own player is told to open the same film at the same place. Only YouTube's own
+            // world knows it; nothing of Tsugi's goes there but this line.
+            let code = """
+            (()=>{const short=location.pathname.match(/^\\/shorts\\/([\\w-]{6,20})/),p=document.getElementById(short?'shorts-player':'movie_player'),id=short?short[1]:new URLSearchParams(location.search).get('v');
+            if(!id||typeof p?.loadVideoById!=='function')return false;
+            const live=!!p.getVideoData?.()?.isLive,at=Number(p.getCurrentTime?.())||0;
+            p.loadVideoById(live||at<2?{videoId:id}:{videoId:id,startSeconds:at});return true})()
+            """
+            return (try? await web?.evaluateJavaScript(code, in: nil, contentWorld: .page)) as? Bool ?? false
+        case "line":
+            // Once for a film. If it stands still again soon after, it isn't up to this.
+            guard let web, let page = web.url, mended.map({ $0.at < .now - 180 || $0.page != Self.film(page) }) ?? true else { return false }
+            mended = (Self.film(page), .now)
+            if slow != nil { slow = .mending }
+            _ = await Wire.anew(web.configuration.websiteDataStore)
+            guard self.web === web, web.url == page else { return false }
+            let at = n("at") < 999 ? n("at") : (m["at"] as? NSNumber)?.intValue ?? 0
+            if ShieldCore.site(page) == "youtube.com", page.path() == "/watch", m["live"] as? Bool != true, at > 5, var parts = URLComponents(url: page, resolvingAgainstBaseURL: false) {
+                parts.queryItems = (parts.queryItems ?? []).filter { $0.name != "t" && $0.name != "start" } + [URLQueryItem(name: "t", value: "\(at)s")]
+                load(parts.url ?? page)
+            } else { again("動画が進まない"); reload() }
+            return true
+        default: return nil
+        }
+    }
+    /// The person says that it stands still: that is written down, and it is set going again at once.
+    func stuck() {
+        Task {
+            guard let web else { reload(); return }
+            slow = .mending
+            defer { calm() }
+            if var m = await within(1.5, { await self.video("how()") as? [String: Any] }), let stage, playing?.playing != true || (m["ready"] as? NSNumber)?.intValue ?? 0 < 3 {
+                m["told"] = true
+                _ = await stood(m, in: stage)
+                (m["told"], m["step"], m["n"]) = (nil, "open", 1)
+                if stage.isMainFrame, await stood(m, in: stage) as? Bool == true { try? await Task.sleep(for: .seconds(4)); if playing?.playing == true { return } }
+                m["step"] = "line"
+                mended = nil
+                if await stood(m, in: stage) as? Bool == true { return }
+            } else { Diary.shared.note(.told, nil, web.isLoading ? "ページを読み込み中" : "動画は無い") }
+            _ = await Wire.anew(web.configuration.websiteDataStore)
+            again("「いま止まってる」が押された")
+            reload()
+        }
+    }
+
+    /// Before Tsugi opens a page anew by itself: why, for the notes, and where its film was. The same
+    /// film goes on from there; without this a Short was gone.
+    private func again(_ why: String) {
+        Diary.shared.note(.again, nil, why + (playing == nil ? "" : playing?.playing == true ? "、再生中" : "、動画は止まっていた") + (sized > .now - 20 ? "、大きさを変えたすぐあと" : ""))
+        if let was = watched, let page = web?.url ?? url, was.page == Self.film(page), was.at > 2 { resume = (was.page, was.at, .now) }
+    }
+    /// The page is back: its film goes to where it was.
+    private func goOn(_ new: Playing) {
+        guard let r = resume else { return }
+        guard r.since > .now - 60, let page = web?.url, Self.film(page) == r.page else { resume = nil; return }
+        guard new.length > r.at + 3 else { if new.length > 0 { resume = nil }; return }
+        resume = nil
+        if new.time < r.at - 3 { Task { await video("seek(\(r.at))") } }
+    }
+
+    private static func film(_ u: URL) -> String { u.path() + (URLComponents(url: u, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "v" }?.value ?? "") }
+
+    /// Whose fault it is that nothing comes. Said only while one waits.
+    enum Slow: Equatable { case looking, line, site, inside, mending
+        var words: String {
+            switch self {
+            case .looking: "読み込みが止まっています。調べています"
+            case .line: "回線が遅いみたいです"
+            case .site: "サイト側の返事が遅いみたいです"
+            case .inside: "Tsugi側で止まっています。直しています"
+            case .mending: "つなぎ直しています"
+            }
+        }
+    }
+
+    /// Two very small questions, one to Apple and one to the site: how long do they take?
+    private func weigh(what: String = "ページ", film full: Bool? = nil) {
+        guard weighing == nil, let host = (web?.url ?? url)?.host(), let door = URL(string: "https://\(host)/favicon.ico") else { return }
+        if slow == nil { slow = .looking }
+        weighing = Task {
+            defer { weighing = nil }
+            async let one = Wire.takes(URL(string: "https://captive.apple.com/hotspot-detect.html")!)
+            async let two = Wire.takes(door)
+            let (net, site) = await (one, two)
+            guard !Task.isCancelled, slow != nil else { return }
+            let new: Slow = net == nil || net! > 2 ? .line : site == nil || site! > 3 ? .site : full != false ? .inside : .looking
+            if new != blamed {
+                blamed = new
+                func ms(_ t: Double?) -> String { t.map { "\(Int($0 * 1000))ミリ秒" } ?? "返事なし" }
+                Diary.shared.note(.slow, nil, "\(what)。\(new.words)（ほかの通信\(ms(net))、このサイト\(ms(site))）")
+            }
+            if slow != .mending || new == .line { withAnimation(.easeOut(duration: 0.25)) { slow = new } }
+        }
+    }
+    private func calm() {
+        weighing?.cancel()
+        (weighing, blamed) = (nil, nil)
+        if slow != nil { withAnimation(.easeOut(duration: 0.25)) { slow = nil } }
     }
 
     /// The page has been awaited for long. If its server answers the iPad, the fault is in here.
@@ -1032,7 +1235,9 @@ extension Tab: WKNavigationDelegate {
             guard let host = aim.host(), let door = URL(string: "https://\(host)/favicon.ico"), await Wire.answers(door), let web, underway, began == since else { return }
             _ = await Wire.anew(web.configuration.websiteDataStore)
             guard underway, began == since else { return }
+            if slow != nil { slow = .mending }
             Diary.shared.note(.page, Int(Date.now.timeIntervalSince(since)))
+            resume = nil
             load(aim)
         }
     }
@@ -1043,7 +1248,8 @@ extension Tab: WKNavigationDelegate {
     /// A page that is busy for ever takes no tap. WebKit waits for it without end; Tsugi makes
     /// it anew. One that has put a question to the person is quiet for a good reason.
     private func listen() {
-        if browser.question != nil || web?.isLoading == true { mute = nil; return }
+        // Something of it still speaks: a film that plays says so every second.
+        if browser.question != nil || web?.isLoading == true || spoke > .now - 6 { mute = nil; return }
         if let since = mute {
             guard since < .now - 40 else { return }
             mute = nil
@@ -1067,6 +1273,7 @@ extension Tab: WKNavigationDelegate {
     }
 
     private func remake() {
+        again("ページが返事をしない")
         asleep = web?.interactionState as? Data
         drop()
         asking = false
@@ -1074,11 +1281,14 @@ extension Tab: WKNavigationDelegate {
         wake()
     }
 
+    /// Asks once more for the pictures that aren't there.
+    func pictures() async { _ = try? await web?.callAsyncJavaScript("return globalThis.tsugiPictures?.(true)", arguments: [:], in: nil, contentWorld: .tsugi) }
+
     /// Pictures on the screen that don't come. First the page asks for them once more by itself;
     /// this is called when that hasn't helped. 0: they are all there now.
     private func missed(_ n: Int, _ one: URL?) {
         if n == 0 { Diary.shared.note(.picturesCame); return }
-        guard curing == nil, let web, cured.count < 2 || cured[0] < .now - 600 else { return }
+        guard curing == nil, sized < .now - 8, let web, cured.count < 2 || cured[0] < .now - 600 else { return }
         if let one {
             // Refused by the shield, or broken at the site: nothing is wrong with the line.
             guard one.scheme == "https", let page = web.url, Shield.shared.core?.check(one.absoluteString, on: page.absoluteString, as: "image").blocked != true else { return }
@@ -1090,7 +1300,8 @@ extension Tab: WKNavigationDelegate {
             cured = (cured + [.now]).suffix(2)
             guard self.web === web, await Wire.anew(web.configuration.websiteDataStore) else { return }
             // A film that plays goes on; its pictures are asked for once more.
-            if playing?.playing == true { _ = try? await web.callAsyncJavaScript("return tsugiPictures()", arguments: [:], in: nil, contentWorld: .tsugi) } else { reload() }
+            // So does one that waits: whoever watches doesn't want to lose it for a few pictures.
+            if playing != nil || web.url.map({ $0.path().hasPrefix("/shorts") }) == true { await pictures() } else { again("画像が届かない"); reload() }
         }
     }
 }

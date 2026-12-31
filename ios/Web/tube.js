@@ -44,11 +44,44 @@
         [data-tsugi-split]>body{overflow:hidden!important;height:100vh!important;min-height:0!important;position:relative!important}
         [data-tsugi-left]{display:flex!important;flex-direction:column!important;height:var(--tsugi-high)!important;min-height:0!important;overflow:hidden!important}
         [data-tsugi-left]>*{flex:none}
-        [data-tsugi-below]{flex:1 1 0!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain!important;padding-bottom:28px!important}
-        [data-tsugi-right]{height:var(--tsugi-high)!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain!important;padding-bottom:28px!important;box-sizing:border-box!important}
+        [data-tsugi-film] #masthead-container,[data-tsugi-film] ytd-masthead{display:none!important}
+        [data-tsugi-film],[data-tsugi-film] ytd-app,[data-tsugi-film] ytd-watch-flexy,[data-tsugi-film] ytd-shorts{--ytd-toolbar-height:0px!important;--ytd-masthead-height:0px!important;--ytd-watch-flexy-masthead-height:0px!important}
+        [data-tsugi-film] ytd-page-manager{margin-top:0!important}
+        [data-tsugi-beside] ytd-shorts .navigation-container,[data-tsugi-beside] ytd-shorts #navigation-button-up,[data-tsugi-beside] ytd-shorts #navigation-button-down{display:none!important}
+        [data-tsugi-pin]{scroll-snap-type:none!important;scroll-behavior:auto!important;overflow-y:hidden!important}
+        [data-tsugi-fill]{min-height:var(--tsugi-fill)!important}
+        [data-tsugi-film="short"],[data-tsugi-film="short"]>body{overflow:hidden!important}
+        [data-tsugi-row] ytd-masthead #center{display:none!important}
+        [data-tsugi-row="find"] ytd-masthead #center{display:flex!important;flex:1 1 auto!important;max-width:none!important;margin:0 8px!important}
+        [data-tsugi-row="find"] ytd-masthead #center>*{max-width:none!important}[data-tsugi-row="find"] ytd-masthead #center>yt-searchbox,[data-tsugi-row="find"] ytd-masthead #center>ytd-searchbox{flex:1!important;margin:0!important}
+        [data-tsugi-row="find"] ytd-masthead #start #logo,[data-tsugi-row="find"] ytd-masthead #buttons>:not(.tsugi-find){display:none!important}
+        [data-tsugi-row="find"] ytd-masthead #start,[data-tsugi-row="find"] ytd-masthead #end{min-width:0!important;flex:none!important}
+        [data-tsugi-row] ytd-masthead #end{margin-left:auto!important}
+        [data-tsugi-row] [data-tsugi-make]{display:none!important}[data-tsugi-row="make"] [data-tsugi-make]{display:flex!important}
+        [data-tsugi-narrow] ytd-masthead #logo{width:34px!important;overflow:hidden!important;padding-right:0!important}
+        [data-tsugi-narrow] ytd-masthead #country-code{display:none!important}
+        [data-tsugi-chips]{position:fixed!important;margin:0!important;padding:0!important;height:56px!important;min-width:0!important;max-width:none!important;background:none!important;border:0!important;z-index:2021!important;display:flex!important;align-items:center!important;box-sizing:border-box!important}
+        [data-tsugi-chips] *{min-width:0}
+        [data-tsugi-chips] #chips-content,[data-tsugi-chips] #scroll-container{width:100%!important;max-width:none!important;margin:0!important;padding:0!important;background:none!important}
+        [data-tsugi-chips] #scroll-container{overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none!important;overscroll-behavior-x:contain!important;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 30px),#0000)!important;mask-image:linear-gradient(90deg,#000 calc(100% - 30px),#0000)!important}
+        [data-tsugi-chips] #chips{transform:none!important;white-space:nowrap!important;padding:0 26px 0 0!important;margin:0!important;width:max-content!important}
+        [data-tsugi-chips] yt-chip-cloud-chip-renderer{margin:0 6px 0 0!important;padding:0!important}
+        [data-tsugi-chips] yt-chip-cloud-chip-renderer button,[data-tsugi-chips] yt-chip-cloud-chip-renderer [class*="hipShapeChip"]{padding-left:10px!important;padding-right:10px!important}
+        [data-tsugi-chips] #left-arrow,[data-tsugi-chips] #right-arrow{display:none!important}
+        [data-tsugi-row="find"] [data-tsugi-chips]{visibility:hidden!important;pointer-events:none!important}
+        [data-tsugi-chiprow]{height:0!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important}
+        [data-tsugi-onerow] #frosted-glass{height:56px!important}[data-tsugi-onerow] ytd-rich-grid-renderer>#contents{padding-top:14px!important}
+        [data-tsugi-side]{padding:0!important;margin:0!important}[data-tsugi-side] [data-tsugi-left]{padding:0!important;margin:0!important}
+        [data-tsugi-side] ytd-player,[data-tsugi-side] #movie_player,[data-tsugi-side] #movie_player video{border-radius:0!important}
+        [data-tsugi-clear]{contain:none!important;container-type:normal!important;content-visibility:visible!important;transform:none!important;translate:none!important;scale:none!important;rotate:none!important;filter:none!important;backdrop-filter:none!important;perspective:none!important;will-change:auto!important;clip-path:none!important;clip:auto!important;mask:none!important;isolation:auto!important;opacity:1!important;z-index:auto!important;mix-blend-mode:normal!important}
+        [data-tsugi-below]{flex:1 1 0!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain!important;padding:0 16px 28px!important;box-sizing:border-box!important}
+        [data-tsugi-right]{height:var(--tsugi-high)!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain!important;padding:12px 16px 28px!important;margin-top:0!important;box-sizing:border-box!important}
         [data-tsugi-talk]{position:fixed!important;box-sizing:border-box!important;margin:0!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain!important;padding:0 12px 28px!important;background:var(--tsugi-bg)!important;z-index:2005!important}
+        [data-tsugi-talk="open"]{display:block!important;visibility:visible!important;opacity:1!important;max-height:none!important;max-width:none!important;min-height:0!important;transform:none!important;content-visibility:visible!important;border-radius:0!important}
         [data-tsugi-talk="shut"]{visibility:hidden!important;opacity:0!important;pointer-events:none!important}
         [data-tsugi-split="talk"] [data-tsugi-right]{visibility:hidden!important}
+        [data-tsugi-going] ytd-miniplayer,[data-tsugi-going] ytd-miniplayer *{visibility:hidden!important}
+        [data-tsugi-shorts] ytd-miniplayer{visibility:hidden!important;pointer-events:none!important}[data-tsugi-shorts] ytd-miniplayer *{visibility:hidden!important}
         [data-tsugi-docked]{position:fixed!important;z-index:2100!important;margin:0!important;border-radius:28px!important;overflow:hidden!important;box-shadow:0 12px 40px #000a!important}`);
     const dress = () => { if (!document.adoptedStyleSheets.includes(sheet)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; };
 
@@ -96,6 +129,9 @@
         .small .mini svg{width:calc(30px*var(--k,1));height:calc(30px*var(--k,1))}
         @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}`;
 
+    // YouTube's player takes its size anew when the window's changes.
+    let refitting = false;
+    const refit = () => { refitting = true; try { dispatchEvent(new Event('resize')); } finally { refitting = false; } };
     const press = (...names) => { const b = player && first(player, ...names); if (b) b.click(); return !!b; };
     const build = () => {
         const host = el('div');
@@ -133,11 +169,46 @@
             el('div', 'lt', u.down), el('div', 'rt', u.auto, u.pip, u.air, u.words, u.gear), el('div', 'mid', u.prev, u.play, u.next),
             el('div', 'lb', u.time, u.length), el('div', 'rb', u.full)), u.line, u.at, el('div', 'mini', u.again, u.playSmall, u.stop));
         root.append(u.box);
+        // Nor does the player hear of the buttons that lie on it.
+        for (const n of TOUCHES) host.addEventListener(n, e => e.stopPropagation());
         return u;
     };
 
     const toggle = () => { if (!video) return; if (video.ended) { video.currentTime = 0; video.play(); } else if (video.paused) video.play().catch(() => press('.ytp-play-button')); else video.pause(); };
-    const live = () => !!player?.querySelector('.ytp-time-display.ytp-live') || video && video.duration === Infinity;
+    // Whether a film is live. YouTube's own sign for it is brought up to date only while its buttons
+    // show, so after a change it may still speak of the film before. What the picture that was tapped
+    // said about it counts more.
+    const kinds = new Map(), vid = () => new URLSearchParams(location.search).get('v') ?? '';
+    const live = () => {
+        const k = on() ? kinds.get(vid()) : undefined;
+        return k ?? (!!video && video.duration > 1e8 || !!player?.querySelector('.ytp-time-display.ytp-live'));
+    };
+    globalThis.tsugiLive = v => v && v === video && on() ? live() : null;
+    // With another film everything that was known about the one before is dropped, the bar included.
+    let film = '', stale = 0, begun = 0, loads = -1e9, leapt = -1e9;
+    const fresh = () => {
+        const id = on() ? vid() : '';
+        if (id === film) return;
+        film = id;
+        [scrub, tap, stale, begun] = [null, null, id && (video ?? document.querySelector('#movie_player video'))?.currentSrc && performance.now() - loads > 1500 ? performance.now() : 0, 0];
+        ui?.box.classList.remove('hold');
+        tick();
+    };
+    // A live film starts at what is happening now, unless the address names a moment.
+    const front = () => {
+        if (!film || !video || video.paused || begun === -1 || stale || !live()) return;
+        begun ||= performance.now();
+        if (performance.now() - begun > 12000 || /[?&](t|start)=/.test(location.search)) { begun = -1; return; }
+        if (video.readyState < 3) return;
+        const s = video.seekable, end = s.length ? s.end(s.length - 1) : 0;
+        if (!Number.isFinite(end) || end > 1e8 || end <= 0) return;
+        if (end - video.currentTime < 25) { begun = -1; return; }
+        // One leap may get lost while the film is only just beginning.
+        if (performance.now() - leapt < 1200) return;
+        leapt = performance.now();
+        const b = player.querySelector('.ytp-live-badge');
+        if (b && !b.disabled && b.offsetParent !== null) b.click(); else video.currentTime = end - 3;
+    };
     const state = () => {
         if (!ui || !video) return;
         const p = video.ended ? PATHS.again : video.paused ? PATHS.play : PATHS.pause;
@@ -151,17 +222,24 @@
         ui.gear.hidden = !player.querySelector('.ytp-settings-button');
         ui.air.hidden = !first(player, '.ytp-airplay-button', '.ytp-remote-button') && !video.webkitShowPlaybackTargetPicker;
     };
+    // From where to where the bar goes: a live film's goes back as far as one may.
+    const span = () => {
+        if (!live()) return [0, video.duration < 1e8 ? video.duration : 0];
+        const s = video.readyState > 1 ? video.seekable : [], n = s.length;
+        return n && s.end(n - 1) < 1e8 ? [s.start(0), s.end(n - 1)] : [0, video.currentTime || 0];
+    };
     const tick = () => {
         if (!ui || !video) return;
-        const d = live() ? (video.seekable.length ? video.seekable.end(video.seekable.length - 1) : 0) : video.duration || 0;
-        const t = scrub ? scrub.to : video.currentTime, part = d ? Math.min(1, t / d) : 0;
+        if (stale && performance.now() - stale > 2500) stale = 0;
+        const [low, high] = span(), d = stale ? 0 : high - low;
+        const t = stale ? 0 : scrub ? scrub.to : video.currentTime, part = d ? Math.max(0, Math.min(1, (t - low) / d)) : 0;
         ui.time.textContent = live() ? 'ライブ' : clock(t);
-        ui.length.textContent = live() ? '' : ` / ${clock(d)}`;
+        ui.length.textContent = live() || stale ? '' : ` / ${clock(d)}`;
         ui.done.style.width = ui.knob.style.left = `${part * 100}%`;
         const b = video.buffered;
         let end = 0;
         for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 1) end = Math.max(end, b.end(i));
-        ui.loaded.style.width = `${d ? Math.min(100, end / d * 100) : 0}%`;
+        ui.loaded.style.width = `${d ? Math.max(0, Math.min(100, (end - low) / d * 100)) : 0}%`;
     };
     const show = yes => {
         shown = yes;
@@ -181,6 +259,7 @@
         const p = on() ? document.querySelector('#movie_player') : null, v = p?.querySelector('video');
         const box = p?.getBoundingClientRect();
         // Only a player that is known well enough to be replaced.
+        fresh();
         const good = !!v && (dock || box.width > 240) && !!p.querySelector('.ytp-chrome-bottom') && !p.classList.contains('ad-showing');
         if (!good) {
             if (ui?.host.isConnected && !dock) { ui.host.remove(); player?.removeAttribute(HERE); }
@@ -193,6 +272,8 @@
         if (video !== v) {
             video = v;
             for (const e of ['play', 'pause', 'ended', 'loadedmetadata', 'seeked']) v.addEventListener(e, () => { state(); tick(); if (e === 'play' && shown) stay(); });
+            for (const e of ['emptied', 'loadstart', 'loadedmetadata', 'durationchange']) v.addEventListener(e, () => { if (v === video) { if (e === 'emptied' || e === 'loadstart') loads = performance.now(); stale = 0; setTimeout(tick, 60); } });
+            v.addEventListener('timeupdate', () => { if (v === video) front(); });
             for (const e of ['timeupdate', 'progress']) v.addEventListener(e, () => { if (shown || dock || e === 'timeupdate') tick(); });
         }
         if (!player.hasAttribute(HERE)) player.setAttribute(HERE, shown ? 'on' : 'bare');
@@ -213,8 +294,11 @@
     const line = (x, y) => { const r = player.getBoundingClientRect(); return shown && !dock && y > r.bottom - 30 && y < r.bottom + 14 && x > r.left && x < r.right; };
     const real = e => e.isTrusted || e.bench;
 
+    let touchedAt = -1e9, fingerAt = -1e9;
+    addEventListener('touchstart', e => { if (real(e)) fingerAt = performance.now(); }, { capture: true, passive: true });
     addEventListener('touchstart', e => {
         if (!real(e)) return;
+        touchedAt = performance.now();
         const p = e.touches[0], film = onFilm(e);
         finger = null;
         if (!film || e.touches.length !== 1) return;
@@ -241,6 +325,7 @@
         const f = finger;
         finger = null;
         calm(false);
+        touchedAt = performance.now();
         if (!f || !real(e)) return;
         if (f.way === 'scrub') {
             if (e.type === 'touchend' && video) video.currentTime = scrub.to;
@@ -257,6 +342,21 @@
     };
     addEventListener('touchend', end, { capture: true, passive: false });
     addEventListener('touchcancel', end, { capture: true, passive: false });
+    // Only the button in the middle stops the film or lets it go on. YouTube's own player listens to
+    // touches, pointers and clicks on all of it, each by itself, so none of them gets that far.
+    let sealed = false;
+    const seal = e => {
+        if (!real(e)) return;
+        // What began on the film ends there, wherever the finger is by then.
+        const starts = /start|down/.test(e.type), film = on() && player && onFilm(e) === true;
+        if (starts) sealed = film;
+        if (!film && !(sealed && /end|up|cancel/.test(e.type))) return;
+        e.stopPropagation();
+        if (/click|mouse/.test(e.type) && e.cancelable) e.preventDefault();
+        if (e.type === 'click' && !(performance.now() - touchedAt < 700)) touched(e.clientX);
+    };
+    const TOUCHES = ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'pointerdown', 'pointerup', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu'];
+    for (const n of TOUCHES) addEventListener(n, seal, { capture: true, passive: false });
     // With a mouse or a trackpad the buttons come when it moves.
     addEventListener('pointermove', e => { if (e.isTrusted && e.pointerType === 'mouse' && onFilm(e)) { if (!shown) show(true); else stay(); } }, { capture: true, passive: true });
 
@@ -280,9 +380,9 @@
     };
     const slide = x => {
         const r = player.getBoundingClientRect(), part = Math.max(0, Math.min(1, (x - r.left) / r.width));
-        const d = live() ? (video.seekable.length ? video.seekable.end(video.seekable.length - 1) : 0) : video.duration || 0;
-        scrub.to = part * d;
-        ui.at.textContent = clock(scrub.to);
+        const [low, high] = span();
+        scrub.to = low + part * (high - low);
+        ui.at.textContent = live() ? (high - scrub.to < 5 ? 'ライブ' : `-${clock(high - scrub.to)}`) : clock(scrub.to);
         ui.at.style.left = `${Math.max(40, Math.min(r.width - 40, part * r.width))}px`;
         tick();
     };
@@ -337,6 +437,7 @@
         ui.box.classList.add('small');
         show(false); state();
         requestAnimationFrame(() => { f.style.transition = still() ? 'none' : 'transform .28s cubic-bezier(.2,.8,.3,1)'; place(0, 0); });
+        setTimeout(areas, 330);
     };
     const place = (dx, dy) => { dock.f.style.transform = `translate(${dock.x - dock.ox + dx}px,${dock.y - dock.oy + dy}px) scale(${dock.k})`; };
     const carry = (dx, dy) => { dock.f.style.transition = 'none'; place(dx, dy); };
@@ -358,9 +459,320 @@
         clean(f);
         room.style.cssText = high;
         ui.box.classList.remove('small');
+        bare();
         scrollTo(0, 0);
         show(true);
     };
+
+    // ---- YouTube's own small player, on the pages around ----
+    // It follows the finger from the first bit on, wherever it is held, and comes to rest in the
+    // corner it was let go near. The page behind it doesn't hear of that finger.
+
+    const mini = () => {
+        if (dock || on()) return null;
+        const e = document.querySelector('ytd-miniplayer'), film = e?.querySelector('video');
+        if (!film || film.getBoundingClientRect().width < 60) return null;
+        let box = null;
+        for (let x = film; x; x = x.parentElement) {
+            const r = x.getBoundingClientRect();
+            if (r.width > innerWidth * 0.75 || r.height > innerHeight * 0.85) break;
+            if (r.width) box = x;
+            if (x === e) break;
+        }
+        return box;
+    };
+    let grab = null, corner = null, dropped = -1e9;
+    const offset = e => { const n = getComputedStyle(e).translate.split(' ').map(parseFloat); return [n[0] || 0, n[1] || 0]; };
+    const shift = (e, x, y, ms) => {
+        e.style.setProperty('transition', ms && !still() ? `translate ${ms}ms cubic-bezier(.2,.8,.3,1)` : 'none', 'important');
+        e.style.setProperty('translate', `${Math.round(x)}px ${Math.round(y)}px`, 'important');
+    };
+    const roofOf = () => Math.max(0, document.querySelector('#masthead-container,ytd-masthead')?.getBoundingClientRect().bottom ?? 56);
+    // On a film's page YouTube's own bar with the search goes, as in its app. With the film in the
+    // corner, and on all other pages, it's there.
+    const bare = () => {
+        const root = document.documentElement, short = /^\/shorts(\/|$)/.test(location.pathname), now = short ? 'short' : on() && !dock ? '' : null;
+        if (short) { watched(); fit(); }
+        if (now === root.getAttribute('data-tsugi-film')) return;
+        dress();
+        if (short) pin(500);
+        if (now === null) root.removeAttribute('data-tsugi-film'); else root.setAttribute('data-tsugi-film', now);
+        if (!short) { back?.remove(); back = null; const s = document.querySelector('ytd-shorts'); if (s) { s.style.scale = s.style.transformOrigin = s.style.zoom = ''; } reel = null; }
+        setTimeout(() => { refit(); if (short) fit(); });
+    };
+    // A Short is as high as the window without anything lying over it. YouTube counts with a window
+    // that is higher than what can be seen of it; then the whole of it is made that much smaller.
+    let back = null;
+    const fit = () => {
+        const s = document.querySelector('ytd-shorts'); if (!s || !s.offsetHeight) return;
+        if (scrollY) scrollTo(0, 0);
+        // Beside other pages the app shows the whole page smaller, because YouTube's pages are wide.
+        // A Short needs no such width: its buttons and words are made as large as they are elsewhere.
+        // The film itself goes by the window's height, which this leaves alone.
+        const small = wide ? innerWidth / wide : 1;
+        let z = small > 1.08 ? Math.min(3, small) : 1;
+        const has = parseFloat(s.style.zoom) || 1, acts = [...s.querySelectorAll('ytd-reel-video-renderer #actions,ytd-reel-video-renderer reel-action-bar-view-model')].find(e => e.offsetHeight > 40);
+        if (acts && z > 1) z = Math.max(1, Math.min(z, innerHeight * 0.78 / (acts.getBoundingClientRect().height / has)));
+        if (Math.abs(z - has) > 0.03) s.style.zoom = z === 1 ? '' : z.toFixed(3);
+        document.documentElement.toggleAttribute('data-tsugi-beside', z > 1);
+        const was = parseFloat(s.style.scale) || 1, high = Math.max(...[s, ...s.querySelectorAll('#shorts-container,ytd-reel-video-renderer,.reel-video-in-sequence-new')].map(e => e.offsetHeight ? e.getBoundingClientRect().height : 0)) / was;
+        const k = high > innerHeight + 1 ? Math.max(0.6, innerHeight / high) : 1;
+        if (Math.abs(k - was) > 0.004) Object.assign(s.style, { scale: k === 1 ? '' : String(k), transformOrigin: '50% 0' });
+        // The way back, beside the film and never on it.
+        const film = [...s.querySelectorAll('video')].map(v => v.getBoundingClientRect()).find(r => r.height > 100 && r.top < innerHeight / 2 && r.bottom > innerHeight / 2);
+        const rail = document.querySelector('ytd-mini-guide-renderer')?.getBoundingClientRect(), left = (rail?.width && rail.left > -5 && rail.width < 120 ? rail.right : 0) + 10;
+        if (!back) {
+            back = el('div', 'tsugi-back');
+            const root = back.attachShadow({ mode: 'closed' }), look = new CSSStyleSheet();
+            look.replaceSync(':host{all:initial;position:fixed;top:10px;z-index:2100}button{all:unset;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:var(--g);cursor:pointer;-webkit-tap-highlight-color:transparent}button:active{opacity:.6}svg{width:24px;height:24px;fill:var(--fg)}');
+            root.adoptedStyleSheets = [look];
+            const b = el('button', '', icon('M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z'));
+            b.setAttribute('aria-label', '戻る');
+            b.addEventListener('click', e => {
+                if (!real(e)) return;
+                e.preventDefault(); e.stopPropagation();
+                const from = location.href;
+                if (history.length > 1) history.back();
+                setTimeout(() => { if (location.href === from) location.assign('/'); }, 900);
+            });
+            root.append(b);
+        }
+        if (!back.isConnected) document.documentElement.append(back);
+        tint(back);
+        back.style.left = `${left}px`;
+        back.style.display = film && film.left < left + 50 ? 'none' : '';
+    };
+
+    // The Short that is being watched stays the one, whatever happens to the size of the page. All of
+    // them stand in one long column: with another height the old place in it belongs to another one.
+    let wide = 0, reel = null, pinned = 0;
+    const scroller = e => { for (let x = e.parentElement; x; x = x.parentElement) if (/auto|scroll/.test(getComputedStyle(x).overflowY) || x.hasAttribute('data-tsugi-pin')) return x; return null; };
+    // The one that takes up most of the window. Its upper edge needn't be at the window's: the height
+    // may just have changed.
+    const watched = () => {
+        if (pinned || !/^\/shorts(\/|$)/.test(location.pathname)) return;
+        let most = innerHeight * 0.5;
+        for (const e of document.querySelectorAll('ytd-shorts ytd-reel-video-renderer,ytd-shorts .reel-video-in-sequence-new')) {
+            const r = e.getBoundingClientRect(), seen = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
+            if (r.height > 100 && seen > most) { most = seen; reel = e; }
+        }
+    };
+    let free = null;
+    const pin = (ms = 1600) => {
+        if (!reel?.isConnected) return;
+        const box = scroller(reel); if (!box) return;
+        const first = !pinned, me = reel;
+        pinned = Math.max(pinned, performance.now() + ms);
+        const put = () => {
+            if (!me.isConnected) return;
+            // While the heights don't fit each other yet it fills the window alone: of no other one
+            // is ever so much seen that YouTube would take it for the one that is watched.
+            const high = `${Math.ceil(box.clientHeight)}px`;
+            if (me.style.getPropertyValue('--tsugi-fill') !== high) me.style.setProperty('--tsugi-fill', high);
+            const s = me.closest('ytd-shorts')?.style, off = (me.getBoundingClientRect().top - box.getBoundingClientRect().top) / ((parseFloat(s?.scale) || 1) * (parseFloat(s?.zoom) || 1));
+            if (Math.abs(off) > 0.8) box.scrollTop += off;
+        };
+        if (!first) return put();
+        put();
+        box.setAttribute('data-tsugi-pin', '');
+        me.setAttribute('data-tsugi-fill', '');
+        // Told of a new height before anybody looks which one is on the screen now. A picture later
+        // YouTube would already have gone on to the one that stands at the old place.
+        const eye = new ResizeObserver(put);
+        for (const e of [box, ...me.parentElement.children]) eye.observe(e);
+        box.addEventListener('scroll', put);
+        let wait = 0;
+        const go = () => {
+            put();
+            const left = pinned - performance.now();
+            if (left > 0 && me.isConnected) return wait = setTimeout(go, Math.min(left + 5, 250));
+            pinned = 0;
+            free = null;
+            eye.disconnect();
+            box.removeEventListener('scroll', put);
+            me.removeAttribute('data-tsugi-fill');
+            me.style.removeProperty('--tsugi-fill');
+            box.removeAttribute('data-tsugi-pin');
+        };
+        free = () => { clearTimeout(wait); pinned = 1; go(); };
+        go();
+    };
+    // Whoever wants to go on to the next one isn't held back.
+    for (const n of ['touchstart', 'wheel', 'keydown']) addEventListener(n, e => { if (e.isTrusted) free?.(); }, { capture: true, passive: true });
+    document.addEventListener('scrollend', watched, true);
+
+    // ---- One row at the top ----
+    // The mark, the subjects ("all", "games"), and the buttons in one row, which leaves more room
+    // for the films. What is YouTube's stays YouTube's and is only shown at another place; where that
+    // doesn't work out, the page stays as it was.
+
+    let find = null, gaveUp = '';
+    const row = () => {
+        const root = document.documentElement, head = document.querySelector('ytd-masthead'), start = head?.querySelector('#start'), end = head?.querySelector('#end'), center = head?.querySelector('#center');
+        const chips = first(document, 'ytd-page-manager>:not([hidden]) ytd-feed-filter-chip-bar-renderer #chips-wrapper', 'ytd-page-manager>:not([hidden]) ytd-search-header-renderer yt-chip-cloud-renderer', 'ytd-page-manager>:not([hidden]) ytd-search yt-chip-cloud-renderer');
+        const off = () => { for (const e of document.querySelectorAll('[data-tsugi-chips],[data-tsugi-chiprow]')) { e.removeAttribute('data-tsugi-chips'); e.removeAttribute('data-tsugi-chiprow'); for (const s of ['left', 'top', 'width']) e.style[s] = ''; } root.removeAttribute('data-tsugi-onerow'); };
+        if (root.hasAttribute('data-tsugi-film') || !start || !end || !center || head.getBoundingClientRect().height < 40) { if (root.hasAttribute('data-tsugi-row')) { root.removeAttribute('data-tsugi-row'); off(); } return; }
+        dress();
+        if (!root.hasAttribute('data-tsugi-row')) root.setAttribute('data-tsugi-row', 'on');
+        const buttons = end.querySelector('#buttons') ?? end;
+        for (const e of buttons.children) {
+            const make = !e.matches('.tsugi-find') && /^(作成|Create)$/i.test((e.textContent || e.querySelector('[aria-label]')?.getAttribute('aria-label') || '').trim());
+            if (make !== e.hasAttribute('data-tsugi-make')) e.toggleAttribute('data-tsugi-make', make);
+        }
+        if (!find) {
+            const host = el('div', 'tsugi-find'), r = host.attachShadow({ mode: 'closed' }), look = new CSSStyleSheet();
+            look.replaceSync(':host{all:initial;display:inline-block;flex:none}button{all:unset;display:flex;align-items:center;gap:8px;height:40px;min-width:40px;justify-content:center;border-radius:20px;cursor:pointer;color:var(--fg);font:15px -apple-system,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}button.said{background:var(--g);padding:0 14px 0 10px;max-width:220px;box-sizing:border-box;justify-content:flex-start;margin-right:6px}button:active{opacity:.6}span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}span:empty{display:none}svg{width:24px;height:24px;fill:var(--fg);flex:none}');
+            r.adoptedStyleSheets = [look];
+            const b = el('button', '', icon('M10.5 3a7.5 7.5 0 0 1 5.9 12.1l4.6 4.6-1.4 1.4-4.6-4.6A7.5 7.5 0 1 1 10.5 3zm0 2a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11z'), el('span'));
+            b.addEventListener('click', e => { if (!real(e)) return; e.preventDefault(); e.stopPropagation(); seek(root.getAttribute('data-tsugi-row') !== 'find'); });
+            r.append(b);
+            find = { host, b, glass: b.querySelector('path').getAttribute('d') };
+        }
+        const me = [...buttons.children].reverse().find(e => e.matches('ytd-topbar-menu-button-renderer') || e.querySelector('#avatar-btn')) ?? null;
+        if (find.host.parentElement !== buttons || (me && find.host.nextElementSibling !== me)) buttons.insertBefore(find.host, me);
+        const finding = root.getAttribute('data-tsugi-row') === 'find', words = finding || !location.pathname.startsWith('/results') ? '' : (new URLSearchParams(location.search).get('search_query') ?? '');
+        find.b.className = words ? 'said' : '';
+        if (find.b.lastChild.textContent !== words) find.b.lastChild.textContent = words;
+        find.b.querySelector('path').setAttribute('d', finding ? PATHS.close : find.glass);
+        find.b.setAttribute('aria-label', finding ? '検索を閉じる' : '検索');
+        tint(find.host);
+        const at = location.pathname + innerWidth;
+        if (gaveUp && gaveUp !== at) gaveUp = '';
+        if (!chips || gaveUp) { if (root.hasAttribute('data-tsugi-onerow')) off(); return; }
+        for (const e of document.querySelectorAll('[data-tsugi-chips]')) if (e !== chips) { e.removeAttribute('data-tsugi-chips'); for (const s of ['left', 'top', 'width']) e.style[s] = ''; }
+        const last = start.querySelector('#logo') ?? start.lastElementChild ?? start;
+        const place = () => {
+            const l = Math.max(last.getBoundingClientRect().right, start.querySelector('#guide-button')?.getBoundingClientRect().right ?? 0) + 14, r = Math.min(...[...buttons.children].filter(e => e.offsetWidth).map(e => e.getBoundingClientRect().left), innerWidth) - 10;
+            return [l, r - l];
+        };
+        let [x, w] = place();
+        const narrow = root.hasAttribute('data-tsugi-narrow');
+        if (!finding && (narrow ? w > 420 : w < 300)) { root.toggleAttribute('data-tsugi-narrow', !narrow); [x, w] = place(); }
+        if (finding) return;
+        chips.setAttribute('data-tsugi-chips', '');
+        const bar = chips.closest('ytd-feed-filter-chip-bar-renderer') ?? chips.parentElement;
+        if (bar !== chips) bar.setAttribute('data-tsugi-chiprow', '');
+        root.setAttribute('data-tsugi-onerow', '');
+        const y = head.getBoundingClientRect().top;
+        const set = (a, b) => { const s = { left: `${Math.round(a)}px`, top: `${Math.round(b)}px`, width: `${Math.round(Math.max(60, w))}px` }; for (const k in s) if (chips.style[k] !== s[k]) chips.style[k] = s[k]; };
+        const old = [parseFloat(chips.style.left) || x, parseFloat(chips.style.top) || y];
+        set(...old);
+        const got = chips.getBoundingClientRect();
+        if (Math.abs(got.left - x) > 1.5 || Math.abs(got.top - y) > 1.5) set(old[0] + x - got.left, old[1] + y - got.top);
+        // Is it really to be seen and pressed there?
+        if (document.querySelector('ytd-popup-container tp-yt-iron-dropdown:not([aria-hidden="true"]),tp-yt-app-drawer[opened],tp-yt-paper-dialog[opened]') || cover) return;
+        const hit = document.elementFromPoint(x + Math.min(40, w / 2), y + 28);
+        if (hit && !chips.contains(hit)) {
+            if (!chips.closest('[data-tsugi-clear]')) { for (let e = chips.parentElement; e; e = e.parentElement) e.setAttribute('data-tsugi-clear', ''); set(x, y); if (chips.contains(document.elementFromPoint(x + Math.min(40, w / 2), y + 28))) return; }
+            gaveUp = at; off();
+        }
+    };
+    const seek = open => {
+        const root = document.documentElement;
+        root.setAttribute('data-tsugi-row', open ? 'find' : 'on');
+        const input = document.querySelector('ytd-masthead #center input');
+        if (open) { input?.focus(); input?.select?.(); } else input?.blur();
+        row();
+    };
+    addEventListener('pointerdown', e => {
+        const row = document.documentElement.getAttribute('data-tsugi-row');
+        if (!real(e) || row !== 'find' && row !== 'make') return;
+        if (e.composedPath().some(x => x instanceof Element && x.matches('ytd-masthead,.tsugi-find,ytd-popup-container,tp-yt-iron-dropdown,[class*="earchboxComponentSuggestions"],.sbdd_a,[role="listbox"]'))) return;
+        seek(false);
+    }, true);
+    // Uploading stands in the person's own menu.
+    const maker = () => {
+        const own = document.querySelector('ytd-popup-container ytd-multi-page-menu-renderer ytd-active-account-header-renderer'), menu = own?.closest('ytd-multi-page-menu-renderer'), make = document.querySelector('[data-tsugi-make]');
+        if (!menu || !make || !menu.offsetHeight || menu.querySelector('.tsugi-make')) return;
+        const host = el('div', 'tsugi-make'), r = host.attachShadow({ mode: 'closed' }), look = new CSSStyleSheet();
+        look.replaceSync(':host{all:initial;display:block}button{all:unset;display:flex;align-items:center;gap:16px;width:100%;height:40px;padding:0 16px;box-sizing:border-box;cursor:pointer;color:var(--fg);font:14px -apple-system,system-ui,sans-serif}button:active{background:var(--g)}svg{width:24px;height:24px;fill:var(--fg)}');
+        r.adoptedStyleSheets = [look];
+        const b = el('button', '', icon('M11 4h2v7h7v2h-7v7h-2v-7H4v-2h7z'), '作成');
+        b.addEventListener('click', e => {
+            if (!real(e)) return;
+            document.documentElement.setAttribute('data-tsugi-row', 'make');
+            setTimeout(() => (make.querySelector('button,a,yt-icon-button') ?? make).click(), 60);
+        });
+        r.append(b); tint(host);
+        (own.closest('#header') ?? own).after(host);
+    };
+    // The corner stays the same one when YouTube lays the small player out anew.
+    const keep = ms => {
+        const m = corner && !grab && mini();
+        if (!m) return;
+        const r = m.getBoundingClientRect(), [x, y] = offset(m), left = r.left - x, top = r.top - y;
+        const to = [(corner[0] ? innerWidth - 16 - r.width : 16) - left, (corner[1] ? innerHeight - 16 - r.height : roofOf() + 12) - top];
+        if (Math.abs(to[0] - x) > 1 || Math.abs(to[1] - y) > 1) shift(m, ...to, ms);
+    };
+    const hold = e => {
+        if (!real(e)) return;
+        const type = e.type;
+        if (type === 'touchstart') {
+            const p = e.touches[0], m = e.touches.length === 1 ? mini() : null;
+            grab = m && e.composedPath().includes(m) ? { m, x: p.clientX, y: p.clientY, from: offset(m), moved: false, v: [0, 0], last: [p.clientX, p.clientY, performance.now()] } : null;
+            if (grab) e.stopPropagation();
+            return;
+        }
+        if (!grab) {
+            if (performance.now() - dropped < 500 && /click|pointer|mouse/.test(type) && mini()?.contains(e.target)) { e.stopPropagation(); if (e.cancelable) e.preventDefault(); }
+            return;
+        }
+        // Clicks that come of a mere tap are YouTube's; everything else about this finger isn't.
+        if (!/click|mouse/.test(type)) e.stopPropagation();
+        if (type === 'touchmove') {
+            if (e.cancelable) e.preventDefault();
+            const p = e.touches[0], dx = p.clientX - grab.x, dy = p.clientY - grab.y, now = performance.now(), dt = Math.max(1, now - grab.last[2]);
+            if (!grab.moved && Math.hypot(dx, dy) < 5) return;
+            grab.moved = true;
+            grab.v = [0, 1].map(i => 0.6 * grab.v[i] + 0.4 * ([p.clientX, p.clientY][i] - grab.last[i]) / dt);
+            grab.last = [p.clientX, p.clientY, now];
+            shift(grab.m, grab.from[0] + dx, grab.from[1] + dy, 0);
+        } else if (type === 'touchend' || type === 'touchcancel') {
+            const g = grab;
+            grab = null;
+            if (!g.moved) return;
+            if (e.cancelable) e.preventDefault();
+            dropped = performance.now();
+            const r = g.m.getBoundingClientRect();
+            corner = [r.left + r.width / 2 + g.v[0] * 160 > innerWidth / 2, r.top + r.height / 2 + g.v[1] * 160 > innerHeight / 2];
+            keep(280);
+            setTimeout(areas, 320);
+        }
+    };
+    for (const n of ['touchstart', 'touchmove', 'touchend', 'touchcancel', 'pointerdown', 'pointermove', 'pointerup', 'mousedown', 'mouseup', 'click']) addEventListener(n, hold, { capture: true, passive: false });
+
+    // While a Short is watched the small player is out of sight and its film waits; back on the other
+    // pages it is there again, at the same place, and goes on if it was playing.
+    let waiting = null, played = -1e9;
+    document.addEventListener('timeupdate', e => { if (e.target.closest?.('ytd-miniplayer') && !e.target.paused) played = performance.now(); }, true);
+    const shorts = () => {
+        const now = /^\/shorts(\/|$)/.test(location.pathname), root = document.documentElement;
+        if (now !== root.hasAttribute('data-tsugi-shorts')) { dress(); root.toggleAttribute('data-tsugi-shorts', now); areas(); }
+        if (now) {
+            const v = document.querySelector('ytd-miniplayer video');
+            if (v && waiting?.v !== v) waiting = { v, go: !v.paused || performance.now() - played < 700 };
+            if (v && !v.paused) v.pause();
+        } else if (waiting) {
+            const { v, go } = waiting;
+            waiting = null;
+            if (go && v.isConnected && v.closest('ytd-miniplayer')) v.play().catch(() => {});
+            keep(0);
+        }
+    };
+
+    // Tsugi itself is told where a finger belongs to a film, so that pulling the page to load it anew
+    // is out of the question from the first moment on, and, on the small one, moving the page as well.
+    let told = '[]';
+    const areas = () => {
+        const out = [], add = (e, whole) => { const r = e?.getBoundingClientRect(); if (r && r.width > 60 && r.height > 40) out.push([whole, r.left / innerWidth, r.top / innerHeight, r.width / innerWidth, r.height / innerHeight].map(n => Math.round(n * 1000) / 1000)); };
+        if (dock) add(dock.f, 1); else if (on()) { if (player?.isConnected) add(player, 0); } else if (!document.documentElement.hasAttribute('data-tsugi-shorts')) add(mini(), 1);
+        // Where a page has columns or films that move by themselves, pulling down is never meant for all of it.
+        if (split || document.documentElement.getAttribute('data-tsugi-film') === 'short') out.push([0, 0, 0, 1, 1]);
+        const s = JSON.stringify(out);
+        if (s !== told) { told = s; webkit.messageHandlers.tsugi.postMessage({ t: 'hands', at: out }).catch(() => {}); }
+    };
+    let rolling = 0;
+    addEventListener('scroll', () => { rolling ||= setTimeout(() => { rolling = 0; areas(); }, 90); }, { capture: true, passive: true });
 
     // ---- The next page before it is there ----
 
@@ -388,6 +800,7 @@
         const c = cover;
         cover = null;
         clearInterval(c.watch);
+        document.documentElement.removeAttribute('data-tsugi-going');
         c.page.classList.add('away');
         setTimeout(() => c.host.remove(), 180);
     };
@@ -395,11 +808,17 @@
         if (!/^[\w-]{6,20}$/.test(id) || !document.body) return;
         measure();
         uncover();
-        const again = on(), title = named(a), old = again ? video : null;
-        const head = document.querySelector('#masthead-container,ytd-masthead')?.getBoundingClientRect(), top = Math.max(0, head?.height ?? 56);
+        // What the picture says: its length, or that it is live now.
+        const card = a.closest('ytd-rich-item-renderer,ytd-video-renderer,ytd-compact-video-renderer,yt-lockup-view-model,ytd-grid-video-renderer,ytd-playlist-panel-video-renderer') ?? a;
+        const signs = [...card.querySelectorAll('.badge-style-type-live-now,.badge-style-type-live-now-alternate,ytd-thumbnail-overlay-time-status-renderer,yt-thumbnail-badge-view-model,.yt-badge-shape--thumbnail-live,.ytBadgeShapeThumbnailLive,.badge-shape-wiz__text,.ytBadgeShapeText,.yt-badge-shape__text')];
+        if (signs.some(e => /badge.*live/i.test(e.className) || e.getAttribute('overlay-style') === 'LIVE' || /^\s*(ライブ(配信中)?|LIVE( NOW)?)\s*$/i.test(e.textContent))) kinds.set(id, true);
+        else if (signs.some(e => /^\s*(\d+:)?\d{1,2}:\d\d\s*$/.test(e.textContent))) kinds.set(id, false);
+        else kinds.delete(id);
+        const again = on(), title = named(a), old = again ? video : document.querySelector('ytd-miniplayer video');
+        const top = 0;
         const u = usual?.wide === innerWidth ? usual : (() => {
-            const two = innerWidth >= 1000, w = innerWidth - (two ? 24 * 3 + 402 : 48);
-            return { v: [24, top + 24, w, w * 9 / 16], h: [24, top + 24 + w * 9 / 16 + 12, w], s: two ? [24 * 2 + w, top + 24, 402] : null };
+            const two = innerWidth >= 1000, w = innerWidth - (two ? 402 : 0);
+            return { v: [0, 0, w, w * 9 / 16], h: [16, w * 9 / 16 + 12, w - 32], s: two ? [w + 16, 12, 402] : null };
         })();
         const dark = paints();
         const host = el('div'), root = host.attachShadow({ mode: 'closed' }), look = new CSSStyleSheet();
@@ -420,6 +839,8 @@
         if (u.s) for (let i = 0; i < 8; i++) { const t = u.s[1] + i * 110; put(el('div', 'g'), u.s[0], t, 168, 94); put(el('div', 'g'), u.s[0] + 178, t + 4, u.s[2] - 190, 14); put(el('div', 'g'), u.s[0] + 178, t + 28, (u.s[2] - 190) * 0.6, 12); }
         root.append(page);
         document.documentElement.append(host);
+        document.documentElement.setAttribute('data-tsugi-going', '');
+        dress();
         // What played stops at once, as in the app.
         const was = old && !old.paused;
         if (was) old.pause();
@@ -429,7 +850,7 @@
         const c = cover = { host, page, watch: setInterval(() => {
             const now = performance.now(), moved = location.href !== from, v = document.querySelector('#movie_player video');
             if (moved && document.querySelector('ytd-watch-metadata h1,#title h1')) there ||= now;
-            const playing = v && !v.paused && v.readyState > 2 && (v.currentSrc || v.srcObject) && (!again || moved);
+            const playing = v && !v.paused && v.readyState > 2 && (v.currentSrc || v.srcObject) && moved && !stale;
             // Not longer than it helps: once the page is there it may be seen even without a picture.
             if (there && playing && now - since > 260 || there && now - there > 2500 || now - since > 8000) { if (cover === c) uncover(); else clearInterval(c.watch); }
             else if (!moved && now - since > 4000) { if (was) old.play().catch(() => {}); if (cover === c) uncover(); }
@@ -451,6 +872,9 @@
         .head{position:fixed;display:flex;align-items:center;height:48px;box-sizing:border-box;padding:0 4px 0 14px;background:var(--bg);z-index:2006;font-size:17px}
         .head span{flex:1}
         .head button{width:44px;height:44px;display:grid;place-items:center}
+        .say{position:fixed;display:none;flex-direction:column;align-items:center;gap:14px;padding:28px 20px;box-sizing:border-box;text-align:center;z-index:2006}
+        .say.on{display:flex}.say button{background:var(--g);border-radius:18px;padding:8px 18px;font-weight:600;display:none}.say.stuck button{display:block}
+        .say i{width:26px;height:26px;border-radius:50%;border:3px solid var(--g);border-top-color:var(--fg);animation:s .9s linear infinite}.say.stuck i{display:none}@keyframes s{to{transform:rotate(1turn)}}
         svg{width:22px;height:22px;fill:var(--fg)}`;
     let split = null, tried = false;
     const paints = () => {
@@ -461,12 +885,17 @@
     const childWith = (parent, inside) => [...parent.children].find(c => c === inside || c.contains(inside)) ?? null;
     const unsplit = () => {
         if (!split) return;
-        for (const n of ['left', 'below', 'right', 'talk']) for (const e of document.querySelectorAll(`[data-tsugi-${n}]`)) e.removeAttribute(`data-tsugi-${n}`);
+        home();
+        for (const n of ['left', 'below', 'right', 'talk', 'side', 'clear']) for (const e of document.querySelectorAll(`[data-tsugi-${n}]`)) e.removeAttribute(`data-tsugi-${n}`);
         document.documentElement.removeAttribute('data-tsugi-split');
-        for (const s of ['left', 'top', 'width', 'height']) if (split.talk) split.talk.style[s] = '';
-        split.door.remove(); split.head.remove();
+        for (const e of [split.talk, split.about]) if (e) for (const s of ['left', 'top', 'width', 'height']) e.style[s] = '';
+        if (split.top) split.top.style.minHeight = '';
+        split.door.remove(); split.head.remove(); split.stub.remove();
         split = null;
+        setTimeout(() => refit());
     };
+    // Where the comments were before they had to be taken out of their place.
+    const home = () => { if (split?.home) { split.home.replaceWith(split.talk); split.home = null; } };
     const divide = () => {
         const flexy = document.querySelector('ytd-watch-flexy'), title = flexy?.querySelector('ytd-watch-metadata'), film = flexy?.querySelector('#movie_player');
         if (!on() || !film || !title || !title.offsetHeight || document.fullscreenElement) return unsplit();
@@ -476,7 +905,8 @@
         // Built in another way than it's known: then the page stays one piece.
         if (!below || !top || below === top || flexy.hasAttribute('theater')) return unsplit();
         const right = [...flexy.querySelectorAll('#secondary')].find(e => e.offsetWidth > 100 && !left.contains(e)) ?? null;
-        const talk = flexy.querySelector('ytd-comments#comments,ytd-comments');
+        const talk = split?.home ? split.talk : flexy.querySelector('ytd-comments#comments,ytd-comments');
+        const about = right && !paned ? title.querySelector('#description') : null, was = !split;
         if (!split) {
             const make = cls => { const host = el('div'), root = host.attachShadow({ mode: 'closed' }), look = new CSSStyleSheet(); look.replaceSync(TALK); root.adoptedStyleSheets = [look]; host.className = cls; return [host, root]; };
             const [door, dr] = make('tsugi-door'), [head, hr] = make('tsugi-head');
@@ -485,34 +915,54 @@
             b.setAttribute('aria-label', 'コメントを横に開く'); b.addEventListener('click', tapped(() => talkTo(true)));
             const x = el('button', '', icon(PATHS.close)); x.setAttribute('aria-label', 'コメントを閉じる'); x.addEventListener('click', tapped(() => talkTo(false)));
             const h = el('div', 'head', el('span', '', el('b', '', 'コメント'), el('span', 'n')), x);
-            dr.append(b); hr.append(h);
-            split = { door, head, b, h, open: false, id: '' };
+            const again = el('button', '', 'もう一度読み込む'), say = el('div', 'say', el('i'), el('span'), again);
+            again.addEventListener('click', tapped(() => { split.since = performance.now(); if (split.tries++) location.assign(`/watch?v=${vid()}&t=${Math.floor(video?.currentTime || 0)}s`); else { kick(); lie(); } }));
+            // What stands where the description was, while that is on the right.
+            const [stub, sr] = make('tsugi-stub'), s = el('button', 'door', el('b', '', '概要'), el('p', '', '右に出しています'));
+            s.addEventListener('click', tapped(() => talkTo(false)));
+            dr.append(b); hr.append(h, say); sr.append(s);
+            split = { door, head, stub, b, h, say, open: '', id: '', tries: 0, since: 0 };
             document.documentElement.append(head);
             scrollTo(0, 0);
         }
-        Object.assign(split, { left, below, right, talk });
+        Object.assign(split, { left, below, right, talk, about, top });
+        if (split.open === 'about' && !about) split.open = '';
         const mark = (e, n, v = '') => { if (e && e.getAttribute(`data-tsugi-${n}`) !== v) e.setAttribute(`data-tsugi-${n}`, v); };
         mark(document.documentElement, 'split', split.open ? 'talk' : 'on');
-        mark(left, 'left'); mark(below, 'below'); mark(right, 'right');
+        mark(left, 'left'); mark(below, 'below'); mark(right, 'right'); mark(left.closest('#primary') ?? left, 'side');
         const high = Math.max(200, innerHeight - Math.max(0, left.getBoundingClientRect().top + scrollY));
         document.documentElement.style.setProperty('--tsugi-high', `${Math.round(high)}px`);
         const dark = tint(split.door); tint(split.head);
         document.documentElement.style.setProperty('--tsugi-bg', dark ? '#0f0f0f' : '#fff');
+        tint(split.stub);
+        // The room kept for the film may be smaller than the film: the title then lay behind it.
+        if (!dock) {
+            const f = film.getBoundingClientRect().height, r = top.getBoundingClientRect();
+            if (f > 100 && (film.getBoundingClientRect().bottom > r.bottom + 1 || split.top?.style.minHeight)) { const v = `${Math.round(f)}px`; if (top.style.minHeight !== v) top.style.minHeight = v; }
+        } else if (top.style.minHeight) top.style.minHeight = '';
         const after = childWith(below, title);
         if (split.door.previousSibling !== after) after.after(split.door);
         split.door.style.display = talk ? 'block' : 'none';
         const id = new URLSearchParams(location.search).get('v') ?? '';
-        if (id !== split.id) { split.id = id; split.open = false; below.scrollTop = 0; if (right) right.scrollTop = 0; if (talk) talk.scrollTop = 0; }
+        if (id !== split.id) { split.id = id; split.open = ''; split.from = performance.now(); split.tries = 0; split.told = false; if (right) right.scrollTop = 0; if (talk) talk.scrollTop = 0; }
+        // It opens at the title, whatever YouTube scrolls to while it is being put together.
+        if (performance.now() - split.from < 4000 && !(fingerAt > split.from) && below.scrollTop) below.scrollTop = 0;
         lie();
         tell();
+        if (was) setTimeout(() => refit());
     };
     // Where the comments lie: over the list, or, with one column, over everything below the film.
     const lie = () => {
-        const { talk, head, h, open, right, below } = split, r = (right ?? below).getBoundingClientRect();
+        const { head, h, open, right, below, about, stub, say } = split, r = (right ?? below).getBoundingClientRect();
         head.style.display = open ? 'block' : 'none';
+        h.querySelector('b').textContent = open === 'about' ? '概要' : 'コメント';
+        h.querySelector('.n').style.display = open === 'about' ? 'none' : '';
+        const mark = (e, v) => { if (e && e.getAttribute('data-tsugi-talk') !== v) { if (v) e.setAttribute('data-tsugi-talk', v); else if (e.hasAttribute('data-tsugi-talk')) { e.removeAttribute('data-tsugi-talk'); for (const s of ['left', 'top', 'width', 'height']) e.style[s] = ''; } } };
+        mark(split.talk, open === 'talk' ? 'open' : 'shut'); mark(about, open === 'about' ? 'open' : null);
+        if (open === 'about') { if (stub.previousSibling !== about) about.after(stub); } else stub.remove();
+        const talk = open === 'about' ? about : split.talk;
+        if (!open) { say.className = 'say'; for (const e of document.querySelectorAll('[data-tsugi-clear]')) e.removeAttribute('data-tsugi-clear'); split.ox = split.oy = 0; }
         if (!talk) return;
-        const v = open ? 'open' : 'shut';
-        if (talk.getAttribute('data-tsugi-talk') !== v) talk.setAttribute('data-tsugi-talk', v);
         const want = { left: r.left, top: r.top + (open ? 48 : 0), width: r.width, height: Math.max(80, innerHeight - r.top - (open ? 48 : 0)) };
         Object.assign(h.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px` });
         const set = (x, y) => { const s = { left: `${Math.round(x)}px`, top: `${Math.round(y)}px`, width: `${Math.round(want.width)}px`, height: `${Math.round(want.height)}px` }; for (const k in s) if (talk.style[k] !== s[k]) talk.style[k] = s[k]; };
@@ -520,16 +970,71 @@
         // A box around it may shift what is fixed; what is measured counts.
         const got = talk.getBoundingClientRect();
         if (Math.abs(got.left - want.left) > 1.5 || Math.abs(got.top - want.top) > 1.5) { split.ox = (split.ox ?? 0) + want.left - got.left; split.oy = (split.oy ?? 0) + want.top - got.top; set(want.left + split.ox, want.top + split.oy); }
+        if (!open || cover) return;
+        // A box around it may also cut it off, or lie over it: then it's there and nobody sees it.
+        // First those boxes are kept from doing so; if that doesn't help, it is taken out of them.
+        const seen = () => [0.1, 0.5, 0.9].some(k => { const e = document.elementFromPoint(want.left + want.width / 2, want.top + want.height * k); return e && (talk.contains(e) || e === head); });
+        if (!seen()) {
+            split.way = 1;
+            for (let e = talk.parentElement; e; e = e.parentElement) e.setAttribute('data-tsugi-clear', '');
+            split.ox = split.oy = 0; set(want.left, want.top);
+        }
+        if (!seen() && open === 'talk' && !split.home) {
+            split.way = 2;
+            split.home = document.createComment('');
+            talk.before(split.home);
+            (document.querySelector('ytd-app') ?? document.body).append(talk);
+            if (!seen()) document.documentElement.append(talk);
+        }
+        if (open !== 'talk') { say.className = 'say'; return; }
+        // Something is always said: that they are on their way, or that they don't come.
+        const n = talk.querySelectorAll('ytd-comment-thread-renderer,#content-text').length, now = performance.now();
+        const words = [...talk.querySelectorAll('ytd-message-renderer,#message')].some(e => e.offsetHeight && e.textContent.trim());
+        const late = now - split.since;
+        if (!n && !words && late > 3500 && !split.kicked) { split.kicked = true; kick(); }
+        const stuck = late > 10000;
+        say.className = n || words ? 'say' : stuck ? 'say on stuck' : 'say on';
+        say.querySelector('span').textContent = stuck ? 'コメントが届きません' : 'コメントを読み込んでいます';
+        Object.assign(say.style, { left: `${want.left}px`, top: `${want.top}px`, width: `${want.width}px` });
+        if (!split.told && (n || words || stuck)) { split.told = true; native.postMessage({ t: 'talk', way: split.way ?? 0, n: words && !n ? -1 : n, late: Math.round(late / 1000), again: !!split.kicked }).catch(() => {}); }
+    };
+    // YouTube fetches the comments when their place comes into sight. That is told to it anew.
+    const kick = () => {
+        const talk = split?.talk; if (!talk) return;
+        for (const c of talk.querySelectorAll('ytd-continuation-item-renderer')) { c.style.setProperty('display', 'none', 'important'); setTimeout(() => c.style.removeProperty('display'), 80); }
+        talk.scrollTop = 1;
+        setTimeout(() => { talk.scrollTop = 0; for (const e of [window, document, talk]) e.dispatchEvent(new Event('scroll')); refit(); }, 160);
     };
     const tell = () => {
         const { talk, b, h } = split;
+        if (split.open === 'about' && [...document.querySelectorAll('ytd-watch-flexy #secondary ytd-engagement-panel-section-list-renderer')].some(e => /EXPANDED/.test(e.getAttribute('visibility') ?? '') && !split.panels?.has(e))) talkTo('');
         const n = (talk?.querySelector('#count')?.textContent.match(/[\d,.]+\s*[万億KMk]?/) ?? [''])[0].trim();
         const one = talk?.querySelector('#content-text')?.textContent.replace(/\s+/g, ' ').trim().slice(0, 160) ?? '';
         for (const e of [b.querySelector('.n'), h.querySelector('.n')]) if (e.textContent !== n) e.textContent = n;
         const p = b.querySelector('p');
         if (p.textContent !== one) { p.textContent = one; p.style.display = one ? '' : 'none'; }
     };
-    const talkTo = open => { if (!split) return; split.open = open; divide(); };
+    const talkTo = open => {
+        if (!split) return;
+        open = open === true ? 'talk' : open || '';
+        const about = split.about, was = split.open;
+        if (was === 'about' && open !== 'about' && about?.isConnected) { const c = about.querySelector('#collapse'); if (c?.offsetHeight) c.click(); }
+        Object.assign(split, { open, since: performance.now(), kicked: false, tries: 0, told: open !== 'talk' });
+        if (open) { split.ox = split.oy = 0; }
+        if (open === 'about') split.panels = new Set([...document.querySelectorAll('ytd-watch-flexy #secondary ytd-engagement-panel-section-list-renderer')].filter(e => /EXPANDED/.test(e.getAttribute('visibility') ?? '')));
+        divide();
+        if (open === 'about') { split.about.scrollTop = 0; setTimeout(() => { const x = split?.open === 'about' && split.about?.querySelector('#expand'); if (x && x.offsetHeight) x.click(); }, 250); }
+        for (const ms of [300, 1000]) setTimeout(() => { if (split?.open === open) divide(); }, ms);
+    };
+    // The words about the film open on the right as well, unless pages stand side by side.
+    let paned = false;
+    globalThis.tsugiPaned = (on, w = 0) => { wide = w; if (document.documentElement.getAttribute('data-tsugi-film') === 'short') { fit(); pin(); } if (on === paned) return; paned = on; divide(); };
+    addEventListener('click', e => {
+        if (!real(e) || !split?.about || split.open === 'about' || !split.about.contains(e.target)) return;
+        const pressed = e.composedPath().find(x => x instanceof Element && x.matches('a[href],button,[role="button"],tp-yt-paper-button'));
+        if (pressed && split.about.contains(pressed) && !pressed.closest('#expand')) return;
+        setTimeout(() => talkTo('about'), 0);
+    }, true);
 
     // What stands beside the film, for the app to show, and going there.
     globalThis.tsugiNear = {
@@ -552,12 +1057,14 @@
     };
 
     let due = 0;
-    const soon = () => { due ||= setInterval(() => { clearInterval(due); due = 0; settle(); divide(); }, 200); };
+    const soon = () => { due ||= setInterval(() => { clearInterval(due); due = 0; settle(); bare(); row(); maker(); divide(); shorts(); keep(0); areas(); }, 200); };
     new MutationObserver(soon).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
     document.addEventListener('fullscreenchange', () => { state(); tick(); divide(); });
-    addEventListener('resize', () => { if (dock) grow(); if (split) { split.ox = split.oy = 0; } divide(); });
-    addEventListener('popstate', () => { if (dock) grow(); uncover(); });
-    document.addEventListener('yt-navigate-finish', () => { if (dock) grow(); settle(); setTimeout(measure, 1500); });
-    setInterval(() => { if (!document.hidden) { settle(); divide(); if (dock && !on()) grow(); } }, 1000);
+    addEventListener('resize', () => { if (refitting) return; if (document.documentElement.getAttribute('data-tsugi-film') === 'short') { fit(); pin(); } if (dock) grow(); setTimeout(() => { keep(0); areas(); }, 300); if (split) { split.ox = split.oy = 0; } row(); divide(); });
+    addEventListener('popstate', () => { if (dock) grow(); uncover(); shorts(); });
+    document.addEventListener('yt-navigate-start', () => setTimeout(shorts));
+    document.addEventListener('yt-navigate-finish', () => { if (dock) grow(); bare(); if (document.documentElement.getAttribute('data-tsugi-row')) document.documentElement.setAttribute('data-tsugi-row', 'on'); row(); shorts(); keep(0); settle(); divide(); areas(); setTimeout(measure, 1500); });
+    setInterval(() => { if (!document.hidden) { settle(); bare(); row(); maker(); divide(); if (dock && !on()) grow(); shorts(); keep(0); areas(); } }, 1000);
+    bare();
     settle();
 })();

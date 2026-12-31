@@ -73,15 +73,10 @@ struct Bar: View {
         .animation(.spring(duration: 0.38, bounce: 0.18), value: typing)
         .background {
             if dynamic {
-                // It ends softly, a little below the bar, and touches stop at it.
-                GeometryReader { g in
-                    let up = g.frame(in: .global).minY, high = g.size.height + max(0, up)
-                    Veil(tabs: browser.upper, secret: browser.secret)
-                        .frame(height: high + 9)
-                        .mask { VStack(spacing: 0) { Color.black; LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 16) } }
-                        .offset(y: -max(0, up))
-                        .allowsHitTesting(false)
-                }
+                // The page's own colour lies behind it, painted with the page. Over a bright and a dark
+                // one at once the words need something of their own.
+                if browser.parted { Rectangle().fill(browser.above == .light ? Color.white : .black).opacity(0.4).ignoresSafeArea(edges: .top).allowsHitTesting(false) }
+                // Touches stop at the bar.
                 Color.clear.contentShape(.rect).onTapGesture {}.accessibilityHidden(true)
             } else { Ledge(secret: browser.secret).ignoresSafeArea(edges: .top) }
         }
@@ -173,11 +168,12 @@ private struct Ledge: View {
 
 private struct Slot: ViewModifier {
     var typing: Bool
+    @Environment(\.crowned) private var crowned
     func body(content: Content) -> some View {
-        if Theme.skin == .liquid { content.glassEffect(.regular.interactive(), in: .capsule) } else {
+        if Theme.skin == .liquid { content.glassEffect(crowned && !typing ? .clear.interactive() : .regular.interactive(), in: .capsule) } else {
             content
-                .background { Cut(corner: 12).fill(Theme.well) }
-                .overlay { Cut(corner: 12).stroke(typing ? AnyShapeStyle(Theme.goldFill) : AnyShapeStyle(Theme.edge.opacity(0.5)), lineWidth: 1) }
+                .background { Cut(corner: 12).fill(crowned ? Color.primary.opacity(typing ? 0.12 : 0.07) : Theme.well) }
+                .overlay { Cut(corner: 12).stroke(typing ? AnyShapeStyle(Theme.goldFill) : AnyShapeStyle(Theme.edge.opacity(crowned ? 0.28 : 0.5)), lineWidth: 1) }
                 .shadow(color: Theme.aura(typing ? 0.45 : 0), radius: 12)
         }
     }

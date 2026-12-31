@@ -2,7 +2,7 @@ import Foundation
 
 /// The shapes a panel can take. Each one lays its content out anew; between them there is only
 /// the size.
-enum Form: String, Codable { case wide, stack, tall, dial }
+enum Form: String, Codable { case wide, stack, tall, dial, small }
 
 /// Where a panel stands and how it looks, for each way the iPad is held.
 struct Seat: Codable, Equatable {
@@ -19,7 +19,7 @@ struct Seat: Codable, Equatable {
     }
     func save(_ name: String, _ flat: Bool) { if let d = try? JSONEncoder().encode(self) { UserDefaults.standard.set(d, forKey: Self.key(name, flat)) } }
 
-    static func range(_ f: Form) -> ClosedRange<Double> { f == .dial ? 0.6...1.25 : 0.88...1.3 }
+    static func range(_ f: Form) -> ClosedRange<Double> { f == .dial ? 0.6...1.25 : f == .small ? 0.8...1.35 : 0.88...1.3 }
 
     /// The shape and size that come closest to what a finger has drawn.
     static func nearest(_ want: CGSize, _ sizes: [Form: CGSize], in room: CGSize) -> (form: Form, scale: Double) {

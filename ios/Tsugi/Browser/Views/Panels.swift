@@ -183,7 +183,7 @@ struct ShieldPanel: View {
 
     var body: some View {
         Group {
-            if form == .wide {
+            if form == .small { small } else if form == .wide {
                 Fitting {
                     HStack(alignment: .top, spacing: 28) {
                         VStack(alignment: .leading, spacing: 16) { count }.frame(maxWidth: .infinity, alignment: .leading)
@@ -201,6 +201,35 @@ struct ShieldPanel: View {
         .panel()
         .onAppear { shown = true }
         .accessibilityIdentifier("shieldpanel")
+    }
+
+    /// The number, how strongly this site is guarded, and what is left over taken away by hand.
+    private var small: some View {
+        VStack(spacing: 12) {
+            HStack(spacing: 10) {
+                Numeral(text: "\(tab.stopped)", height: 34)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(tab.empty ? "このページで" : tab.host).font(.footnote.weight(.semibold)).lineLimit(1)
+                    Text("止めた数").font(.caption2).foregroundStyle(Theme.quiet)
+                }
+                Spacer(minLength: 0)
+            }
+            if !tab.empty {
+                HStack(spacing: 6) {
+                    ForEach(Level.allCases) { l in
+                        Button { tab.set(l); close() } label: { Text(l.name).font(.footnote.weight(.bold)).foregroundStyle(tab.level == l ? Theme.gold : Theme.text).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, minHeight: 44) }
+                            .buttonStyle(Slab(lit: tab.level == l, corner: 10))
+                            .accessibilityAddTraits(tab.level == l ? .isSelected : [])
+                    }
+                }
+                Button { close(); tab.pick(true) } label: { Label("物を選んで消す", systemImage: "scissors").font(.footnote.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44) }
+                    .buttonStyle(Slab(corner: 10))
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(EdgeInsets(top: 22, leading: 14, bottom: 12, trailing: 14))
+        .modifier(Bearer())
+        .frame(height: Small.size.height)
     }
 
     @ViewBuilder private var count: some View {
@@ -270,6 +299,9 @@ struct Fitting<C: View>: View {
     }
 }
 
+/// About as large as one of YouTube's preview pictures.
+enum Small { static let size = CGSize(width: 330, height: 206) }
+
 struct MenuPanel: View {
     enum Act: CaseIterable { case mark, find, read, translate, dark, pick, mobile, bare, bed, rapid, beside, library, settings, signer }
     @Environment(Browser.self) private var browser
@@ -282,7 +314,7 @@ struct MenuPanel: View {
 
     var body: some View {
         Group {
-            if form == .wide {
+            if form == .small { small } else if form == .wide {
                 Fitting {
                     HStack(alignment: .top, spacing: 20) {
                         VStack(spacing: 14) { page }.frame(width: 410)
@@ -300,6 +332,50 @@ struct MenuPanel: View {
         .panel()
         .onAppear { shown = true }
         .accessibilityIdentifier("menupanel")
+    }
+
+    /// Everything the large one has, as small keys: what is used most is in sight, the rest below it.
+    private var small: some View {
+        let s = Memory.shared.site(tab.site), here = !tab.empty, dark = s.dark ?? UserDefaults.standard.bool(forKey: "browser.dark")
+        return ScrollView {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
+                tile("新しいタブ", "plus") { close(); browser.open(nil) }
+                tile("ブックマーク", Memory.shared.marked(tab.url) ? "star.fill" : "star", lit: Memory.shared.marked(tab.url), on: here) { act(.mark) }
+                tile("検索", "text.magnifyingglass", on: here) { act(.find) }
+                tile("画面を分ける", "rectangle.split.2x1") { act(.beside) }
+                tile("連打", "bolt.fill", lit: tab.rapid != nil, on: here) { act(.rapid) }
+                tile("寝ながら", "bed.double.fill", lit: Bed.shared.on) { act(.bed) }
+                tile(tab.translated ? "原文" : "日本語に", "character.bubble", lit: tab.translated, on: here) { act(.translate) }
+                tile("バーを隠す", "arrow.up.to.line", on: here) { act(.bare) }
+                tile("読みやすく", "text.justify.left", lit: tab.readable, on: here) { act(.read) }
+                tile("暗くする", "moon.fill", lit: dark, on: here) { act(.dark) }
+                tile("いま止まってる", "exclamationmark.arrow.circlepath", on: here) { close(); tab.stuck() }
+                tile("選んで消す", "scissors", on: here) { act(.pick) }
+                tile("モバイル", "iphone", lit: s.mobile == true, on: here) { act(.mobile) }
+                tile("プライベート", "eyeglasses") { close(); browser.open(nil, secret: true) }
+                tile("履歴など", "books.vertical") { act(.library) }
+                tile("設定", "gearshape") { act(.settings) }
+                tile("署名", "signature") { act(.signer) }
+            }
+            .padding(EdgeInsets(top: 0, leading: 12, bottom: 12, trailing: 12))
+        }
+        .scrollIndicators(.visible)
+        .padding(.top, 22)
+        .frame(height: Small.size.height)
+        .clipShape(Cut(corner: 22))
+    }
+
+    private func tile(_ title: String, _ icon: String, lit: Bool = false, on: Bool = true, _ f: @escaping () -> Void) -> some View {
+        Button(action: f) {
+            VStack(spacing: 5) {
+                Image(systemName: icon).font(.system(size: 18, weight: .semibold)).foregroundStyle(lit ? AnyShapeStyle(Theme.goldFill) : AnyShapeStyle(Theme.text)).frame(height: 22)
+                Text(title).font(.system(size: 10, weight: .medium)).foregroundStyle(lit ? Theme.gold : Theme.text).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .frame(maxWidth: .infinity, minHeight: 62)
+        }
+        .buttonStyle(Slab(lit: lit, corner: 11))
+        .disabled(!on).opacity(on ? 1 : 0.35)
+        .accessibilityLabel(title)
     }
 
     /// What can be done with this page.
@@ -332,6 +408,7 @@ struct MenuPanel: View {
                     line(9, "新しいタブ", "plus") { close(); browser.open(nil) }
                     line(10, "プライベートタブ", "eyeglasses") { close(); browser.open(nil, secret: true) }
                     if !tab.empty { line(11, tab.rapid == nil ? "連打" : "連打をやめる", "bolt.fill") { act(.rapid) } }
+                    if !tab.empty { line(11, "いま止まってる", "exclamationmark.arrow.circlepath", note: "記録して立て直す") { close(); tab.stuck() } }
                     line(11, Bed.shared.on ? "寝ながらモードを終わる" : "寝ながらモード", "bed.double.fill", note: Bed.shared.on ? nil : "顔の向きに合わせる") { act(.bed) }
                     line(11, "画面を分ける", "rectangle.split.2x1", note: "最大4つ") { act(.beside) }
                     line(11, "ブックマーク・履歴・ダウンロード", "books.vertical") { act(.library) }

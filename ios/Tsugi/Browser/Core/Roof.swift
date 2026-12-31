@@ -7,6 +7,24 @@ final class PageView: WKWebView {
     private(set) var lift = 0.0
     private var foot = 0.0
 
+    /// Where a finger belongs to a film on the page, in parts of what is seen of the page. With
+    /// `whole` the page stands still under it altogether; without, it only isn't pulled to be loaded anew.
+    var hands: [(at: CGRect, whole: Bool)] = []
+    /// The finger that is down, or was last, began there.
+    private(set) var held = false
+
+    /// Asked for each finger before anything begins to move: what a script says about it comes too late.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if event?.type == .touches, !scrollView.isTracking, bounds.width > 1, bounds.height > lift + foot + 1 {
+            let p = CGPoint(x: point.x / bounds.width, y: (point.y - lift) / (bounds.height - lift - foot)), on = hands.first { $0.at.contains(p) }
+            held = on != nil
+            scrollView.bounces = !held
+            let free = on?.whole != true, pan = scrollView.panGestureRecognizer
+            if pan.isEnabled != free { pan.isEnabled = free }
+        }
+        return super.hitTest(point, with: event)
+    }
+
     /// The clock's place is behind the bar as well. Pages mustn't leave room for it a second time.
     override var safeAreaInsets: UIEdgeInsets {
         var i = super.safeAreaInsets
@@ -21,29 +39,61 @@ final class PageView: WKWebView {
         (lift, foot) = (new, low)
         s.contentInsetAdjustmentBehavior = new > 0 ? .never : .always
         obscuredContentInsets = i
+        // How high "the window" is for a page that asks: what can be seen of it, without the part
+        // behind the bar. Otherwise what is as high as the window (a Short, a film) is cut off below.
+        if bounds.height > i.top + i.bottom + 40 { setMinimumViewportInset(i, maximumViewportInset: i) }
         s.contentInset = i
         s.verticalScrollIndicatorInsets = i
         s.contentOffset.y = max(y, -new)
     }
 }
 
-/// The colour a page has at its upper edge.
+/// The colour that goes on upwards from a page, behind everything that stands above it.
 struct Roof: Equatable {
     var color: UIColor
     var bright: Bool
+    /// The page itself is one colour there, or has a row of its own that stays: then this is all there
+    /// is to see. Otherwise what has scrolled up shines through a little.
+    var solid: Bool
 
-    /// The mean of a strip of it.
-    init?(_ image: UIImage) {
+    init(_ c: UIColor, solid: Bool, was: Roof? = nil) {
+        (color, self.solid) = (c, solid)
+        let l = c.shine
+        // Between the two the words don't change back and forth.
+        bright = was.map { $0.bright ? l > 0.46 : l > 0.58 } ?? (l > 0.52)
+    }
+
+    static func == (a: Roof, b: Roof) -> Bool { a.bright == b.bright && a.solid == b.solid && a.color.near(b.color) }
+}
+
+extension UIColor {
+    private var parts: [Double] {
+        var (r, g, b, a) = (CGFloat(0), CGFloat(0), CGFloat(0), CGFloat(0))
+        getRed(&r, green: &g, blue: &b, alpha: &a)
+        return [r, g, b].map { min(1, max(0, Double($0))) }
+    }
+    var shine: Double { let p = parts; return 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2] }
+    func near(_ o: UIColor) -> Bool { zip(parts, o.parts).allSatisfy { abs($0 - $1) < 0.006 } }
+    func mixed(_ o: UIColor, _ k: Double) -> UIColor { let p = zip(parts, o.parts).map { $0 * (1 - k) + $1 * k }; return UIColor(red: p[0], green: p[1], blue: p[2], alpha: 1) }
+    /// Less colourful by that much.
+    func calmed(_ k: Double) -> UIColor { let l = shine; return mixed(UIColor(red: l, green: l, blue: l, alpha: 1), k) }
+
+    /// The mean of a picture.
+    convenience init?(mean image: UIImage) {
         guard let c = image.cgImage, let to = CGContext(data: nil, width: 16, height: 1, bitsPerComponent: 8, bytesPerRow: 64, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         to.interpolationQuality = .medium
         to.draw(c, in: CGRect(x: 0, y: 0, width: 16, height: 1))
         guard let raw = to.data else { return nil }
         let px = UnsafeRawBufferPointer(start: raw, count: 64)
-        let sum = (0..<3).map { k in (0..<16).reduce(0.0) { $0 + Double(px[$1 * 4 + k]) } / 16 / 255 }
         guard px[3] > 200 else { return nil }
-        color = UIColor(red: sum[0], green: sum[1], blue: sum[2], alpha: 1)
-        bright = 0.2126 * sum[0] + 0.7152 * sum[1] + 0.0722 * sum[2] > 0.5
+        // What most of it has: a mark or a button at its edge doesn't stain the whole.
+        let all = (0..<16).map { i in (0..<3).map { Double(px[i * 4 + $0]) / 255 } }
+        let best = all.max { a, b in Self.like(a, all) < Self.like(b, all) } ?? all[0]
+        let same = all.filter { x in zip(x, best).allSatisfy { abs($0 - $1) < 0.06 } }, use = same.count >= 8 ? same : all
+        let sum = (0..<3).map { k in use.reduce(0.0) { $0 + $1[k] } / Double(use.count) }
+        self.init(red: sum[0], green: sum[1], blue: sum[2], alpha: 1)
     }
+    private static func like(_ a: [Double], _ all: [[Double]]) -> Int { all.filter { x in zip(x, a).allSatisfy { abs($0 - $1) < 0.06 } }.count }
 }
 
 extension EnvironmentValues {
@@ -62,24 +112,60 @@ struct Raised: Shape {
     }
 }
 
-/// What lies between a page and the bar: the page's own colours, blurred.
-struct Veil: View {
-    @Environment(\.accessibilityReduceTransparency) private var solid
-    var tabs: [Tab]
+/// What a page's colour covers: from the lower edge of the lowest bar over it to the upper end of the
+/// screen, in one piece. Beside another page the two run into each other.
+struct Crown: View {
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    var roof: Roof?
+    var left: UIColor?
+    var right: UIColor?
+    var width: Double
     var secret = false
 
+    /// Soft on both sides of the line between two pages.
+    static let blend = 70.0
+
     var body: some View {
-        // Writing keeps the look's colours. Over a page that is as bright as they are, more of the
-        // look is laid between them.
-        let dark = Look.shared.scheme == .dark, clash = tabs.contains { !$0.empty && $0.roof?.bright == dark }
-        let plain = solid || ProcessInfo.processInfo.isLowPowerModeEnabled
-        ZStack {
-            if tabs.contains(where: { !$0.empty }) {
-                if plain { Color(tabs.first { !$0.empty }?.roof?.color ?? UIColor(Theme.bottom)) } else { Rectangle().fill(.ultraThinMaterial) }
-                Theme.bottom.opacity(clash ? 0.52 : 0.1)
+        let base = roof?.color ?? UIColor(Theme.bottom), plain = opaque || ProcessInfo.processInfo.isLowPowerModeEnabled
+        let solid = plain || roof?.solid != false, k = min(0.45, Self.blend / max(1, width)), dim = solid ? 1 : 0.74
+        VStack(spacing: 0) {
+            ZStack {
+                if !solid { Rectangle().fill(.regularMaterial).environment(\.colorScheme, roof?.bright == true ? .light : .dark) }
+                LinearGradient(stops: [
+                    .init(color: Color(left.map { base.mixed($0, 0.5) } ?? base).opacity(left == nil ? dim : max(dim, 0.94)), location: 0),
+                    .init(color: Color(base).opacity(dim), location: left == nil ? 0 : k),
+                    .init(color: Color(base).opacity(dim), location: right == nil ? 1 : 1 - k),
+                    .init(color: Color(right.map { base.mixed($0, 0.5) } ?? base).opacity(right == nil ? dim : max(dim, 0.94)), location: 1),
+                ], startPoint: .leading, endPoint: .trailing)
+                if secret { Color(hex: 0x3A1E66).opacity(0.35) }
             }
-            if secret { Color(hex: 0x3A1E66).opacity(0.35) }
+            // Where things slide under it, no hard edge.
+            LinearGradient(colors: [Color(base).opacity(solid ? 0 : 0.5), Color(base).opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 12).padding(.bottom, -12)
         }
-        .animation(.easeInOut(duration: 0.6), value: clash)
+        .animation(.easeInOut(duration: 0.32), value: roof)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The clock and the battery are black on bright pages and white on dark ones. SwiftUI only knows one
+/// answer for the whole app, so the screen's own controller is asked to give this one.
+@MainActor
+enum Clock {
+    private static var style = UIStatusBarStyle.default
+    private static var taught: Set<ObjectIdentifier> = []
+
+    static func follow(_ scheme: ColorScheme) {
+        let new: UIStatusBarStyle = scheme == .light ? .darkContent : .lightContent
+        guard let root = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow ?? ($0 as? UIWindowScene)?.windows.first }).first?.rootViewController else { style = new; return }
+        if let c = object_getClass(root), taught.insert(ObjectIdentifier(c)).inserted {
+            let ask: @convention(block) (AnyObject) -> Int = { _ in MainActor.assumeIsolated { style.rawValue } }
+            class_replaceMethod(c, #selector(getter: UIViewController.preferredStatusBarStyle), imp_implementationWithBlock(ask), "q@:")
+            let none: @convention(block) (AnyObject) -> UIViewController? = { _ in nil }
+            class_replaceMethod(c, #selector(getter: UIViewController.childForStatusBarStyle), imp_implementationWithBlock(none), "@@:")
+        }
+        guard new != style else { return }
+        style = new
+        UIView.animate(withDuration: 0.3) { root.setNeedsStatusBarAppearanceUpdate() }
     }
 }

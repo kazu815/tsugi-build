@@ -6,13 +6,14 @@
     const native = webkit.messageHandlers.tsugi;
     const seen = new WeakMap();
     let asked = 0, told = 0;
+    const tried = new WeakMap();
 
     const waiting = () => {
         const now = performance.now(), late = [];
         let there = 0;
         for (const i of document.images) {
             const r = i.getBoundingClientRect();
-            if (r.width < 60 || r.height < 34 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
+            if (r.width < 40 || r.height < 34 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
             if (i.naturalWidth > 0) { there++; seen.delete(i); continue; }
             const src = i.currentSrc || i.src;
             // Without an address it waits for the page's own script to give it one.
@@ -35,10 +36,15 @@
     const look = () => {
         if (document.hidden || !navigator.onLine || document.readyState === 'loading') return;
         const now = performance.now(), { late, there } = waiting();
-        // One or two broken pictures are the site's own affair.
-        if (late.length < 3 || late.length < there) {
+        // One or two broken pictures among many are the site's own affair. They are asked for once more
+        // each, and that's all; where they are most of what the page has, more is wrong.
+        const large = late.some(i => { const r = i.getBoundingClientRect(); return r.width * r.height > 9000; });
+        if (late.length < 3 && !(large && late.length > there) || late.length < there) {
+            const one = late.filter(i => tried.get(i) !== (i.currentSrc || i.src));
+            for (const i of one) tried.set(i, i.currentSrc || i.src);
+            if (one.length) again(one);
             if (told && !late.length && there) { told = 0; native.postMessage({ t: 'pictures', n: 0 }).catch(() => {}); }
-            if (!late.length) asked = 0;
+            asked = 0;
             return;
         }
         if (!asked) { asked = now; again(late); return; }
@@ -48,5 +54,10 @@
         native.postMessage({ t: 'pictures', n: late.length, one }).catch(() => {});
     };
     setInterval(look, 2000);
-    globalThis.tsugiPictures = () => { const { late } = waiting(); again(late); return late.length; };
+    // With `all` those, too, that have failed a moment ago: the line was just made anew for another page.
+    globalThis.tsugiPictures = all => {
+        const list = all ? [...document.images].filter(i => !i.naturalWidth && /^https?:/.test(i.currentSrc || i.src) && i.getClientRects().length) : waiting().late;
+        again(list);
+        return list.length;
+    };
 })();

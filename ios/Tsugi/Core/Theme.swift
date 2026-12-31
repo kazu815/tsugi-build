@@ -22,6 +22,8 @@ enum Theme {
     static var strip: Color { paint.strip }
     static var panel: Color { paint.panel }
     static var shine: Double { paint.shine }
+    /// A tab that is open.
+    static var chip: Color { skin == .lumen ? paint.top : paint.stone }
 
     static var goldFill: LinearGradient {
         let c = paint
@@ -104,6 +106,8 @@ struct Hexagon: Shape {
 }
 
 extension EnvironmentValues {
+    /// Lies on a page's own colour, which goes on behind it: nothing here paints a ground of its own.
+    @Entry var crowned = false
     /// Already on a plate of glass: glass on glass turns milky, so what lies here is only tinted.
     @Entry var glazed = false
 }

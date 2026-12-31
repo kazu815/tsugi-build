@@ -40,9 +40,10 @@ struct Dice {
 struct LoadingCrack: View {
     var progress: Double
     var active: Bool
+    @Environment(\.crowned) private var crowned
     var body: some View {
         ZStack {
-            Rectangle().fill(Theme.edge.opacity(Theme.skin == .liquid ? 0 : 0.35)).frame(height: 1)
+            Rectangle().fill(Theme.edge.opacity(Theme.skin == .liquid || crowned ? 0 : 0.35)).frame(height: 1)
             CrackLine().trim(from: 0, to: active ? max(0.04, progress) : 1)
                 .stroke(Theme.ember, style: StrokeStyle(lineWidth: 5, lineJoin: .miter)).blur(radius: 4)
                 .opacity(active ? 0.9 * Theme.shine : 0)

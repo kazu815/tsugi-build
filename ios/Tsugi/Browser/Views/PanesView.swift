@@ -9,6 +9,8 @@ struct PanesView: View {
     var room: Double?
     /// How far the bar reaches down, where the pages go on behind it.
     var roof = 0.0
+    /// The bar has a ground of its own, and so has the head of each pane.
+    var grounded = false
     var search: () -> Void
     /// While a line is being pulled only this changes; the pages get their new size at the end.
     @State private var pulled: Panes?
@@ -24,10 +26,16 @@ struct PanesView: View {
                 let set = fits ? kept : browser.current.map { Panes($0) } ?? kept
                 let still = set.frames(in: aim)
                 let now = (pulled ?? shrunk(set)).frames(in: size)
+                let shown = browser.tabs.filter { set.has($0.id) }
                 ZStack(alignment: .topLeading) {
-                    ForEach(browser.tabs.filter { set.has($0.id) }) { t in
+                    if roof > 0, set.split { between(shown, now, size.width) }
+                    ForEach(shown) { t in
                         let f = now[t.id] ?? still[t.id] ?? .zero, whole = still[t.id]?.size ?? f.size
-                        Pane(tab: t, split: set.split, tight: room != nil, size: whole, roof: (still[t.id] ?? f).minY < 1 ? roof : 0, search: { browser.focus(t); search() })
+                        let high = (still[t.id] ?? f).minY < 1
+                        let next = high && roof > 0 ? shown.filter { $0.id != t.id && !$0.empty && (still[$0.id]?.minY ?? 9) < 1 } : []
+                        Pane(tab: t, split: set.split, tight: room != nil, size: whole, roof: high ? roof : 0, crowned: !grounded,
+                             left: next.first { (still[$0.id]?.minX ?? 0) < f.minX }?.roof?.color, right: next.first { (still[$0.id]?.minX ?? 0) > f.minX }?.roof?.color,
+                             search: { browser.focus(t); search() })
                             .frame(width: f.width, height: f.height)
                             .offset(x: f.minX, y: f.minY)
                             .transition(.asymmetric(insertion: .scale(scale: 0.86).combined(with: .opacity), removal: .opacity))
@@ -52,6 +60,17 @@ struct PanesView: View {
         .ignoresSafeArea(edges: .bottom)
     }
 
+    /// The narrow gap between two pages, above them: the colour in which they meet.
+    private func between(_ shown: [Tab], _ now: [UUID: CGRect], _ width: Double) -> some View {
+        let up = shown.filter { !$0.empty && (now[$0.id]?.minY ?? 9) < 1 }.sorted { (now[$0.id]?.minX ?? 0) < (now[$1.id]?.minX ?? 0) }
+        return ZStack {
+            if up.count == 2, let a = up[0].roof?.color, let b = up[1].roof?.color, let f = now[up[0].id], let g = now[up[1].id] {
+                Color(a.mixed(b, 0.5)).frame(width: max(0, g.minX - f.maxX) + 2, height: roof + Pane.head).position(x: (f.maxX + g.minX) / 2, y: (Pane.head - roof) / 2)
+            }
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
+
     /// Before the finger lets go the pages already make room.
     private func shrunk(_ p: Panes) -> Panes {
         guard let l = browser.landing, l.side != .middle else { return p }
@@ -67,6 +86,26 @@ struct PanesView: View {
     }
 }
 
+/// Why one has to wait, in one small line. It takes no touch and goes when things go on.
+private struct SlowLine: View {
+    var slow: Tab.Slow
+    var body: some View {
+        VStack {
+            HStack(spacing: 7) {
+                Image(systemName: slow == .line ? "wifi.exclamationmark" : slow == .site ? "server.rack" : "arrow.triangle.2.circlepath").font(.system(size: 11, weight: .bold))
+                Text(slow.words).font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(.white).padding(.horizontal, 13).padding(.vertical, 7)
+            .background(.black.opacity(0.72), in: .capsule)
+            .contentTransition(.opacity).animation(.easeOut(duration: 0.25), value: slow)
+            .padding(.top, 10)
+            Spacer()
+        }
+        .allowsHitTesting(false)
+        .accessibilityIdentifier("slow")
+    }
+}
+
 private struct Pane: View {
     @Environment(Browser.self) private var browser
     var tab: Tab
@@ -75,18 +114,26 @@ private struct Pane: View {
     var tight: Bool
     var size: CGSize
     var roof: Double
+    /// The page's colour lies behind what stands above it.
+    var crowned: Bool
+    var left: UIColor?
+    var right: UIColor?
     var search: () -> Void
 
     static let head = 34.0
 
     var body: some View {
-        let on = browser.current == tab.id, lift = roof > 0 ? roof + (split ? Self.head : 0) : 0
+        let on = browser.current == tab.id, lift = crowned ? roof + (split ? Self.head : 0) : 0
         VStack(spacing: 0) {
             if split { head(on).zIndex(1) }
             ZStack {
                 if tab.empty { StartPage(calm: split, search: search) } else {
                     PageHost(tab: tab, size: CGSize(width: size.width, height: max(0, size.height - (split ? Self.head : 0)) + lift), lift: lift, narrow: split || tight)
                         .padding(.top, -lift)
+                    if lift > 0 {
+                        VStack(spacing: 0) { Crown(roof: tab.roof, left: left, right: right, width: size.width, secret: tab.secret).frame(height: lift); Spacer(minLength: 0) }
+                            .padding(.top, -lift).allowsHitTesting(false)
+                    }
                     if let since = tab.waiting, tab.trouble == nil { Waiting(tab: tab, since: since).transition(.opacity) }
                     if let t = tab.trouble { Trouble(text: t) { tab.reload() } }
                 }
@@ -98,6 +145,7 @@ private struct Pane: View {
                     CodeKey(tab: tab)
                 }
                 TurnLayer(tab: tab)
+                if let slow = tab.slow, tab.trouble == nil { SlowLine(slow: slow).transition(.opacity) }
             }
             .environment(\.lift, lift)
             .clipShape(Raised(corner: 0, up: lift))
@@ -107,6 +155,7 @@ private struct Pane: View {
         .clipShape(Raised(corner: split ? 14 : 0, up: roof))
         .overlay { if split, roof == 0 { Cut(corner: 14).stroke(Theme.edge.opacity(0.5), lineWidth: 1).allowsHitTesting(false) } }
         .simultaneousGesture(TapGesture().onEnded { browser.focus(tab) }, isEnabled: tab.empty)
+        .onChange(of: split, initial: true) { tab.paned = split }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("pane")
     }
@@ -131,7 +180,8 @@ private struct Pane: View {
         .labelStyle(.iconOnly)
         .buttonStyle(Small())
         .frame(height: Self.head)
-        .background { if roof > 0 { Veil(tabs: [tab]) } else { Head(on: on) } }
+        .background { if crowned, !tab.empty { Color.clear } else { Head(on: on) } }
+        .environment(\.colorScheme, crowned && !tab.empty ? tab.roof?.bright == true ? .light : tab.roof == nil ? Look.shared.scheme : .dark : Look.shared.scheme)
     }
 
     /// A tap silences the page; held, it brings out a slider, and the finger may go on along it.

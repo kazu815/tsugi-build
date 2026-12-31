@@ -28,24 +28,33 @@ struct BrowserView: View {
     var body: some View {
         GeometryReader { space in
             let wide = space.size.width > 620, flat = space.size.flat, side = Side(on: column && !browser.bare, open: columnOpen, in: space.size.width)
+            let high = max(0, space.frame(in: .global).minY)
             ZStack(alignment: .top) {
                 if Theme.skin == .liquid { Wall().ignoresSafeArea() } else { Theme.bottom.ignoresSafeArea() }
                 VStack(spacing: 0) {
                     if !browser.bare {
                         Bar(panel: $panel, typing: $typing, text: $text, falling: $falling, width: space.size.width, tabs: side.width == 0)
+                            .environment(\.colorScheme, browser.above ?? Look.shared.scheme)
+                            .environment(\.crowned, browser.above != nil)
                             .opacity(Tear.shared.on ? 0 : 1)
                             .onGeometryChange(for: Double.self, of: { $0.size.height }) { ledge = $0 }
                             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { Tear.shared.zone = CGRect(x: 0, y: 0, width: $0.width, height: $0.maxY) }
-                            .transition(.identity)
+                            .transition(.asymmetric(insertion: Tear.shared.quiet ? .identity : .opacity.combined(with: .offset(y: -10)), removal: .identity))
                             // The page lies behind it. Said inside the bar it doesn't count out here.
                             .zIndex(2)
                     }
                     ZStack(alignment: .topLeading) {
-                        content(side.width > 0 ? space.size.width - side.taken : nil, dynamic && !browser.bare && ledge > 0 ? ledge + space.safeAreaInsets.top : 0)
+                        // From the very top of the screen: how far that is only the screen itself knows.
+                        content(side.width > 0 ? space.size.width - side.taken : nil, browser.bare ? high : (dynamic || Tear.shared.on) && ledge > 0 ? ledge + high : 0)
                             .frame(maxWidth: .infinity, maxHeight: .infinity).padding(.leading, side.taken)
                         // Opened over the page, a tap beside it shuts it.
                         if side.over { Color.black.opacity(Theme.skin == .lumen ? 0.12 : 0.25).ignoresSafeArea(edges: .bottom).onTapGesture { withAnimation(.spring(duration: 0.38, bounce: 0.12)) { columnOpen = false } }.transition(.opacity).accessibilityHidden(true) }
-                        if side.width > 0 { Rail(falling: $falling, side: side).transition(.move(edge: .leading)) }
+                        if side.width > 0 {
+                            Rail(falling: $falling, side: side).transition(.move(edge: .leading))
+                                .background(alignment: .bottom) { if let c = beside { Color(c).frame(width: side.width).padding(.top, -ledge - high).ignoresSafeArea(edges: .bottom).allowsHitTesting(false).animation(.easeInOut(duration: 0.32), value: c) } }
+                                .environment(\.colorScheme, beside == nil ? Look.shared.scheme : browser.above ?? Look.shared.scheme)
+                                .environment(\.crowned, beside != nil)
+                        }
                     }
                 }
                 .scaleEffect(browser.overview ? 0.88 : 1)
@@ -74,13 +83,14 @@ struct BrowserView: View {
         }
         .ignoresSafeArea(.keyboard)
         .modifier(Naming(browser: browser))
+        .onChange(of: browser.above ?? Look.shared.scheme, initial: true) { _, now in Clock.follow(now) }
         .foregroundStyle(Theme.text)
         .environment(browser)
         .onChange(of: typing) { if !typing { browser.typing = false } }
         .onChange(of: browser.current) { panel = nil; typing = false }
         .onChange(of: phase) {
             switch phase {
-            case .active: browser.returned(); Bed.shared.away(false)
+            case .active: browser.returned(); Bed.shared.away(false); Clock.follow(browser.above ?? Look.shared.scheme)
             case .inactive: browser.leaving()
             case .background: Bed.shared.away(true)
             default: break
@@ -116,7 +126,10 @@ struct BrowserView: View {
 
     // MARK: The page
 
-    private func content(_ room: Double?, _ roof: Double) -> some View { PanesView(room: room, roof: roof) { text = ""; browser.typing = true; typing = true } }
+    /// What the column of tabs lies on: the colour of the page at its side.
+    private var beside: UIColor? { dynamic ? browser.upper.first.flatMap { $0.empty ? nil : $0.roof?.color } : nil }
+
+    private func content(_ room: Double?, _ roof: Double) -> some View { PanesView(room: room, roof: roof, grounded: !dynamic && !browser.bare && !Tear.shared.on) { text = ""; browser.typing = true; typing = true } }
 
     /// Where the bar went: two short lines at the upper borders. A sweep from there brings it back,
     /// a tap does, too.
@@ -161,9 +174,9 @@ struct BrowserView: View {
             Group {
                 switch panel {
                 case .shield:
-                    Floater(name: "shield", forms: [.wide: CGSize(width: 780, height: 330), .stack: CGSize(width: 370, height: 480)], room: room, flat: flat, home: .topLeading, content: { ShieldPanel(tab: tab, form: $0, close: close) })
+                    Floater(name: "shield", forms: [.wide: CGSize(width: 780, height: 330), .stack: CGSize(width: 370, height: 480), .small: Small.size], room: room, flat: flat, home: .topLeading, content: { ShieldPanel(tab: tab, form: $0, close: close) })
                 case .menu:
-                    Floater(name: "menu", forms: [.wide: CGSize(width: 780, height: 440), .stack: CGSize(width: 430, height: 640), .tall: CGSize(width: 270, height: 780)], room: room, flat: flat, home: .topTrailing, content: { MenuPanel(tab: tab, form: $0, close: close, act: act) })
+                    Floater(name: "menu", forms: [.wide: CGSize(width: 780, height: 440), .stack: CGSize(width: 430, height: 640), .tall: CGSize(width: 270, height: 780), .small: Small.size], room: room, flat: flat, home: .topTrailing, content: { MenuPanel(tab: tab, form: $0, close: close, act: act) })
                 case .video:
                     // Sideways a film stands above; its controls go below it. The page stays in reach
                     // while they are open, so they have a key of their own to be shut.

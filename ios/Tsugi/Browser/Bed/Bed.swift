@@ -37,6 +37,7 @@ final class Bed {
     @ObservationIgnored private weak var stood: UIView?
     @ObservationIgnored private var none = 0
     @ObservationIgnored private var roomy = false
+    @ObservationIgnored private var written: Pose?
     @ObservationIgnored private var laid = false
     @ObservationIgnored private var tongue = Date.distantPast
     @ObservationIgnored private var dozing = false
@@ -180,13 +181,14 @@ final class Bed {
     /// Whether the camera may rest now. It stays on while anything moves, for a tongue, while the
     /// eyes are shut and shortly before the end, because then something may be wanted.
     private func rest() -> Double? {
-        guard steady.still > 3, Date.now.timeIntervalSince(tongue) > 3 else { return nil }
+        guard steady.still > 10, Date.now.timeIntervalSince(tongue) > 3 else { return nil }
         let p = (stage ?? Browser.shared.tab)?.playing
         if Wish.on(Wish.tongue, true), let p, p.playing {
             if dozing { return nil }
             if p.length > 60, p.length - p.time < 20 { return nil }
         }
-        return pose.aside < 20 && abs(pose.roll) < 8 ? 8 : 1.5
+        // A face that lies askew is hard to find again once it is let go: it is kept in sight.
+        return pose.aside < 30 && abs(pose.roll) < 15 ? 1 : nil
     }
 
     // MARK: The picture
@@ -204,9 +206,21 @@ final class Bed {
         if whole { all() } else { plate?.lie(p, lean, aspect) }
         if steady.moving {
             if laid { laid = false; withAnimation(.easeOut(duration: 0.2)) { beside = Beside() } }
-        } else if !laid, steady.still > 1.5 { relay() }
+        } else {
+            if !laid, steady.still > 1.5 { relay() }
+            if steady.still > 1.5 { write(p) }
+        }
         // Settled: nothing changes any more until the camera sees a move.
-        if steady.still > 9 { link?.isPaused = true }
+        if steady.still > 12 { link?.isPaused = true }
+    }
+
+    /// Where the person came to rest and how far the picture was turned for it, in numbers only.
+    private func write(_ p: Pose) {
+        if let w = written, abs(w.roll - p.roll) < 8, abs(w.aside - p.aside) < 8 { return }
+        written = p
+        let e = p.eye / Lens.points, turn = Lie.turn(p, lean: lean) * 180 / .pi
+        func n(_ d: Double) -> String { String(Int(d.rounded())) }
+        Diary.shared.note(.lie, nil, "目 \(n(e.x)), \(n(e.y)), \(n(e.z))mm、頭 \(n(p.roll))度、回した角度 \(n(turn))度、画面の向き \(root?.window?.windowScene?.effectiveGeometry.interfaceOrientation.rawValue ?? 0)")
     }
 
     /// Lays the cards into the room beside the film, if there is enough of it.

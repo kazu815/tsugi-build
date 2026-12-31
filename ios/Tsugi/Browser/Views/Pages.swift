@@ -152,6 +152,7 @@ struct Settings: View {
     @AppStorage(Wish.autoplay) private var autoplay = false
     @AppStorage(Wish.tube) private var tube = true
     @AppStorage(Wish.pip) private var pip = true
+    @AppStorage(Aside.key) private var aside = false
     @AppStorage(Wish.restore) private var restore = true
     @State private var diary = false
     @AppStorage(Wish.mix) private var mix = true
@@ -189,6 +190,8 @@ struct Settings: View {
             }
             section("動画") {
                 Toggle("小窓にするボタンを出す", isOn: $pip)
+                Toggle("ホームに戻ったら小窓で続ける（試作）", isOn: $aside).onChange(of: aside) { Aside.shared.look() }
+                Text("全画面でない動画も、ホームに戻った時に小窓に出そうとします。映像が止まる、固まる、のどちらかが起きたら切ってください。結果は「不具合の記録」に数字で残ります。").font(.footnote).foregroundStyle(Theme.quiet)
                 Toggle("YouTubeをアプリ版に近い操作にする", isOn: $tube)
                 Toggle("いくつものタブの音を同時に鳴らす", isOn: $mix)
                 Toggle("音の出る自動再生を許す（新しいタブから）", isOn: $autoplay)

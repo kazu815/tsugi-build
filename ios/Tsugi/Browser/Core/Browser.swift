@@ -38,6 +38,15 @@ final class Browser {
     var seen: [Tab] { (panes?.all ?? [current].compactMap { $0 }).compactMap { id in tabs.first { $0.id == id } } }
     /// Those whose pages stand right below the bar.
     var upper: [Tab] { (panes?.columns.compactMap(\.tabs.first) ?? [current].compactMap { $0 }).compactMap { id in tabs.first { $0.id == id } } }
+    /// Whether the pages on top are bright, where their colour lies behind the bar. The one in use
+    /// decides; nil where the look's own colours hold.
+    var above: ColorScheme? {
+        guard bare || Wish.on(Wish.roof, true), !overview else { return nil }
+        let up = upper.filter { !$0.empty }
+        return (up.first { $0.id == current } ?? up.first)?.roof.map { $0.bright ? .light : .dark }
+    }
+    /// One of them is bright and the other dark: what lies across both needs a ground.
+    var parted: Bool { Set(upper.compactMap { $0.empty ? nil : $0.roof?.bright }).count > 1 }
     /// The folders.
     private(set) var shelf = Shelf()
     /// The folder that is asked a name for.
@@ -473,6 +482,7 @@ final class Browser {
     /// iOS lets one sound stop another unless that one says it plays along. So exactly one page
     /// leads, and the rest are told beforehand to play along.
     func conduct() {
+        Aside.shared.look()
         guard Wish.on(Wish.mix, true) else { return }
         let loud = tabs.filter { $0.playing?.playing == true }
         let old = lead
