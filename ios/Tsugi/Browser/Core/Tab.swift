@@ -878,12 +878,17 @@ extension Tab {
         c??=getComputedStyle(document.documentElement).colorScheme.includes('dark')&&matchMedia('(prefers-color-scheme: dark)').matches?[18,18,18]:[255,255,255];
         return [n>=3?1:m>=2?2:0,c[0],c[1],c[2]]})()
         """
-    private func taste() async {
+    private func taste(again: Bool = false) async {
         let lift = lift * grain
         guard let web, lift > 0, web.window != nil, web.url != nil, web.bounds.width > 20, web.bounds.height > lift + 40 else { return }
         let said = await within(0.4) { (try? await web.evaluateJavaScript(Self.edge, in: nil, contentWorld: .tsugi)) as? [NSNumber] }
-        // A page that is busy keeps the colour it has until it answers.
+        // A page that is busy keeps the colour it has until it answers, and so does one whose row is
+        // just on its way to another place: it is asked once more.
         guard self.web === web, said != nil || roof == nil else { return }
+        if said?.first?.intValue == 0, roof?.solid == true, !again, !web.scrollView.isDragging, !web.scrollView.isDecelerating {
+            try? await Task.sleep(for: .milliseconds(420))
+            return await taste(again: true)
+        }
         let kind = said?.first?.intValue ?? 0
         let ground = said.flatMap { $0.count == 4 ? UIColor(red: $0[1].doubleValue / 255, green: $0[2].doubleValue / 255, blue: $0[3].doubleValue / 255, alpha: 1) : nil }
         let top = web.scrollView.contentOffset.y <= -lift + 2

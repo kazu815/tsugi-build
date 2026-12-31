@@ -337,6 +337,7 @@ extension Demo {
                 browser.tab?.web?.scrollView.setContentOffset(CGPoint(x: 0, y: 300), animated: false); await wait(2.5)
                 var one = [snap(top(260))]
                 colour(skin.rawValue)
+                tell("\(skin.rawValue) \((try? await browser.tab?.web?.evaluateJavaScript("[innerHeight,scrollY,document.querySelector('header').getBoundingClientRect().top,document.elementFromPoint(innerWidth/2,2)?.tagName].join()")) ?? "none")")
                 browser.beside(URL(string: shop)!); await ready(); await wait(2)
                 one.append(snap(top(260))); colour(skin.rawValue + "-2")
                 if let t = browser.seen.first { browser.alone(t); await wait(2) }
@@ -347,7 +348,7 @@ extension Demo {
                 tear.begin()
                 for d in [2.0, 24, 90, 260] { tear.pull(d); await wait(0.12); steps.append(snap(top(130))) }
                 tear.release(0)
-                for _ in 0..<3 { await wait(0.1); steps.append(snap(top(130))) }
+                for _ in 0..<5 { await wait(0.1); steps.append(snap(top(130))) }
                 await wait(1.2); steps.append(snap(top(130)))
                 tell("\(browser.bare && !tear.on ? "OK" : "NG") \(skin.rawValue): the bar is away")
                 if tear.call() {

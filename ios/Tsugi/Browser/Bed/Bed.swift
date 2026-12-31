@@ -266,7 +266,7 @@ final class Bed {
 }
 
 /// So that the link doesn't hold what it drives.
-@MainActor private final class Beat: NSObject {
+@MainActor final class Beat: NSObject {
     let f: (Double) -> Void
     init(_ f: @escaping (Double) -> Void) { self.f = f }
     @objc func tick(_ l: CADisplayLink) { f(l.targetTimestamp) }

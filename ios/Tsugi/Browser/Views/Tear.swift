@@ -16,6 +16,7 @@ final class Tear {
     @ObservationIgnored var zone = CGRect.zero
     @ObservationIgnored private var turn = 0
     @ObservationIgnored private var lid: UIWindow?
+    @ObservationIgnored private var link: CADisplayLink?
     /// On its way back, as far as the finger has brought it, and what the finger decided meanwhile.
     @ObservationIgnored private var coming = false
     @ObservationIgnored private var reach = 0.0
@@ -52,28 +53,74 @@ final class Tear {
         guard !browser.bare else { return }
         begin()
         guard on, !calm else { on = false; browser.bare = true; return }
-        withAnimation(.easeOut(duration: 0.16)) { gap = 16 }
-        let mine = turn
-        Task { try? await Task.sleep(for: .milliseconds(170)); if mine == turn { away() } }
+        gap = 1
+        away()
     }
 
     private func away() {
         Buzz.hit(Theme.skin == .obsidian ? .rigid : .soft)
         // The halves leave over the plain colour; only then the page takes the room, in one move.
-        finish(at: full, .easeIn(duration: 0.3)) { [self] in browser.bare = true }
+        finish(at: full, in: 0.3, soft: false) { [self] in leave() }
     }
 
-    private func heal() { finish(at: 0, .spring(duration: 0.3, bounce: 0.2)) {} }
-
-    private func finish(at end: Double, _ how: Animation, then: @escaping () -> Void) {
-        turn += 1
+    /// The page takes the bar's room at once, under a picture of the plain colour that then melts away.
+    private func leave() {
+        lift()
+        if !calm, let window, let before = shot(window) { cover(window, before) }
+        (coming, turn) = (true, turn + 1)
         let mine = turn
-        withAnimation(how, completionCriteria: .logicallyComplete) { gap = end } completion: { [self] in
-            guard mine == turn else { return }
+        browser.bare = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(50))
+            if mine == turn { coming = false }
+            guard let old = lid else { return }
+            UIView.animate(withDuration: 0.24, delay: 0, options: .curveEaseOut) { old.alpha = 0 } completion: { _ in
+                old.isHidden = true
+                if self.lid === old { self.lid = nil }
+            }
+        }
+    }
+
+    /// The clock keeps its colour under it.
+    private final class Holder: UIViewController { override var preferredStatusBarStyle: UIStatusBarStyle { ClockInk.style } }
+
+    private func cover(_ window: UIWindow, _ picture: UIImage) {
+        guard let scene = window.windowScene else { return }
+        let cover = UIWindow(windowScene: scene)
+        cover.frame = CGRect(origin: .zero, size: picture.size)
+        cover.windowLevel = window.windowLevel + 1
+        cover.backgroundColor = .clear
+        cover.isUserInteractionEnabled = false
+        let holder = Holder()
+        holder.view.backgroundColor = .clear
+        holder.view.addSubview(UIImageView(image: picture))
+        cover.rootViewController = holder
+        cover.isHidden = false
+        lid = cover
+    }
+
+    private func heal() { finish(at: 0, in: 0.24, soft: true) {} }
+
+    /// Picture by picture and by the clock: what comes afterwards comes exactly when the halves are
+    /// there, and nothing of them fades into anything else.
+    private func finish(at end: Double, in seconds: Double, soft: Bool, then: @escaping () -> Void) {
+        turn += 1
+        let mine = turn, start = gap, began = CACurrentMediaTime()
+        link?.invalidate()
+        let l = CADisplayLink(target: Beat { [weak self] _ in
+            guard let self else { return }
+            guard mine == turn, on else { link?.invalidate(); link = nil; return }
+            let t = min(1, (CACurrentMediaTime() - began) / seconds), k = soft ? 1 - pow(1 - t, 3) : t * t
+            gap = start + (end - start) * k
+            guard t >= 1 else { return }
+            link?.invalidate(); link = nil
             // Together: the bar isn't to be seen again in between.
             then()
             on = false
-        }
+        }, selector: #selector(Beat.tick))
+        l.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        l.add(to: .main, forMode: .common)
+        link = l
     }
 
     // MARK: Back again
@@ -83,18 +130,10 @@ final class Tear {
     /// pasted on. False: it can't be drawn, so the bar just comes.
     func call() -> Bool {
         turn += 1
-        guard browser.bare, !calm, let window, let scene = window.windowScene, zone.maxY > 40, abs(zone.width - window.bounds.width) < 1, let before = shot(window) else { return false }
-        let mine = turn, cover = UIWindow(windowScene: scene), face = UIImageView(image: before)
-        cover.frame = CGRect(origin: .zero, size: before.size)
-        cover.windowLevel = window.windowLevel + 1
-        cover.backgroundColor = .black
-        cover.isUserInteractionEnabled = false
-        let holder = UIViewController()
-        holder.view.backgroundColor = .clear
-        holder.view.addSubview(face)
-        cover.rootViewController = holder
-        cover.isHidden = false
-        lid = cover
+        guard browser.bare, !calm, let window, zone.maxY > 40, abs(zone.width - window.bounds.width) < 1, let before = shot(window) else { return false }
+        let mine = turn
+        lift()
+        cover(window, before)
         (coming, reach) = (true, 0)
         browser.bare = false
         Task {
@@ -118,8 +157,8 @@ final class Tear {
         if coming, !on { wanted = yes; return }
         guard on else { if yes { browser.bare = false }; return }
         coming = false
-        guard yes else { return finish(at: full, .easeIn(duration: 0.25)) { [self] in browser.bare = true } }
-        finish(at: 0, .spring(duration: 0.3, bounce: 0.1)) { Buzz.hit(.light) }
+        guard yes else { return finish(at: full, in: 0.22, soft: false) { [self] in leave() } }
+        finish(at: 0, in: 0.28, soft: true) { Buzz.hit(.light) }
     }
     func back() { if call() { wanted = true } else { withAnimation(.easeOut(duration: 0.25)) { browser.bare = false } } }
 
