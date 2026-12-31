@@ -457,6 +457,8 @@ extension Demo {
             browser.beside(URL(string: "https://www.youtube.com/results?search_query=mountain")!); await wait(12)
             for t in browser.seen {
                 let got = try? await t.web?.evaluateJavaScript("(()=>{const a=[...document.images].filter(i=>i.getBoundingClientRect().top<innerHeight&&i.offsetWidth>4);return JSON.stringify([location.hostname,innerWidth,document.documentElement.scrollWidth,a.length,a.filter(i=>i.currentSrc&&i.complete&&!i.naturalWidth).length,document.body.innerText.length])})()")
+                // Those without a picture: where from, how large, and whether they come when asked for anew.
+                if let web = t.web, let bad = try? await web.callAsyncJavaScript("const a=[...document.images].filter(i=>i.getBoundingClientRect().top<innerHeight&&i.offsetWidth>4&&i.currentSrc&&i.complete&&!i.naturalWidth).slice(0,4),out=[];for(const i of a){const n=new Image();const r=await new Promise(f=>{n.onload=()=>f('loads '+n.naturalWidth);n.onerror=()=>f('fails');setTimeout(()=>f('late'),4000);n.src=i.currentSrc});let u;try{u=new URL(i.currentSrc)}catch{}out.push([u?.protocol,u?.host,u?.protocol==='data:'?i.currentSrc.slice(0,22):'',i.offsetWidth,i.offsetHeight,getComputedStyle(i).visibility,getComputedStyle(i).opacity,r].join(' '))}return out.join(' | ')", arguments: [:], in: nil, contentWorld: .page) { tell("without a picture: \(bad)") }
                 tell("three \(got ?? "no answer") pane \(t.stand?.bounds.size ?? .zero) roof \(t.roof.map { "\($0.color.shine) \($0.bright) \($0.solid)" } ?? "none")")
             }
             tell("OK notes " + Diary.shared.text.replacingOccurrences(of: "\n", with: " / "))
