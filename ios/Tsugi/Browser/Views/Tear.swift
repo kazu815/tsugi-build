@@ -268,7 +268,9 @@ private struct Half: Shape {
     func path(in r: CGRect) -> Path {
         if skin == .liquid {
             // Above and below the field there is only the ground; the field itself ends round.
-            let slab = Cap.slab(r), far = left ? r.minX : r.maxX, mid = r.midX, k = slab.height / 2 * soft
+            // The field's own thin edge stands a little outside of it. It ends round with the field:
+            // cut off straight, it stayed as a line on each side of the gap.
+            let slab = Cap.slab(r).insetBy(dx: 0, dy: -2), far = left ? r.minX : r.maxX, mid = r.midX, k = slab.height / 2 * soft
             var p = Path(CGRect(x: min(far, mid), y: r.minY, width: abs(mid - far), height: slab.minY - r.minY))
             p.addRect(CGRect(x: min(far, mid), y: slab.maxY, width: abs(mid - far), height: r.maxY - slab.maxY))
             p.addPath(UnevenRoundedRectangle(topLeadingRadius: left ? 0 : k, bottomLeadingRadius: left ? 0 : k, bottomTrailingRadius: left ? k : 0, topTrailingRadius: left ? k : 0, style: .circular)

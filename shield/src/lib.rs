@@ -2,9 +2,11 @@
 //! what WebKit should refuse to load (`webkit`), what to hide or run on a page, and whether
 //! one address is an ad. Knows nothing of Apple IDs, keys or signing, and never uses the network.
 
+pub mod face;
 pub mod ffi;
 pub mod lists;
 pub mod moves;
+pub mod net;
 pub mod webkit;
 
 use std::path::Path;

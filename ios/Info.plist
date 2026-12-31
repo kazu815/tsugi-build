@@ -28,7 +28,7 @@
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array><string>tsugi.renew.short</string><string>tsugi.renew.long</string></array>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>このiPad自身の署名サービスに接続して、アプリの期限を延ばすために使います。</string>
+	<string>この端末自身の署名サービスに接続して、アプリの期限を延ばすために使います。</string>
 	<key>NSAppTransportSecurity</key>
 	<dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
 	<key>NSCameraUsageDescription</key>

@@ -21,6 +21,17 @@ struct Seat: Codable, Equatable {
 
     static func range(_ f: Form) -> ClosedRange<Double> { f == .dial ? 0.6...1.25 : f == .small ? 0.8...1.35 : 0.88...1.3 }
 
+    /// Past its ends a pull goes on, but less and less.
+    static func soft(_ want: Double, _ low: Double, _ high: Double) -> Double {
+        func give(_ d: Double) -> Double { 60 * (1 - 1 / (d / 110 + 1)) }
+        return want > high ? high + give(want - high) : want < low ? low - give(low - want) : want
+    }
+    /// How far a drawn size is from the shape it would become: 0 where it fits.
+    static func off(_ want: CGSize, _ size: CGSize) -> Double {
+        guard size.width > 0, size.height > 0, want.width > 0, want.height > 0 else { return 0 }
+        return abs(log(want.width / size.width)) + abs(log(want.height / size.height))
+    }
+
     /// The shape and size that come closest to what a finger has drawn.
     static func nearest(_ want: CGSize, _ sizes: [Form: CGSize], in room: CGSize) -> (form: Form, scale: Double) {
         var best = (form: Form.stack, scale: 1.0, off: Double.infinity)

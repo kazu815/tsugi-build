@@ -9,6 +9,8 @@ struct PanesView: View {
     var room: Double?
     /// How far the bar reaches down, where the pages go on behind it.
     var roof = 0.0
+    /// How much of the lower edge is covered.
+    var foot = 0.0
     /// The bar has a ground of its own, and so has the head of each pane.
     var grounded = false
     var search: () -> Void
@@ -20,9 +22,9 @@ struct PanesView: View {
         GeometryReader { space in
             let _ = browser.beat
             let size = space.size, aim = CGSize(width: room ?? size.width, height: size.height)
-            if let kept = browser.panes {
+            if let kept = Phone.on ? browser.panes?.folded(size.width > size.height) : browser.panes {
                 // In a window too small for all, the one in use has it to itself.
-                let fits = !kept.split || kept.frames(in: aim).values.allSatisfy { $0.width >= 230 && $0.height >= 170 }
+                let fits = !kept.split || kept.frames(in: aim).values.allSatisfy { $0.width >= 230 && $0.height >= 150 }
                 let set = fits ? kept : browser.current.map { Panes($0) } ?? kept
                 let still = set.frames(in: aim)
                 let now = (pulled ?? shrunk(set)).frames(in: size)
@@ -36,6 +38,7 @@ struct PanesView: View {
                         Pane(tab: t, split: set.split, tight: room != nil, size: whole, roof: high ? roof : 0, crowned: !grounded,
                              left: next.first { (still[$0.id]?.minX ?? 0) < f.minX }?.roof?.color, right: next.first { (still[$0.id]?.minX ?? 0) > f.minX }?.roof?.color,
                              search: { browser.focus(t); search() })
+                            .environment(\.foot, f.maxY >= size.height - 2 ? foot : 0)
                             .frame(width: f.width, height: f.height)
                             .offset(x: f.minX, y: f.minY)
                             .transition(.asymmetric(insertion: .scale(scale: 0.86).combined(with: .opacity), removal: .opacity))
@@ -54,6 +57,7 @@ struct PanesView: View {
                 .frame(width: size.width, height: size.height, alignment: .topLeading)
                 .coordinateSpace(.named("panes"))
                 .animation(.spring(duration: 0.45, bounce: 0.18), value: set)
+                .onChange(of: kept, initial: true) { if Phone.on { browser.fold(size.width > size.height) } }
             }
         }
         .background(Theme.skin == .liquid ? Color.clear : Theme.skin == .lumen ? Theme.stone : .black)
@@ -109,6 +113,7 @@ private struct SlowLine: View {
 private struct Pane: View {
     @Environment(Browser.self) private var browser
     var tab: Tab
+    @Environment(\.foot) private var foot
     var split: Bool
     /// The column of tabs takes some of the width.
     var tight: Bool
@@ -128,7 +133,7 @@ private struct Pane: View {
             if split { head(on).zIndex(1) }
             ZStack {
                 if tab.empty { StartPage(calm: split, search: search) } else {
-                    PageHost(tab: tab, size: CGSize(width: size.width, height: max(0, size.height - (split ? Self.head : 0)) + lift), lift: lift, narrow: split || tight)
+                    PageHost(tab: tab, size: CGSize(width: size.width, height: max(0, size.height - (split ? Self.head : 0)) + lift), lift: lift, foot: foot, narrow: split || tight)
                         .padding(.top, -lift)
                     if lift > 0 {
                         VStack(spacing: 0) { Crown(roof: tab.roof, left: left, right: right, width: size.width, secret: tab.secret).frame(height: lift); Spacer(minLength: 0) }
@@ -137,13 +142,14 @@ private struct Pane: View {
                     if let since = tab.waiting, tab.trouble == nil { Waiting(tab: tab, since: since).transition(.opacity) }
                     if let t = tab.trouble { Trouble(text: t) { tab.reload() } }
                 }
-                if tab.rapid != nil { RapidField(tab: tab) }
+                if tab.rapid != nil { RapidField(tab: tab, size: CGSize(width: size.width, height: max(0, size.height - foot - (split ? Self.head : 0)))).ignoresSafeArea(edges: .bottom) }
                 VStack {
                     Spacer()
                     if tab.wall { WallBanner(tab: tab) }
                     if tab.picking { PickBar(tab: tab) }
                     CodeKey(tab: tab)
                 }
+                .padding(.bottom, foot)
                 TurnLayer(tab: tab)
                 if let slow = tab.slow, tab.trouble == nil { SlowLine(slow: slow).transition(.opacity) }
             }
@@ -163,17 +169,19 @@ private struct Pane: View {
     /// Names the page and is the handle to carry it by.
     private func head(_ on: Bool) -> some View {
         HStack(spacing: 0) {
+            Button("戻る", systemImage: "chevron.left") { browser.focus(tab); tab.back() }.disabled(!tab.mayBack).buttonStyle(Step()).accessibilityIdentifier("paneback")
+            Button("進む", systemImage: "chevron.right") { browser.focus(tab); tab.forward() }.disabled(!tab.mayForward).buttonStyle(Step()).accessibilityIdentifier("paneforward")
             HStack(spacing: 8) {
-                CrackLine(seed: 5).stroke(on ? AnyShapeStyle(Theme.goldFill) : AnyShapeStyle(Theme.edge), lineWidth: 2).frame(width: 22, height: 7)
+                if size.width > 460 { CrackLine(seed: 5).stroke(on ? AnyShapeStyle(Theme.goldFill) : AnyShapeStyle(Theme.edge), lineWidth: 2).frame(width: 22, height: 7) }
                 Text(tab.title.isEmpty ? (tab.empty ? "新しいタブ" : tab.host) : tab.title).font(.caption.weight(on ? .bold : .medium)).foregroundStyle(on ? Theme.text : Theme.quiet).lineLimit(1)
                 Spacer(minLength: 0)
             }
-            .padding(.leading, 14).frame(maxHeight: .infinity).contentShape(.rect)
+            .padding(.leading, 6).frame(maxHeight: .infinity).contentShape(.rect)
             .onTapGesture { browser.focus(tab) }
             .onDrag { browser.carry(.tab(tab.id)); return NSItemProvider(object: tab.id.uuidString as NSString) }
             .accessibilityIdentifier("panehead")
             Speaker(tab: tab)
-            Button("入れ替える", systemImage: "arrow.left.arrow.right") { browser.swap(tab) }
+            if size.width > 330 { Button("入れ替える", systemImage: "arrow.left.arrow.right") { browser.swap(tab) } }
             Button("大きくする", systemImage: "arrow.up.left.and.arrow.down.right") { browser.alone(tab) }
             Button("分割から外す", systemImage: "xmark") { browser.leave(tab) }
         }
@@ -240,6 +248,16 @@ private struct Pane: View {
             case .liquid: Rectangle().fill(.ultraThinMaterial)
             default: on ? Theme.stone : Theme.strip
             }
+        }
+    }
+
+    /// Back and forward. The row is low; what takes the finger goes on below it.
+    private struct Step: ButtonStyle {
+        @Environment(\.isEnabled) private var able
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label.font(.system(size: 14, weight: .bold)).foregroundStyle(configuration.isPressed ? Theme.gold : Theme.light)
+                .opacity(able ? 1 : 0.28)
+                .frame(width: 44).frame(maxHeight: .infinity).contentShape(Rectangle().inset(by: -5)).scaleEffect(configuration.isPressed ? 0.85 : 1)
         }
     }
 
@@ -361,12 +379,13 @@ struct PageHost: UIViewRepresentable {
     var tab: Tab
     var size: CGSize
     var lift = 0.0
+    var foot = 0.0
     var narrow: Bool
 
     final class Stand: UIView {
         weak var web: WKWebView?
         weak var tab: Tab?
-        var lift = 0.0
+        var lift = 0.0, foot = 0.0
         override func safeAreaInsetsDidChange() { super.safeAreaInsetsDidChange(); setNeedsLayout() }
         override func layoutSubviews() {
             super.layoutSubviews()
@@ -376,7 +395,7 @@ struct PageHost: UIViewRepresentable {
             web.center = CGPoint(x: web.frame.width / 2, y: web.frame.height / 2)
             // The page counts in the points of its own sheet.
             let k = tab?.grain ?? 1
-            (web as? PageView)?.lie(under: lift * k, foot: safeAreaInsets.bottom * k)
+            (web as? PageView)?.lie(under: lift * k, foot: (Phone.on ? foot : lift > 0 ? safeAreaInsets.bottom : 0) * k)
         }
     }
 
@@ -446,7 +465,7 @@ struct PageHost: UIViewRepresentable {
             v.web = web
             v.addSubview(web)
         }
-        v.lift = lift
+        (v.lift, v.foot) = (lift, foot)
         tab.lift = lift
         let size = size, narrow = narrow
         Task {

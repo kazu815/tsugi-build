@@ -21,3 +21,9 @@ char *tsugi_shield_check(const tsugi_shield *shield, const char *url, const char
 char *tsugi_shield_move(const tsugi_shield *shield, const char *request);
 char *tsugi_shield_site(const char *url);
 void tsugi_shield_free(char *text);
+
+/// Finds a face and where its eyes are. `out` has room for eleven numbers.
+typedef struct tsugi_faces tsugi_faces;
+tsugi_faces *tsugi_faces_open(const char *folder);
+void tsugi_faces_close(tsugi_faces *faces);
+_Bool tsugi_faces_look(tsugi_faces *faces, const uint8_t *bgra, uintptr_t width, uintptr_t height, uintptr_t stride, float fov, float *out);

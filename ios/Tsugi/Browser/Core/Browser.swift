@@ -65,6 +65,8 @@ final class Browser {
     var typing = false
     var bare = false { didSet { if !Self.posing { UserDefaults.standard.set(bare, forKey: Wish.bare) } } }
     var signer = false
+    /// On an iPhone: the row below is small while a page is read downwards.
+    var slim = false
     private(set) var notice: Notice?
     private(set) var question: Question?
     let loads = Loads()
@@ -207,6 +209,7 @@ final class Browser {
         if landing != nil { landing = nil }
         if nest != nil { nest = nil }
         if carried != nil { carried = nil }
+        if outing { outing = false }
         over?.wait.cancel()
         over = nil
     }
@@ -217,6 +220,35 @@ final class Browser {
     private func glance() {
         glancing?.cancel()
         glancing = Task { try? await Task.sleep(for: .milliseconds(160)); if !Task.isCancelled { beat += 1 } }
+    }
+    /// What is carried comes from a folder and hangs over an empty place among the tabs.
+    var outing = false
+    var mayOut: Bool {
+        switch carried {
+        case .tab(let id)?: carrying && shelf.place[id] != nil
+        case .folder(let f)?: carrying && shelf.folder(f)?.parent != nil
+        default: false
+        }
+    }
+    func out() {
+        guard mayOut, let carried else { return letGo() }
+        Buzz.hit(.light)
+        withAnimation(.spring(duration: 0.4, bounce: 0.2)) {
+            switch carried {
+            case .tab(let id):
+                let all = together(id)
+                shelf.put(all, in: nil)
+                // Behind all others, where the finger let it go.
+                let moved = tabs.filter { all.contains($0.id) }
+                tabs.removeAll { all.contains($0.id) }
+                tabs.append(contentsOf: moved)
+            case .folder(let f): shelf.put(folder: f, in: nil)
+            default: break
+            }
+            outing = false
+            emptyHand()
+        }
+        keepSoon()
     }
     /// A link that was pressed but never lifted is forgotten.
     var carrying: Bool { carried != nil && since > .now - 60 }
@@ -308,6 +340,7 @@ final class Browser {
     private func place(_ t: Tab, from tab: Tab, _ p: Panes) {
         if !tabs.contains(where: { $0 === t }) { add(t) }
         // Beside it, else below it, else below the other one; with four already, in its place.
+        if Phone.on, p.all.count > 1, let after = p.dropped(t.id, on: p.all.first { $0 != tab.id } ?? tab.id, .middle) { return settle(after, on: t) }
         var after = p.dropped(t.id, on: tab.id, .right) ?? p.dropped(t.id, on: tab.id, .bottom)
         for other in p.all where after == nil && other != tab.id { after = p.dropped(t.id, on: other, .bottom) }
         guard let after = after ?? p.dropped(t.id, on: tab.id, .middle) else { return }
@@ -343,6 +376,8 @@ final class Browser {
     }
 
     func pull(_ p: Panes) { panes = p; keepSoon() }
+    /// On an iPhone two pages stand above each other, and beside each other when it is held sideways.
+    func fold(_ flat: Bool) { if let p = panes?.folded(flat), p != panes { panes = p } }
 
     // MARK: Folders
 
@@ -482,7 +517,6 @@ final class Browser {
     /// iOS lets one sound stop another unless that one says it plays along. So exactly one page
     /// leads, and the rest are told beforehand to play along.
     func conduct() {
-        Aside.shared.look()
         guard Wish.on(Wish.mix, true) else { return }
         let loud = tabs.filter { $0.playing?.playing == true }
         let old = lead
@@ -572,12 +606,12 @@ final class Browser {
 
     // MARK: Leaving and coming back
 
-    func leaving() { keep(); tending?.cancel(); tending = nil; letGo(); Diary.shared.leaving() }
+    func leaving() { tabs.forEach { $0.parting() }; keep(); tending?.cancel(); tending = nil; letGo(); Diary.shared.leaving() }
     func returned() {
         Pulse.shared.at("戻った時")
         glance()
         Diary.shared.returned()
-        tabs.forEach { $0.rouse() }
+        tabs.forEach { $0.rouse(); $0.rejoin() }
         Shield.shared.renewIfOld()
         tending?.cancel()
         tending = Task {

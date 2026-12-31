@@ -36,6 +36,7 @@ final class Bed {
     @ObservationIgnored private var fading: Task<Void, Never>?
     @ObservationIgnored private weak var stood: UIView?
     @ObservationIgnored private var none = 0
+    @ObservationIgnored private var misses = 0
     @ObservationIgnored private var roomy = false
     @ObservationIgnored private var written: Pose?
     @ObservationIgnored private var laid = false
@@ -50,7 +51,7 @@ final class Bed {
 
     private init() {
         eyes.seen = { [weak self] in self?.saw($0) }
-        eyes.rest = { [weak self] in self?.rest() }
+        eyes.calm = { [weak self] in self?.calm() ?? false }
         eyes.stopped = { [weak self] words in if let words { self?.stop(); Browser.shared.say(Notice(kind: .word, words: words)) } }
     }
 
@@ -62,10 +63,11 @@ final class Bed {
 
     func start() {
         guard !on else { return }
-        guard Eyes.able else { return Browser.shared.say(Notice(kind: .word, words: "このiPadでは顔の向きを読めないため使えません")) }
+        if Phone.on { return Browser.shared.say(Notice(kind: .word, words: "寝ながらモードはiPadで使えます")) }
+        guard Eyes.able else { return Browser.shared.say(Notice(kind: .word, words: "この\(Phone.word)では顔の向きを読めないため使えません")) }
         Task {
             #if !targetEnvironment(simulator)
-            guard await AVCaptureDevice.requestAccess(for: .video) else { return Browser.shared.say(Notice(kind: .word, words: "カメラを使えません。iPadの設定でTsugiにカメラを許可してください")) }
+            guard await AVCaptureDevice.requestAccess(for: .video) else { return Browser.shared.say(Notice(kind: .word, words: "カメラを使えません。\(Phone.word)の設定でTsugiにカメラを許可してください")) }
             #endif
             guard !on else { return }
             on = true
@@ -113,6 +115,7 @@ final class Bed {
         guard let tab, browser.tabs.contains(where: { $0 === tab }) else { return leave() }
         if stage == nil {
             guard tab.playing?.playing == true, tab.playing?.big == true, tab.playing?.small != true, tab.playing?.full != true, browser.question == nil, !browser.overview else { return }
+            Cinema.shared.end()
             guard await tab.bed(true) != nil, on, stage == nil else { return }
             stood = tab.stand
             (none, near) = (0, [])
@@ -126,6 +129,17 @@ final class Bed {
         if size.width > 0, size.height > 0 {
             let a = min(2.4, max(0.5, Double(size.width / size.height)))
             if abs(a - aspect) > 0.01 { aspect = a; plate?.fill(aspect); relay() }
+        }
+        // The page must have exactly the film's size and show it from its corner. Coming out of a
+        // pane it kept the pane's sheet, its magnification or the room for the bar now and then, and
+        // half of the film lay outside.
+        if let web = tab.web, let film = web.superview, tab.stand === plate, tab.stage?.isMainFrame != false, tab.sheet.width > 0 {
+            let v = tab.sheet
+            if max(abs(v.width - film.bounds.width), abs(v.height - film.bounds.height)) > 3 {
+                misses += 1
+                if misses == 1 || misses == 4 { Diary.shared.note(.lie, nil, "動画の大きさが合わず直した（ページ \(Int(v.width))×\(Int(v.height))、場所 \(Int(film.bounds.width))×\(Int(film.bounds.height))、拡大 \(Int(web.scrollView.zoomScale * 100))%）") }
+                plate?.fill(aspect, again: true)
+            } else { misses = 0 }
         }
         var new = await tab.near()
         #if targetEnvironment(simulator)
@@ -178,17 +192,14 @@ final class Bed {
         }
     }
 
-    /// Whether the camera may rest now. It stays on while anything moves, for a tongue, while the
+    /// Whether it is enough to look now and then. Not while anything moves, for a tongue, while the
     /// eyes are shut and shortly before the end, because then something may be wanted.
-    private func rest() -> Double? {
-        guard steady.still > 10, Date.now.timeIntervalSince(tongue) > 3 else { return nil }
-        let p = (stage ?? Browser.shared.tab)?.playing
-        if Wish.on(Wish.tongue, true), let p, p.playing {
-            if dozing { return nil }
-            if p.length > 60, p.length - p.time < 20 { return nil }
+    private func calm() -> Bool {
+        guard steady.still > 10, Date.now.timeIntervalSince(tongue) > 3 else { return false }
+        if Wish.on(Wish.tongue, true), let p = (stage ?? Browser.shared.tab)?.reel, p.playing {
+            return !dozing && !(p.length > 60 && p.length - p.time < 20)
         }
-        // A face that lies askew is hard to find again once it is let go: it is kept in sight.
-        return pose.aside < 30 && abs(pose.roll) < 15 ? 1 : nil
+        return true
     }
 
     // MARK: The picture
@@ -313,7 +324,7 @@ final class Plate: UIView {
     }
 
     /// The film's own size: as large as it can be when seen from the front.
-    func fill(_ aspect: Double) {
+    func fill(_ aspect: Double, again: Bool = false) {
         guard bounds.width > 0, let tab else { return }
         let w = min(bounds.width, bounds.height * aspect), size = CGSize(width: w.rounded(), height: (w / aspect).rounded())
         if let web = tab.web, web.superview !== film {
@@ -322,9 +333,18 @@ final class Plate: UIView {
             film.addSubview(web)
             if let k = keys?.view { film.addSubview(k) }
         }
+        if let web = tab.web as? PageView {
+            // Nothing of the pane it came from goes on here.
+            if web.lift > 0 { web.lie(under: 0, foot: 0) }
+            web.scrollView.contentInset = .zero
+            web.scrollView.contentInsetAdjustmentBehavior = .never
+            if web.scrollView.zoomScale != 1 { web.scrollView.setZoomScale(max(1, web.scrollView.minimumZoomScale), animated: false) }
+            if again { web.frame = film.bounds.insetBy(dx: 0.5, dy: 0.5) }
+        }
         film.bounds.size = size
         film.center = CGPoint(x: bounds.midX, y: bounds.midY)
         tab.web?.frame = film.bounds
+        tab.web?.scrollView.contentOffset = .zero
         keys?.view.frame = film.bounds
         lie(Bed.shared.pose, Double(Bed.shared.strength) / 10, aspect)
     }

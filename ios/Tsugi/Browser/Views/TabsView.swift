@@ -29,10 +29,10 @@ struct TabsView: View {
                 Spacer()
             } else {
                 ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: flat ? 250 : 220, maximum: 380), spacing: 20)], spacing: 24) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: Phone.on ? 158 : flat ? 250 : 220, maximum: 380), spacing: Phone.on ? 14 : 20)], spacing: Phone.on ? 16 : 24) {
                         ForEach(Array(browser.shown.enumerated()), id: \.element.id) { i, t in card(t, i, flat) }
                     }
-                    .padding(22)
+                    .padding(Phone.on ? 14 : 22)
                     .animation(.spring(duration: 0.45, bounce: 0.22), value: browser.shown.map(\.id))
                 }
             }
@@ -43,9 +43,9 @@ struct TabsView: View {
         HStack(spacing: 10) {
             ForEach([false, true], id: \.self) { s in
                 Button { withAnimation(.spring(duration: 0.35)) { browser.secret = s } } label: {
-                    Label(s ? "プライベート" : "タブ", systemImage: s ? "eyeglasses" : "square.on.square").labelStyle(.titleAndIcon).font(.subheadline.weight(.semibold))
+                    Label(s ? "プライベート" : "タブ", systemImage: s ? "eyeglasses" : "square.on.square").labelStyle(HeadLabel()).font(.subheadline.weight(.semibold))
                         .foregroundStyle(browser.secret == s ? Theme.gold : Theme.quiet)
-                        .padding(.horizontal, 14).frame(height: 44)
+                        .padding(.horizontal, Phone.on ? 11 : 14).frame(height: 44)
                 }
                 .buttonStyle(Slab(lit: browser.secret == s, corner: 11))
             }
@@ -56,7 +56,11 @@ struct TabsView: View {
         }
         .labelStyle(.iconOnly)
         .buttonStyle(Key())
-        .padding(.horizontal, 20).padding(.vertical, 10)
+        .padding(.horizontal, Phone.on ? 12 : 20).padding(.vertical, 10)
+    }
+    /// On an iPhone the words would leave no room for the keys.
+    private struct HeadLabel: LabelStyle {
+        func makeBody(configuration: Configuration) -> some View { HStack(spacing: 6) { configuration.icon; if !Phone.on { configuration.title } } }
     }
 
     private func finish() {
@@ -99,6 +103,7 @@ struct TabsView: View {
                 .frame(width: 44, height: 40).contentShape(.rect)
         }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames[t.id] = $0 }
+        .modifier(Fling(able: !t.pinned) { browser.close(t) })
         .contextMenu {
             TabMenu(tab: t, close: { smash(t) })
         }
@@ -117,6 +122,65 @@ struct TabsView: View {
     private func smash(_ t: Tab) {
         if let f = frames[t.id] { falling = .init(image: t.picture, frame: f) }
         browser.close(t)
+    }
+}
+
+/// Pushed off to one side a card is closed. It follows the finger, leans a little and fades; let go
+/// too soon it comes back.
+private struct Fling: ViewModifier {
+    var able: Bool
+    var gone: () -> Void
+    @State private var x = 0.0
+    @State private var wide = 260.0
+    func body(content: Content) -> some View {
+        content
+            .rotationEffect(.degrees(x / wide * 7))
+            .offset(x: x)
+            .opacity(1 - min(0.75, abs(x) / wide * 0.75))
+            .onGeometryChange(for: Double.self) { $0.size.width } action: { wide = max(60, $0) }
+            .gesture(Sideways(able: able) { step in
+                switch step {
+                case .moved(let d): x = d
+                case .ended(let d, let v):
+                    if abs(d) > wide * 0.38 || abs(v) > 650 && v * d > 0 && abs(d) > 24 {
+                        let way = d < 0 ? -1.0 : 1
+                        Buzz.hit(.light)
+                        withAnimation(.easeOut(duration: 0.18)) { x = way * wide * 1.5 } completion: { gone() }
+                    } else { withAnimation(.spring(duration: 0.32, bounce: 0.28)) { x = 0 } }
+                }
+            })
+    }
+}
+
+/// A pan that is only one when it sets off sideways: up and down the list moves.
+private struct Sideways: UIGestureRecognizerRepresentable {
+    enum Step { case moved(Double), ended(Double, Double) }
+    var able: Bool
+    var act: (Step) -> Void
+    final class Judge: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard let p = g as? UIPanGestureRecognizer else { return true }
+            let v = p.velocity(in: p.view)
+            return abs(v.x) > abs(v.y) * 1.3
+        }
+    }
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Judge { Judge() }
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let g = UIPanGestureRecognizer()
+        g.maximumNumberOfTouches = 1
+        g.delegate = context.coordinator
+        g.isEnabled = able
+        return g
+    }
+    func updateUIGestureRecognizer(_ g: UIPanGestureRecognizer, context: Context) { g.isEnabled = able }
+    func handleUIGestureRecognizerAction(_ g: UIPanGestureRecognizer, context: Context) {
+        let d = Double(g.translation(in: g.view?.window).x)
+        switch g.state {
+        case .began, .changed: act(.moved(d))
+        case .ended: act(.ended(d, Double(g.velocity(in: g.view?.window).x)))
+        case .cancelled, .failed: act(.ended(0, 0))
+        default: break
+        }
     }
 }
 

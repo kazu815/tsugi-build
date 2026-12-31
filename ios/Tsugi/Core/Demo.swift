@@ -16,7 +16,7 @@ enum Demo {
     /// A renewal that takes some seconds and then works, or doesn't with `-demo failing`.
     static func renew(_ model: Model) async throws {
         runs += 1
-        let steps = ["Tsugi：新しい期限を受け取っています", "サンプルゲーム：新しい期限を受け取っています", "iPadに接続しています", "仕上げています"]
+        let steps = ["Tsugi：新しい期限を受け取っています", "サンプルゲーム：新しい期限を受け取っています", "\(Phone.word)に接続しています", "仕上げています"]
         for i in 0...60 {
             try await Task.sleep(for: .milliseconds(70))
             model.job?.fraction = Double(i) / 60

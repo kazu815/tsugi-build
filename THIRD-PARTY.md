@@ -14,6 +14,7 @@ Not Rust, and used by the browser alone:
 - [Dark Reader](https://github.com/darkreader/darkreader) 4.9.135: MIT, (c) Dark Reader Ltd. (`ios/Web/third/darkreader-LICENSE.txt`).
 - [Tomorrow](https://github.com/MonicaRizzolli/Tomorrow), the numerals of the honeycomb look: SIL Open Font License 1.1, (c) 2019 The Tomorrow Project Authors (`ios/Tsugi/Fonts/Tomorrow-OFL.txt`).
 - [Readability](https://github.com/mozilla/readability) 0.6.0: Apache-2.0, (c) Arc90 and Mozilla (`ios/Web/third/Readability-LICENSE.txt`).
+- [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) face models, "BlazeFace (short range)" and "Face Mesh V2": Apache-2.0, (c) Google (`ios/Web/third/face`, taken unchanged from `face_landmarker.task`).
 
 An IPA with these inside falls under the GPL as a whole when it is given to others. Tsugi is made
 for its owner's own iPad and isn't handed on.

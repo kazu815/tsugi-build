@@ -11,6 +11,21 @@ final class PageView: WKWebView {
     /// Where a finger belongs to a film on the page, in parts of what is seen of the page. With
     /// `whole` the page stands still under it altogether; without, it only isn't pulled to be loaded anew.
     var hands: [(at: CGRect, whole: Bool)] = []
+    /// The page's film, in the view's own points, and the shape of its picture.
+    var film: (at: CGRect, shape: Double)? { didSet { if let film { lay = film } } }
+    /// The one before, and YouTube's own small player on the pages around.
+    private(set) var lay: (at: CGRect, shape: Double)?
+    var corner: CGRect?
+    /// Whether the film may be moved about, and whether this is the page with the Shorts.
+    var moves = false, reels = false
+    /// A finger is on a button of the film.
+    var pressing = false
+    weak var tab: Tab?
+    /// Parts of what is seen of the page, in the view's own points.
+    func place(_ r: CGRect) -> CGRect {
+        let high = max(1, bounds.height - lift - foot)
+        return CGRect(x: r.minX * bounds.width, y: lift + r.minY * high, width: r.width * bounds.width, height: r.height * high)
+    }
     /// The finger that is down, or was last, began there.
     private(set) var held = false
 
@@ -29,16 +44,17 @@ final class PageView: WKWebView {
     /// The clock's place is behind the bar as well. Pages mustn't leave room for it a second time.
     override var safeAreaInsets: UIEdgeInsets {
         var i = super.safeAreaInsets
-        if lift > 0 { i.top = 0 }
+        if lift > 0 || Phone.on { i.top = 0 }
+        if Phone.on, foot > 0 { i.bottom = 0 }
         return i
     }
 
     /// What is on screen stays where it is.
     func lie(under new: Double, foot low: Double) {
-        guard new != lift || (new > 0 && (low != foot || !told)) else { return }
-        let s = scrollView, y = s.contentOffset.y - (new - lift), i = UIEdgeInsets(top: new, left: 0, bottom: new > 0 ? low : 0, right: 0)
+        guard new != lift || low != foot || (new > 0 && !told) else { return }
+        let s = scrollView, y = s.contentOffset.y - (new - lift), i = UIEdgeInsets(top: new, left: 0, bottom: low, right: 0)
         (lift, foot) = (new, low)
-        s.contentInsetAdjustmentBehavior = new > 0 ? .never : .always
+        s.contentInsetAdjustmentBehavior = new > 0 || low > 0 ? .never : .always
         obscuredContentInsets = i
         // How high "the window" is for a page that asks: what can be seen of it, without the part
         // behind the bar. Otherwise what is as high as the window (a Short, a film) is cut off below.
@@ -130,20 +146,20 @@ struct Crown: View {
 
     var body: some View {
         let base = roof?.color ?? UIColor(Theme.bottom), plain = opaque || ProcessInfo.processInfo.isLowPowerModeEnabled
-        let solid = plain || roof?.solid != false, k = min(0.45, Self.blend / max(1, width)), dim = solid ? 1 : 0.74
+        let solid = plain || roof?.solid != false, k = min(0.45, Self.blend / max(1, width)), dim = solid ? 1 : 0.42
         VStack(spacing: 0) {
             ZStack {
-                if !solid { Rectangle().fill(.regularMaterial).environment(\.colorScheme, roof?.bright == true ? .light : .dark) }
+                if !solid { Rectangle().fill(.ultraThinMaterial).environment(\.colorScheme, roof?.bright == true ? .light : .dark) }
                 LinearGradient(stops: [
-                    .init(color: Color(left.map { base.mixed($0, 0.5) } ?? base).opacity(left == nil ? dim : max(dim, 0.94)), location: 0),
+                    .init(color: Color(left.map { base.mixed($0, 0.5) } ?? base).opacity(dim), location: 0),
                     .init(color: Color(base).opacity(dim), location: left == nil ? 0 : k),
                     .init(color: Color(base).opacity(dim), location: right == nil ? 1 : 1 - k),
-                    .init(color: Color(right.map { base.mixed($0, 0.5) } ?? base).opacity(right == nil ? dim : max(dim, 0.94)), location: 1),
+                    .init(color: Color(right.map { base.mixed($0, 0.5) } ?? base).opacity(dim), location: 1),
                 ], startPoint: .leading, endPoint: .trailing)
                 if secret { Color(hex: 0x3A1E66).opacity(0.35) }
             }
             // Where things slide under it, no hard edge.
-            LinearGradient(colors: [Color(base).opacity(solid ? 0 : 0.5), Color(base).opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 12).padding(.bottom, -12)
+            LinearGradient(colors: [Color(base).opacity(solid ? 0 : 0.28), Color(base).opacity(0)], startPoint: .top, endPoint: .bottom).frame(height: 12).padding(.bottom, -12)
         }
         .animation(.easeInOut(duration: 0.32), value: roof)
         .allowsHitTesting(false)

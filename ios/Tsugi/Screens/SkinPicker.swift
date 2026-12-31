@@ -28,7 +28,7 @@ struct SkinPicker: View {
             Text("署名画面、ブラウザ、アイコンがまとめて変わります。").font(.footnote).foregroundStyle(Theme.quiet)
             if look.skin == .liquid {
                 Button("背景を選ぶ") { wall = true }.buttonStyle(StoneButton()).accessibilityIdentifier("wall-choose")
-                Text("選んだ写真はこのiPadの中だけに置きます。").font(.footnote).foregroundStyle(Theme.quiet)
+                Text("選んだ写真はこの\(Phone.word)の中だけに置きます。").font(.footnote).foregroundStyle(Theme.quiet)
             }
         }
         .fullScreenCover(isPresented: $wall) { WallChooser() }

@@ -10,7 +10,7 @@ struct FolderView: View {
             Button("ファイルを選ぶ") { FilePicker.open() }.buttonStyle(GoldButton()).disabled(model.job != nil)
             VStack(alignment: .leading, spacing: 12) {
                 Text("Tsugiのフォルダにあるファイル").font(.title3.bold()).foregroundStyle(Theme.light)
-                Text(files.isEmpty ? "「このiPad内」の「Tsugi」フォルダにファイルを入れてください。ここに出ます。" : "押すと読み込みます。")
+                Text(files.isEmpty ? "「この\(Phone.word)内」の「Tsugi」フォルダにファイルを入れてください。ここに出ます。" : "押すと読み込みます。")
                     .foregroundStyle(Theme.quiet)
                 ForEach(files) { file in
                     HStack(spacing: 14) {

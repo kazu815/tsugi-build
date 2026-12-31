@@ -6,6 +6,7 @@ use std::path::Path;
 
 use serde_json::json;
 
+use crate::face::Faces;
 use crate::{Shield, moves, webkit};
 
 fn text<'a>(p: *const c_char) -> &'a str {
@@ -125,4 +126,44 @@ pub unsafe extern "C" fn tsugi_shield_free(s: *mut c_char) {
     if !s.is_null() {
         drop(unsafe { CString::from_raw(s) });
     }
+}
+
+/// Reads faces with the two models in `folder` (detector.tflite and landmarks.tflite). Null if they don't open.
+///
+/// # Safety
+/// `folder` is a C string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tsugi_faces_open(folder: *const c_char) -> *mut Faces {
+    let folder = Path::new(text(folder));
+    let read = |n: &str| std::fs::read(folder.join(n)).unwrap_or_default();
+    Faces::open(&read("detector.tflite"), &read("landmarks.tflite")).map_or(std::ptr::null_mut(), |f| Box::into_raw(Box::new(f)))
+}
+
+/// # Safety
+/// `faces` comes from `tsugi_faces_open` and isn't used afterwards.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tsugi_faces_close(faces: *mut Faces) {
+    if !faces.is_null() {
+        drop(unsafe { Box::from_raw(faces) });
+    }
+}
+
+/// Looks for a face in a picture (four bytes a point: blue, green, red, one more), `fov` degrees
+/// wide along its longer side. True if it was read; then `out` holds eye x y z in millimetres,
+/// line x y z, how open the eyes are, the mouth's gap, light and red, and the face's size.
+///
+/// # Safety
+/// `faces` comes from `tsugi_faces_open` and is used by one thread at a time; `bgra` holds
+/// `stride` × `height` bytes; `out` has room for eleven numbers.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tsugi_faces_look(faces: *mut Faces, bgra: *const u8, width: usize, height: usize, stride: usize, fov: f32, out: *mut f32) -> bool {
+    let Some(faces) = (unsafe { faces.as_mut() }) else { return false };
+    if bgra.is_null() || out.is_null() {
+        return false;
+    }
+    let picture = unsafe { std::slice::from_raw_parts(bgra, stride * height) };
+    let Some(s) = faces.look(picture, width, height, stride, fov) else { return false };
+    let all = [s.eye[0], s.eye[1], s.eye[2], s.line[0], s.line[1], s.line[2], s.open, s.mouth.gap, s.mouth.light, s.mouth.red, s.size];
+    unsafe { std::ptr::copy_nonoverlapping(all.as_ptr(), out, all.len()) };
+    true
 }
