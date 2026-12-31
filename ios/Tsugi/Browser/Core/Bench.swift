@@ -455,7 +455,7 @@ extension Demo {
             browser.beside(URL(string: "https://en.wikipedia.org/wiki/Mountain")!); await wait(5)
             browser.beside(URL(string: "https://www.youtube.com/results?search_query=mountain")!); await wait(12)
             for t in browser.seen {
-                let got = try? await t.web?.evaluateJavaScript("(()=>{const a=[...document.images].filter(i=>i.getBoundingClientRect().top<innerHeight&&i.offsetWidth>4);return JSON.stringify([location.hostname,innerWidth,document.documentElement.scrollWidth,a.length,a.filter(i=>i.complete&&!i.naturalWidth).length,document.body.innerText.length])})()")
+                let got = try? await t.web?.evaluateJavaScript("(()=>{const a=[...document.images].filter(i=>i.getBoundingClientRect().top<innerHeight&&i.offsetWidth>4);return JSON.stringify([location.hostname,innerWidth,document.documentElement.scrollWidth,a.length,a.filter(i=>i.currentSrc&&i.complete&&!i.naturalWidth).length,document.body.innerText.length])})()")
                 tell("three \(got ?? "no answer") pane \(t.stand?.bounds.size ?? .zero) roof \(t.roof.map { "\($0.color.shine) \($0.bright) \($0.solid)" } ?? "none")")
             }
             tell("OK notes " + Diary.shared.text.replacingOccurrences(of: "\n", with: " / "))
