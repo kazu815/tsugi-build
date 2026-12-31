@@ -874,6 +874,12 @@ final class Tab: NSObject, Identifiable {
         guard let web, web.bounds.width > 0 else { return 1 }
         let s = web.scrollView
         if !pinched, !s.isZooming, s.zoomScale > s.minimumZoomScale * 1.002 { s.setZoomScale(s.minimumZoomScale, animated: false) }
+        // The other way round: made small for a page that was wide while it loaded, and still small
+        // though all of the page fits by now.
+        if !pinched, !s.isZooming, s.zoomScale < 0.99, s.zoomScale > 0.05, s.contentSize.width / s.zoomScale <= web.bounds.width * 1.02 {
+            s.minimumZoomScale = max(s.minimumZoomScale, 0.99)
+            s.setZoomScale(1, animated: false)
+        }
         // How much wider the page is than its sheet. Shown smaller by WebKit it fills it exactly.
         return pinched || s.isZooming ? 1 : max(Double(s.contentSize.width / web.bounds.width), s.zoomScale < 0.99 ? Double(1 / s.zoomScale) : 1)
     }

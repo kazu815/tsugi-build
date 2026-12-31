@@ -463,6 +463,24 @@ extension Demo {
             }
             tell("OK notes " + Diary.shared.text.replacingOccurrences(of: "\n", with: " / "))
             try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/real.txt", atomically: true, encoding: .utf8)
+        case "late":
+            // A page as wide as a desktop's at first, and then one that fits: shown at its full size in the end?
+            var said: [String] = []
+            open(own + "/late"); await wait(1.5); browser.beside(URL(string: stone)!)
+            let mine = browser.tabs[0], size = Tear.shared.window?.bounds.size ?? CGSize(width: 1180, height: 820)
+            func note(_ name: String) async -> Bool {
+                guard let w = mine.web else { return false }
+                let wide = (try? await w.evaluateJavaScript("document.documentElement.clientWidth")) as? Double ?? 0, s = w.scrollView
+                said.append("\(name) pane \(Int(mine.stand?.bounds.width ?? 0)) sheet \(Int(w.bounds.width)) zoom \(String(format: "%.2f", s.zoomScale)) content \(Int(s.contentSize.width)) page \(Int(wide))")
+                return s.zoomScale > 0.98 && abs(wide - Double(w.bounds.width)) < 3
+            }
+            if var p = browser.panes { p.pull(.upright, to: CGPoint(x: size.width * 0.36, y: 300), in: size); browser.pull(p) }
+            for i in 0..<14 { await wait(1); _ = await note("\(i)") }
+            for x in [0.62, 0.25, 0.4] {
+                if var p = browser.panes { p.pull(.upright, to: CGPoint(x: size.width * x, y: 300), in: size); browser.pull(p) }
+                await wait(3.5); let good = await note("at \(Int(x * 100))%"); said[said.count - 1] = (good ? "OK " : "NG ") + said[said.count - 1]
+            }
+            try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/late.txt", atomically: true, encoding: .utf8)
         case "narrow":
             // Real YouTube in a narrow pane, second by second: its sheet, its magnification and what is too wide.
             var said: [String] = []
