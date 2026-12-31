@@ -76,7 +76,9 @@ final class PhoneTests: XCTestCase {
         XCTAssert(any(app, "menu").exists)
     }
     func test6Screens() {
-        for (n, (show, more, flat)) in [("start", [], false), ("settings", [], false), ("start", [], true), ("start", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"], false)].enumerated() as! EnumeratedSequence<[(String, [String], Bool)]> {
+        let all: [(String, [String], Bool)] = [("start", [], false), ("settings", [], false), ("start", [], true), ("start", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"], false)]
+        for (n, one) in all.enumerated() {
+            let (show, more, flat) = one
             let app = start(show, more, flat: flat); sleep(9); shot("screen\(n)-\(show)")
             XCTAssertEqual(app.state, .runningForeground)
         }
