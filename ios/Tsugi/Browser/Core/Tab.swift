@@ -936,7 +936,21 @@ final class Tab: NSObject, Identifiable {
             guard mine == sizing, narrow, !pinched else { return }
             whole()
             await fit()
+            if mine == sizing { await full() }
         }
+    }
+
+    /// Laid out into its sheet by now, but still shown as small as it was needed before that:
+    /// YouTube then stood in a narrow pane at less than half its size.
+    private func full() async {
+        guard let web, narrow, !pinched, host.hasSuffix("youtube.com") else { return }
+        let s = web.scrollView, mine = sizing
+        guard !s.isZooming, s.zoomScale < 0.99, let m = await tool("fit()") as? [String: Any],
+              let have = (m["have"] as? NSNumber)?.doubleValue, let need = (m["need"] as? NSNumber)?.doubleValue,
+              mine == sizing, !pinched, need <= have * 1.02, have < Double(web.bounds.width) * 1.02 else { return }
+        s.minimumZoomScale = min(1, max(s.minimumZoomScale, 0.99))
+        s.setZoomScale(1, animated: false)
+        Pulse.shared.at("ページの大きさ")
     }
 
     /// A page that hangs doesn't hold up the screen.

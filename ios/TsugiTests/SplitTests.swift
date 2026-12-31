@@ -56,12 +56,13 @@ final class SplitTests: XCTestCase {
 
     /// Every width there can be, on real pages. A person reads the numbers.
     func testRatios() throws { try measured("ratio", 20, "ratio", 300) }
+    func testNarrow() throws { try measured("narrow", 20, "narrow", 180) }
     func testAwake() throws { try measured("awake", 3, "awake", 60) }
 
     /// How lively the bar is on real YouTube: only the spread of its colours is written down, no picture.
     func testGlass() {
         for (show, x) in [("glass", 0.5), ("glassfilm", 0.86)] {
-            let app = start(show); sleep(22)
+            let app = start(show); _ = app.webViews.firstMatch.waitForExistence(timeout: 100); sleep(16)
             func spread(_ name: String) {
                 guard let image = XCUIScreen.main.screenshot().image.cgImage, let c = CGContext(data: nil, width: 200, height: 140, bitsPerComponent: 8, bytesPerRow: 800, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
                 c.draw(image, in: CGRect(x: 0, y: 0, width: 200, height: 140))
