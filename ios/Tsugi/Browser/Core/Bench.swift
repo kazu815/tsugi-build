@@ -449,6 +449,16 @@ extension Demo {
             }
             tell("OK notes " + Diary.shared.text.replacingOccurrences(of: "\n", with: " / "))
             try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/real.txt", atomically: true, encoding: .utf8)
+        case "head":
+            // A real finger scrolls: does a row that stays really stand where it is seen, also for a tap?
+            open(own + "/head"); await wait(6)
+            var said: [String] = []
+            for _ in 0..<40 {
+                let got = try? await browser.tab?.web?.evaluateJavaScript("(()=>{const r=document.querySelector('header').getBoundingClientRect();return [Math.round(scrollY),Math.round(r.top),document.elementFromPoint(innerWidth/2,26)?.localName,document.elementFromPoint(innerWidth/2,80)?.localName].join()})()")
+                said.append("\(got ?? "none") \(browser.tab?.roof.map { "\($0.solid) \(Int($0.color.shine * 100))" } ?? "")")
+                await wait(0.6)
+            }
+            try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/head.txt", atomically: true, encoding: .utf8)
         case "long":
             // A film for minutes, with Tsugi left and brought back by the test: does it go on, does
             // the main thread, does the page?
