@@ -26,7 +26,7 @@ fi
   # What was ended at the start comes back during the tests.
   case "${WHAT:-}" in *'[let]'*) sleep 9; continue;; esac
   t 9 pkill -9 -x 'BackgroundShortcutRunner|apsd|photoanalysisd|mediaanalysisd|suggestd|searchd|duetexpertd|biomed|cloudd'; t 5 sudo pkill -9 -x diagnosticd
-  sleep 9; done) >>build/screens/load.txt 2>&1 & guard=$!
+  sleep 20; done) >>build/screens/load.txt 2>&1 & guard=$!
 # What there is goes out every minute, so that it can be followed from afar.
 (while sleep 45; do cp /tmp/tsugi-shots/*.txt build/screens/ 2>/dev/null; tools/save.sh; done) >/dev/null 2>&1 & saver=$!
 trap 'kill $guard $saver 2>/dev/null' EXIT
@@ -45,11 +45,7 @@ if ! xcrun simctl list devices booted | grep -q "$udid"; then
   # What building leaves behind takes the memory the simulated iPad needs.
   pkill -9 -x SWBBuildService; pkill -9 -x XCBBuildService; pkill -9 -f sourcekitd; pkill -9 -x swift-frontend
   say boot
-  # With [let] those that draw widgets and wallpapers, and what no test needs, aren't started at all.
-  root=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print(max((r for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable")), key=lambda r: r["version"])["runtimeRoot"])' 2>/dev/null)
-  jobs_off=; case "${WHAT:-}" in *'[let]'*) python3 tools/quiet.py "$root" > build/screens/quiet.txt 2>&1; jobs_off=$(grep '^--disabledJob=' build/screens/quiet.txt); say "not started: $(echo "$jobs_off" | wc -l)";; esac
-  # shellcheck disable=SC2086
-  t 60 xcrun simctl boot "$udid" $jobs_off
+  t 60 xcrun simctl boot "$udid"
   # With [let] nothing is ended: what was ended came back at once, and that may have cost more.
   case "${WHAT:-}" in *'[let]'*) t 480 xcrun simctl bootstatus "$udid" >/dev/null; say "started";
     for i in $(seq 36); do sleep 10; n=$(sysctl -n vm.loadavg | awk '{print int($2)}'); [ $((i % 3)) = 0 ] && say "load $n"; [ "$n" -lt 14 ] && break; done;; *)
