@@ -46,7 +46,11 @@ final class PhoneTests: XCTestCase {
         if k.exists, k.frame.height > 100 { XCTAssertLessThan(f.maxY, k.frame.minY + 2, "over the keyboard") }
     }
     func test3Tabs() {
-        let app = start("phonetabs"); sleep(34); shot("tabs")
+        let done = "/tmp/tsugi-shots/phonetabs.txt"
+        try? FileManager.default.removeItem(atPath: done)
+        let app = start("phonetabs")
+        for _ in 0..<75 where !FileManager.default.fileExists(atPath: done) { sleep(2) }
+        sleep(4); shot("tabs")
         let cards = app.scrollViews.buttons.allElementsBoundByIndex.map(\.frame).filter { $0.width > 120 && $0.height > 120 }
         print("cards", cards)
         XCTAssertGreaterThan(Set(cards.map { Int($0.minX) }).count, 1, "two beside each other")
