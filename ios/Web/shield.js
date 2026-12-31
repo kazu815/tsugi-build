@@ -260,8 +260,9 @@
         // the screen it is no sheet but the page itself.
         for (const root of [el, el.shadowRoot]) {
             if (!root) continue;
-            const walk = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, { acceptNode: e => getComputedStyle(e).display === 'none' ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
-            for (let n = 0, e; (e = walk.nextNode()); n++) if (n > 160 || look(e)) return true;
+            let n = 0, met = 0;
+            const walk = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, { acceptNode: e => ++met < 700 && getComputedStyle(e).display === 'none' ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+            for (let e; (e = walk.nextNode()); n++) if (n > 160 || met >= 700 || look(e)) return true;
         }
         return false;
     };
