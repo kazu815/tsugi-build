@@ -463,6 +463,27 @@ extension Demo {
             }
             tell("OK notes " + Diary.shared.text.replacingOccurrences(of: "\n", with: " / "))
             try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/real.txt", atomically: true, encoding: .utf8)
+        case "narrow":
+            // Real YouTube in a narrow pane, second by second: its sheet, its magnification and what is too wide.
+            var said: [String] = []
+            for (name, address) in [("list", "https://www.youtube.com/results?search_query=nature"), ("film", "https://www.youtube.com/watch?v=aqz-KE-bpKQ")] {
+                for t in browser.tabs.dropFirst() { browser.close(t) }
+                open(address); await wait(9)
+                browser.beside(URL(string: stone)!); await wait(3)
+                let mine = browser.tabs[0], size = Tear.shared.window?.bounds.size ?? CGSize(width: 1180, height: 820)
+                for x in [0.25, 0.36, 0.62, 0.36] {
+                    if var p = browser.panes { p.pull(.upright, to: CGPoint(x: size.width * x, y: 300), in: size); browser.pull(p) }
+                    for i in 0..<7 {
+                        await wait(i < 4 ? 0.7 : 1.6)
+                        guard let w = mine.web else { continue }
+                        let js = "(()=>{const h=document.documentElement,c=h.clientWidth,o=[];for(const e of document.querySelectorAll('body *')){const r=e.getBoundingClientRect();if(r.right>c+3&&r.width>8&&r.left<c)o.push([Math.round(r.right),e.tagName.toLowerCase()+(e.id?'#'+e.id:'')])}o.sort((a,b)=>b[0]-a[0]);return [innerWidth,c,h.scrollWidth,document.body.scrollWidth,o.length,o.slice(0,4).map(x=>x.join(' ')).join(', ')].join(' | ')})()"
+                        let got = (try? await w.evaluateJavaScript(js)) as? String ?? "no answer", s = w.scrollView
+                        said.append("\(name) \(Int(x * 100))% \(i) pane \(Int(mine.stand?.bounds.width ?? 0)) sheet \(Int(w.bounds.width)) zoom \(String(format: "%.2f", s.zoomScale)) least \(String(format: "%.2f", s.minimumZoomScale)) content \(Int(s.contentSize.width)) page \(got)")
+                        try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/narrow-so-far.txt", atomically: true, encoding: .utf8)
+                    }
+                }
+            }
+            try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/narrow.txt", atomically: true, encoding: .utf8)
         case "ratio":
             // Two, three and four pages at ten widths each: does every page fit its pane? Numbers only.
             var said: [String] = []
@@ -518,7 +539,8 @@ extension Demo {
         case "phonetabs":
             open(stone); await wait(3)
             for s in [news, shop, film] { browser.open(URL(string: s)!); await wait(3) }
-            await browser.tab?.snap(); browser.overview = true
+            for t in browser.tabs { browser.show(t); await wait(4); await t.snap() }
+            browser.overview = true
             try? browser.tabs.map { t in t.title + " " + (t.picture.map { "\(Int($0.size.width))x\(Int($0.size.height)) shine \(Int((UIColor(mean: $0)?.shine ?? -1) * 100))" } ?? "none") }.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/phonetabs.txt", atomically: true, encoding: .utf8)
         case "phonesplit": open(film); await wait(3); browser.beside(URL(string: stone)!)
         case "phonetube":

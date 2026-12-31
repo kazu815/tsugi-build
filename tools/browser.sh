@@ -43,7 +43,13 @@ if ! xcrun simctl list devices booted | grep -q "$udid"; then
   sudo mdutil -a -i off >/dev/null 2>&1; sudo launchctl bootout system/com.apple.softwareupdated 2>/dev/null
   # What building leaves behind takes the memory the simulated iPad needs.
   pkill -9 -x SWBBuildService; pkill -9 -x XCBBuildService; pkill -9 -f sourcekitd; pkill -9 -x swift-frontend
-  say boot; t 30 xcrun simctl boot "$udid"
+  say boot
+  # Those that would come back as often as they are ended aren't started at all.
+  root=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print(max((r for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable")), key=lambda r: r["version"])["runtimeRoot"])' 2>/dev/null)
+  python3 tools/quiet.py "$root" > build/screens/quiet.txt 2>&1; jobs_off=$(grep '^--disabledJob=' build/screens/quiet.txt); say "not started: $(echo "$jobs_off" | wc -l)"
+  # shellcheck disable=SC2086
+  t 60 xcrun simctl boot "$udid" $jobs_off 2>&1 | tail -3
+  xcrun simctl list devices booted | grep -q "$udid" || t 30 xcrun simctl boot "$udid"
   for i in $(seq 30); do
     sleep 8
     for x in maild homed sharingd ScreenTimeAgent photoanalysisd mediaanalysisd photolibraryd healthd assistantd siriknowledged siriactionsd suggestd searchd spotlightknowledged corespotlightd \
@@ -95,7 +101,7 @@ if [ "$1" = film ]; then
     name=${one%%:*}; say "$name"; echo "$(date +%T) $name" >> build/screens/order.txt; tools/save.sh
     case $name in SkinTests/test2*) xcrun simctl io "$udid" recordVideo --codec h264 --force build/screens/turns.mp4 & film=$!;; esac
     t "${one#*:}" xcodebuild test-without-building -collect-test-diagnostics never -project ios/Tsugi.xcodeproj -scheme Tsugi -destination "id=$udid" \
-      -derivedDataPath build/dd -only-testing:"TsugiTests/$name" >build/tests.log 2>&1 || { bad=1; echo "  $name didn't pass"; tail -c 60000 build/tests.log > "build/screens/${name//\//-}.log"; }
+      -derivedDataPath build/dd $(for n in ${name//+/ }; do echo "-only-testing:TsugiTests/$n"; done) >build/tests.log 2>&1 || { bad=1; echo "  $name didn't pass"; tail -c 60000 build/tests.log > "build/screens/$(echo "${name//\//-}" | cut -c1-60).log"; }
     [ -z "${film:-}" ] || { kill -INT $film; sleep 4; kill -9 $film 2>/dev/null; film=; }
     grep -E "Test Case.*(passed|failed)|error:|crash" build/tests.log | cut -c1-300 | sort -u
     # What a test only notes down, for a person to read.
