@@ -76,7 +76,40 @@ enum Bench {
             await tell("result", "\(bad.isEmpty ? "OK" : "NG")  \(c.kind)：\(c.name)" + (bad.isEmpty ? "" : "   <- \(bad.joined(separator: "; "))  said \(said)  tally \(t.tally)"))
         }
         await films(browser)
+        for way in [2, 3, 5] { await shorts(browser, way) }
         await tell("result", "end")
+    }
+
+    /// A Short goes on while the line between the pages is moved, and when there are more pages or fewer.
+    private static func shorts(_ browser: Browser, _ way: Int) async {
+        let t = Tab(browser)
+        browser.bench(t)
+        t.load(URL(string: "http://www.youtube.com/reels?way=\(way)")!)
+        for _ in 0..<60 { try? await Task.sleep(for: .milliseconds(250)); if (try? await t.web?.evaluateJavaScript("v.readyState")) as? Int ?? 0 > 2 { break } }
+        _ = try? await t.web?.evaluateJavaScript("addEventListener('resize',()=>{window.sizes=(window.sizes||0)+1});0")
+        try? await Task.sleep(for: .seconds(2))
+        func look() async -> String { ((try? await t.web?.evaluateJavaScript("[location.pathname,sent,v.paused].join()")) as? String) ?? "nothing" }
+        func at() async -> Double { ((try? await t.web?.evaluateJavaScript("v.currentTime")) as? NSNumber)?.doubleValue ?? -1 }
+        func sizes() async -> Int { ((try? await t.web?.evaluateJavaScript("window.sizes||0")) as? NSNumber)?.intValue ?? -1 }
+        let was = await look()
+        browser.beside(URL(string: "http://ok-player.com/")!)
+        try? await Task.sleep(for: .seconds(3))
+        let split = await look(), before = await sizes(), from = await at()
+        let w = t.stand?.window?.bounds.size ?? CGSize(width: 1180, height: 820)
+        for i in 0..<20 {
+            guard var p = browser.panes else { break }
+            p.pull(.upright, to: CGPoint(x: w.width * (i % 2 == 0 ? 0.32 : 0.66), y: 300), in: w); browser.pull(p)
+            try? await Task.sleep(for: .milliseconds(i < 12 ? 350 : 1100))
+        }
+        try? await Task.sleep(for: .seconds(2))
+        let pulled = await look(), after = await sizes()
+        browser.beside(URL(string: "http://ok-player.com/")!)
+        try? await Task.sleep(for: .seconds(3))
+        let three = await look()
+        browser.alone(t)
+        try? await Task.sleep(for: .seconds(3))
+        let alone = await look(), to = await at()
+        await tell("result", "\(Set([was, split, pulled, three, alone]).count == 1 && was != "nothing" && to != from ? "OK" : "NG")  ショート：割合を20回、枠を増やして戻しても同じ1本（形\(way)） \(was) / \(split) / \(pulled) / \(three) / \(alone)、大きさは\(after - before)回、時間 \(from)→\(to)")
     }
 
     /// Speed and the small window, with a real film and its sound.
@@ -265,6 +298,95 @@ extension Demo {
             } }
             for w in [Wish.side, Wish.sideOpen] { UserDefaults.standard.removeObject(forKey: w) }
             try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/panes.txt", atomically: true, encoding: .utf8)
+        case "mend":
+            // What moves is caught from within, picture by picture: from outside it is over before the
+            // first one. In each look: one page with a head of its own, two beside each other, the bar
+            // coming apart and back; then every way three can stand, and the panels at their smallest.
+            var said: [String] = []
+            func snap(_ part: CGRect? = nil) -> UIImage? {
+                guard let w = Tear.shared.window ?? browser.tab?.stand?.window else { return nil }
+                let r = part ?? w.bounds, f = UIGraphicsImageRendererFormat(); f.scale = 1
+                return UIGraphicsImageRenderer(size: r.size, format: f).image { _ in w.drawHierarchy(in: w.bounds.offsetBy(dx: -r.minX, dy: -r.minY), afterScreenUpdates: false) }
+            }
+            /// One sheet with all of them, one below the other.
+            func sheet(_ name: String, _ all: [UIImage?]) {
+                let all = all.compactMap(\.self), wide = all.map(\.size.width).max() ?? 1, f = UIGraphicsImageRendererFormat(); f.scale = 1
+                let high = all.reduce(0) { $0 + $1.size.height + 4 }
+                try? UIGraphicsImageRenderer(size: CGSize(width: wide, height: max(1, high)), format: f).pngData { c in
+                    UIColor.magenta.setFill(); c.fill(CGRect(x: 0, y: 0, width: wide, height: high))
+                    var y = 0.0
+                    for i in all { i.draw(at: CGPoint(x: 0, y: y)); y += i.size.height + 4 }
+                }.write(to: URL(filePath: "/tmp/tsugi-shots/mend-\(name).png"))
+            }
+            func tell(_ s: String) { said.append(s); try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/mend-so-far.txt", atomically: true, encoding: .utf8) }
+            func ready() async { await wait(2.5); for _ in 0..<10 where browser.seen.contains(where: { $0.loading }) { await wait(1) }; await wait(1) }
+            func top(_ n: Double) -> CGRect { CGRect(x: 0, y: 0, width: Tear.shared.window?.bounds.width ?? 1180, height: n) }
+            func colour(_ name: String) {
+                for t in browser.seen { tell("\(name) \(t.title): \(t.roof.map { "\($0)" } ?? "none")") }
+            }
+            for skin in Skin.allCases {
+                Look.shared.wear(skin); await wait(1.5)
+                for t in browser.tabs.dropFirst() { browser.close(t) }
+                open(own + "/head"); await ready()
+                browser.tab?.web?.scrollView.setContentOffset(CGPoint(x: 0, y: 300), animated: false); await wait(2.5)
+                var one = [snap(top(260))]
+                colour(skin.rawValue)
+                browser.beside(URL(string: shop)!); await ready(); await wait(2)
+                one.append(snap(top(260))); colour(skin.rawValue + "-2")
+                if let t = browser.seen.first { browser.alone(t); await wait(2) }
+                sheet("top-" + skin.rawValue, one)
+                // Coming apart under two fingers, let go of, away, and called back.
+                let tear = Tear.shared
+                var steps: [UIImage?] = []
+                tear.begin()
+                for d in [2.0, 24, 90, 260] { tear.pull(d); await wait(0.12); steps.append(snap(top(130))) }
+                tear.release(0)
+                for _ in 0..<3 { await wait(0.1); steps.append(snap(top(130))) }
+                await wait(1.2); steps.append(snap(top(130)))
+                tell("\(browser.bare && !tear.on ? "OK" : "NG") \(skin.rawValue): the bar is away")
+                if tear.call() {
+                    for d in [40.0, 200, 420] { tear.come(d); await wait(0.15); steps.append(snap(top(130))) }
+                    tear.settle(true)
+                    for _ in 0..<3 { await wait(0.1); steps.append(snap(top(130))) }
+                    await wait(0.8); steps.append(snap(top(130)))
+                } else { tell("NG \(skin.rawValue): it can't be called back") }
+                tell("\(!browser.bare && !tear.on ? "OK" : "NG") \(skin.rawValue): the bar is back")
+                sheet("tear-" + skin.rawValue, steps)
+            }
+            Look.shared.wear(.liquid); await wait(1)
+            // Three: beside each other on the right, on the left, and the line pulled.
+            for (n, second) in [true, false].enumerated() {
+                for t in browser.tabs.dropFirst() { browser.close(t) }
+                open(own + "/head"); await ready()
+                browser.beside(URL(string: news)!); await ready()
+                if second { browser.focus(browser.seen[0]) }
+                browser.beside(URL(string: shop)!); await ready()
+                func check(_ name: String) async {
+                    await wait(3)
+                    for t in browser.seen { if let web = t.web, let s = t.stand {
+                        let good = abs(web.frame.width - s.bounds.width) < 1.5 && abs(web.frame.height - s.bounds.height) < 1.5 && s.window != nil
+                        let broken = ((try? await web.evaluateJavaScript("[...document.images].filter(i=>i.complete&&!i.naturalWidth).length")) as? NSNumber)?.intValue ?? -1
+                        tell("\(good && broken == 0 && browser.seen.count == 3 ? "OK" : "NG") \(name) \(t.title): pane \(s.bounds.size) page \(web.frame.size) broken \(broken) of \(browser.seen.count)")
+                    } }
+                }
+                await check("three-\(n)")
+                sheet("three-\(n)", [snap()])
+                if var p = browser.panes, let w = Tear.shared.window?.bounds.size {
+                    for x in [0.35, 0.62, 0.45] { p.pull(.upright, to: CGPoint(x: w.width * x, y: 300), in: w); browser.pull(p); await wait(0.4) }
+                    await check("three-\(n)-pulled")
+                    sheet("three-\(n)-pulled", [snap()])
+                }
+            }
+            if let t = browser.seen.first { browser.alone(t) }
+            open(film); await ready()
+            for small in [false, true] {
+                for (p, name) in [(BrowserView.Panel.menu, "menu"), (.shield, "shield"), (.video, "video")] {
+                    if small { Seat(form: p == .video ? .dial : .small).save(name, true) } else { UserDefaults.standard.removeObject(forKey: Seat.key(name, true)) }
+                    panel(p); await wait(2); sheet((small ? "small-" : "panel-") + name, [snap()])
+                }
+            }
+            for name in ["menu", "shield", "video"] { UserDefaults.standard.removeObject(forKey: Seat.key(name, true)) }
+            try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/mend.txt", atomically: true, encoding: .utf8)
         case "long":
             // A film for minutes, with Tsugi left and brought back by the test: does it go on, does
             // the main thread, does the page?

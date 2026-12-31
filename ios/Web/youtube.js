@@ -140,11 +140,19 @@
     // YouTube changes the page by itself, without loading one. When that gets stuck every tap is
     // seen and none leads anywhere; then the video's page is opened the ordinary way.
     const onKey = (e, a) => { for (const x of e.composedPath()) { if (x === a) return false; if (x instanceof Element && x.matches('button,[role="button"],yt-icon-button,ytd-menu-renderer,ytd-thumbnail-overlay-toggle-button-renderer')) return true; } return false; };
-    let going = 0;
+    let going = 0, under = -1e9;
+    // It says so itself when it has begun. A live film can take it many seconds, and opening the page
+    // on top of that would load everything twice.
+    for (const n of ['yt-navigate-start', 'yt-navigate', 'yt-page-data-fetched']) document.addEventListener(n, () => { under = performance.now(); }, true);
     const arrive = (href, id) => {
-        const from = location.href, mine = ++going;
+        const from = location.href, mine = ++going, since = performance.now();
         if (window !== window.top || id === film(from)) return;
-        later(() => { if (mine === going && location.href === from && !document.hidden) location.assign(href); }, 3000);
+        const stuck = () => mine === going && location.href === from && !document.hidden;
+        later(() => {
+            if (!stuck()) return;
+            if (under < since - 50) return location.assign(href);
+            later(() => { if (stuck()) location.assign(href); }, 9000);
+        }, 3500);
     };
 
     // A page may start sound for one second after a tap. When YouTube takes longer to get the
@@ -167,7 +175,11 @@
         // Opened as a page of its own; one that comes back from before stays as it was.
         const here = film(location.href);
         if (here && performance.getEntriesByType('navigation')[0]?.type === 'navigate') want(here);
+        let seen = here;
         setInterval(() => {
+            // From Short to Short one goes by a sweep, and that doesn't count as a tap.
+            const id = film(location.href);
+            if (id !== seen) { seen = id; if (location.pathname.startsWith('/shorts/')) want(id); }
             if (!wanted) return;
             const now = performance.now(), v = main();
             if (now > wanted.until) { wanted = null; return; }

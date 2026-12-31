@@ -13,7 +13,7 @@ final class BenchTests: XCTestCase {
         app.launchArguments = ["-demo", "browser", "-bench", "8099", "-steady", "YES"]
         app.launch()
         let zero = app.coordinate(withNormalizedOffset: .zero)
-        var last = "", end = Date.now + 420, at = "", moved = Date.now
+        var last = "", end = Date.now + 600, at = "", moved = Date.now
         while Date.now < end {
             // One that is stuck for long won't get anywhere.
             let now = await get("at") + "\(await get("result").count)"

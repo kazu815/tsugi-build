@@ -46,6 +46,43 @@ struct Paint {
         text: Color(hex: 0xE9F1FB), quiet: Color(hex: 0x8C9BB2), warning: Color(hex: 0xFF8A6B), ink: Color(hex: 0x02060F),
         well: .black.opacity(0.5), bar: [Color(hex: 0x0A0E16), Color(hex: 0x070A10)], strip: Color(hex: 0x070A10), panel: Color(hex: 0x080C13), shine: 0.45)
 
+    /// The bar lies on the page's colour. On one that is bright where the look is dark, or the other
+    /// way round, its words and keys take these instead.
+    static let obsidianDay = Paint(
+        top: .white, bottom: Color(hex: 0xF2F1ED), stone: Color(hex: 0xDEDCD4), edge: Color(hex: 0xA9A494),
+        gold: Color(hex: 0x8A5A00), light: Color(hex: 0x6B4700), ember: Color(hex: 0xFF9A3D),
+        text: Color(hex: 0x16140F), quiet: Color(hex: 0x57534A), warning: Color(hex: 0xB3340B), ink: .white,
+        well: .black.opacity(0.07), bar: [.white, Color(hex: 0xF2F1ED)], strip: Color(hex: 0xF2F1ED), panel: .white, shine: 0)
+    static let combDay = Paint(
+        top: .white, bottom: Color(hex: 0xEFF3F9), stone: Color(hex: 0xD8E1EE), edge: Color(hex: 0x9FB0C8),
+        gold: Color(hex: 0x0A5FCC), light: Color(hex: 0x084A9E), ember: Color(hex: 0x4DA3FF),
+        text: Color(hex: 0x0C131E), quiet: Color(hex: 0x4C5A70), warning: Color(hex: 0xB3340B), ink: .white,
+        well: .black.opacity(0.07), bar: [.white, Color(hex: 0xEFF3F9)], strip: Color(hex: 0xEFF3F9), panel: .white, shine: 0)
+    static let lumenNight = Paint(
+        top: Color(hex: 0x2A2F3B), bottom: Color(hex: 0x12151C), stone: Color(hex: 0x2A2F3B), edge: Color(hex: 0x545C6E),
+        gold: Color(hex: 0x9AA8FF), light: Color(hex: 0xB9C3FF), ember: Color(hex: 0x9AA8FF),
+        text: Color(hex: 0xF3F5FA), quiet: Color(hex: 0xAEB5C5), warning: Color(hex: 0xFF9C78), ink: Color(hex: 0x0B1020),
+        well: .white.opacity(0.10), bar: [Color(hex: 0x1A1E27), Color(hex: 0x12151C)], strip: Color(hex: 0x12151C), panel: Color(hex: 0x1A1E27), shine: 0)
+
+    /// One that follows what it lies on.
+    static func either(_ day: Paint, _ night: Paint) -> Paint {
+        func c(_ k: KeyPath<Paint, Color>) -> Color {
+            let a = UIColor(day[keyPath: k]), b = UIColor(night[keyPath: k])
+            return Color(uiColor: UIColor { $0.userInterfaceStyle == .light ? a : b })
+        }
+        let night2 = night.bar, day2 = day.bar
+        return Paint(
+            top: c(\.top), bottom: c(\.bottom), stone: c(\.stone), edge: c(\.edge), gold: c(\.gold), light: c(\.light), ember: c(\.ember),
+            text: c(\.text), quiet: c(\.quiet), warning: c(\.warning), ink: c(\.ink), well: c(\.well),
+            bar: zip(day2, night2).map { x, y in let (a, b) = (UIColor(x), UIColor(y)); return Color(uiColor: UIColor { $0.userInterfaceStyle == .light ? a : b }) },
+            strip: c(\.strip), panel: c(\.panel), shine: 0)
+    }
+    /// The look's own strength of light stays.
+    private func shining(_ s: Double) -> Paint { var p = self; p.shine = s; return p }
+    static let stone = either(obsidianDay, obsidian).shining(1)
+    static let paper = either(lumen, lumenNight)
+    static let cells = either(combDay, comb).shining(0.45)
+
     /// Glass has no colour of its own; its words follow what is behind it.
     static func liquid(_ day: Bool) -> Paint {
         Paint(
@@ -82,8 +119,20 @@ final class Look {
     }
 
     var paint: Paint {
-        switch skin { case .obsidian: .obsidian; case .lumen: .lumen; case .comb: .comb; case .liquid: .liquid(day) }
+        switch skin { case .obsidian: .stone; case .lumen: .paper; case .comb: .cells; case .liquid: Self.glass[day ? 1 : 0] }
     }
+    /// Dark glass and bright glass. What stands out on them goes by what they lie on.
+    private static let glass: [Paint] = {
+        func pair(_ k: KeyPath<Paint, Color>) -> Color {
+            let a = UIColor(Paint.liquid(true)[keyPath: k]), b = UIColor(Paint.liquid(false)[keyPath: k])
+            return Color(uiColor: UIColor { $0.userInterfaceStyle == .light ? a : b })
+        }
+        return [false, true].map { day in
+            var p = Paint.liquid(day)
+            (p.gold, p.warning) = (pair(\.gold), pair(\.warning))
+            return p
+        }
+    }()
     var scheme: ColorScheme { skin == .lumen || (skin == .liquid && day) ? .light : .dark }
 
     func wear(_ new: Skin) {

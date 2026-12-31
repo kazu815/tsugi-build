@@ -151,10 +151,11 @@ struct Rail: View {
     private struct Bed: ViewModifier {
         var over: Bool
         var secret: Bool
+        @Environment(\.crowned) private var crowned
         func body(content: Content) -> some View {
             if Theme.skin == .liquid {
-                if over { content.environment(\.glazed, true).glassEffect(.regular, in: .rect(cornerRadius: 22)) } else { content }
-            } else {
+                if over, !crowned { content.environment(\.glazed, true).glassEffect(.regular, in: .rect(cornerRadius: 22)) } else { content }
+            } else if crowned { content.shadow(color: .black.opacity(over ? 0.3 : 0), radius: 20) } else {
                 content
                     .background { (secret ? Theme.skin == .lumen ? Color(hex: 0xE9E2F7) : Color(hex: 0x120D1A) : Theme.strip).ignoresSafeArea(edges: [.bottom, .leading]) }
                     .overlay(alignment: .trailing) { Rectangle().fill(Theme.edge.opacity(0.4)).frame(width: 1).ignoresSafeArea(edges: .bottom) }

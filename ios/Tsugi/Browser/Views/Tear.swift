@@ -15,8 +15,15 @@ final class Tear {
     /// The bar, in the window, from its upper border.
     @ObservationIgnored var zone = CGRect.zero
     @ObservationIgnored private var turn = 0
+    @ObservationIgnored private var lid: UIWindow?
+    /// On its way back, as far as the finger has brought it, and what the finger decided meanwhile.
+    @ObservationIgnored private var coming = false
+    @ObservationIgnored private var reach = 0.0
+    @ObservationIgnored private var wanted: Bool?
 
     private var browser: Browser { .shared }
+    /// The bar takes its place without being seen to.
+    var quiet: Bool { coming || on }
     private var calm: Bool { UIAccessibility.isReduceMotionEnabled }
     /// Both halves are outside.
     var full: Double { zone.width * 1.12 }
@@ -25,6 +32,8 @@ final class Tear {
 
     func begin() {
         turn += 1
+        (coming, wanted) = (false, nil)
+        lift()
         guard let window, zone.width > 100, let image = shot(window) else { return }
         (picture, gap, on) = (image, 0, true)
     }
@@ -68,46 +77,75 @@ final class Tear {
 
     // MARK: Back again
 
-    /// False: there's no picture that fits, so the bar just comes.
+    /// The bar takes its place again at once, unseen: a lid shows the screen as it was until there is a
+    /// picture of the bar as it is now, with this page's name and colours. An old one would look
+    /// pasted on. False: it can't be drawn, so the bar just comes.
     func call() -> Bool {
         turn += 1
-        guard browser.bare, let picture, !calm, abs(picture.size.width - (window?.bounds.width ?? 0)) < 1 else { return false }
-        (gap, on) = (full, true)
+        guard browser.bare, !calm, let window, let scene = window.windowScene, zone.maxY > 40, abs(zone.width - window.bounds.width) < 1, let before = shot(window) else { return false }
+        let mine = turn, cover = UIWindow(windowScene: scene), face = UIImageView(image: before)
+        cover.frame = CGRect(origin: .zero, size: before.size)
+        cover.windowLevel = window.windowLevel + 1
+        cover.backgroundColor = .black
+        cover.isUserInteractionEnabled = false
+        let holder = UIViewController()
+        holder.view.backgroundColor = .clear
+        holder.view.addSubview(face)
+        cover.rootViewController = holder
+        cover.isHidden = false
+        lid = cover
+        (coming, reach) = (true, 0)
+        browser.bare = false
+        Task {
+            try? await Task.sleep(for: .milliseconds(34))
+            guard mine == turn, coming, let image = shot(window, fresh: true) else { return lift() }
+            (picture, on) = (image, true)
+            gap = full * (1 - reach)
+            try? await Task.sleep(for: .milliseconds(17))
+            lift()
+            if let yes = wanted { wanted = nil; settle(yes) }
+        }
         return true
     }
-    func come(_ d: Double) { if on { gap = full * (1 - min(1, max(0, d) / (zone.width * 0.4))) } }
-    func settle(_ yes: Bool) {
-        guard on else { if yes { browser.bare = false }; return }
-        guard yes else { return finish(at: full, in: 0.25, .easeIn(duration: 0.25)) {} }
-        finish(at: 0, in: 0.26, .spring(duration: 0.3, bounce: 0.1)) { [self] in
-            Buzz.hit(.light)
-            browser.bare = false
-        }
+    private func lift() { lid?.isHidden = true; lid = nil }
+    func come(_ d: Double) {
+        reach = min(1, max(0, d) / (zone.width * 0.4))
+        if on { gap = full * (1 - reach) }
     }
-    func back() { let drawn = call(); if drawn { settle(true) } else { browser.bare = false } }
+    func settle(_ yes: Bool) {
+        // The finger was quicker than the picture.
+        if coming, !on { wanted = yes; return }
+        guard on else { if yes { browser.bare = false }; return }
+        coming = false
+        guard yes else { return finish(at: full, in: 0.25, .easeIn(duration: 0.25)) { [self] in browser.bare = true } }
+        finish(at: 0, in: 0.26, .spring(duration: 0.3, bounce: 0.1)) { Buzz.hit(.light) }
+    }
+    func back() { if call() { wanted = true } else { withAnimation(.easeOut(duration: 0.25)) { browser.bare = false } } }
 
-    private func shot(_ window: UIWindow) -> UIImage? {
+    private func shot(_ window: UIWindow, fresh: Bool = false) -> UIImage? {
         let format = UIGraphicsImageRendererFormat()
         (format.opaque, format.scale, format.preferredRange) = (true, window.traitCollection.displayScale, .standard)
         return UIGraphicsImageRenderer(size: CGSize(width: window.bounds.width, height: zone.maxY), format: format).image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: fresh)
         }
     }
 }
 
-/// The two halves, each look with its own way of breaking.
+/// The two halves, each look with its own way of breaking. They lie on the same colour that goes on
+/// behind them, so that nothing of them is to be seen but the bar itself coming apart.
 struct Torn: View {
     var tear = Tear.shared
+    @AppStorage(Wish.roof) private var dynamic = true
     var body: some View {
         if tear.on, let p = tear.picture {
             let gap = tear.gap, size = p.size
             ZStack(alignment: .topLeading) {
-                half(p, left: true, gap).offset(x: -gap / 2)
-                half(p, left: false, gap).offset(x: gap / 2)
-                if Theme.skin == .liquid, gap < 110 {
-                    Color.clear.frame(width: gap + 60, height: size.height).glassEffect(.regular, in: Neck(gap: gap)).offset(x: size.width / 2 - gap / 2 - 30)
+                // Whole as long as it is whole: no line down the middle.
+                if gap < 0.75 { Image(uiImage: p) } else {
+                    half(p, left: true, gap).offset(x: -gap / 2)
+                    half(p, left: false, gap).offset(x: gap / 2)
+                    if Theme.skin == .comb { bits(gap, size) }
                 }
-                if Theme.skin == .comb { bits(gap, size) }
             }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .allowsHitTesting(false)
@@ -116,17 +154,21 @@ struct Torn: View {
     }
 
     private func half(_ p: UIImage, left: Bool, _ gap: Double) -> some View {
-        let round = Theme.skin == .liquid ? min(Double(p.size.height) * 0.42, gap * 0.5) : 0.0
+        let skin = Theme.skin, soft = min(1, gap / 46)
         return Image(uiImage: p).frame(width: p.size.width, height: p.size.height)
-            .clipShape(Half(left: left, skin: Theme.skin, round: round))
+            .clipShape(Half(left: left, skin: skin, soft: soft))
             .overlay {
-                // The light in the crack: there at once, gone when the halves are far apart.
-                if Theme.skin != .liquid {
-                    Rim(left: left, skin: Theme.skin).stroke(Theme.goldFill, style: StrokeStyle(lineWidth: Theme.skin == .lumen ? 1 : 1.6, lineJoin: Theme.skin == .lumen ? .round : .miter))
+                if skin == .liquid {
+                    // The drop closes at its new end.
+                    Cap(left: left, soft: soft).stroke(Color.primary.opacity(0.28), lineWidth: 1).opacity(soft)
+                        .environment(\.colorScheme, Browser.shared.above ?? Look.shared.scheme)
+                } else {
+                    // The light in the crack: there at once, gone when the halves are far apart.
+                    Rim(left: left, skin: skin).stroke(Theme.goldFill, style: StrokeStyle(lineWidth: skin == .lumen ? 1 : 1.6, lineJoin: skin == .lumen ? .round : .miter))
                         .opacity(min(1, gap / 8) * max(0, 1 - gap / (Double(p.size.width) * 0.8)))
                 }
             }
-            .shadow(color: .black.opacity(0.35 * min(1, gap / 40)), radius: 8, y: 2)
+            .shadow(color: .black.opacity(dynamic ? 0 : 0.35 * min(1, gap / 40)), radius: 8, y: 2)
     }
 
     /// A few cells come loose between the halves and are gone soon.
@@ -179,12 +221,18 @@ private struct Rim: Shape {
 private struct Half: Shape {
     var left: Bool
     var skin: Skin
-    var round: Double
-    var animatableData: Double { get { round } set { round = newValue } }
+    /// How round the end has become, in the glass look.
+    var soft: Double
+    var animatableData: Double { get { soft } set { soft = newValue } }
     func path(in r: CGRect) -> Path {
-        if round > 0 {
-            let box = CGRect(x: left ? r.minX : r.midX, y: r.minY, width: r.width / 2, height: r.height)
-            return UnevenRoundedRectangle(bottomLeadingRadius: left ? 0 : round, bottomTrailingRadius: left ? round : 0, topTrailingRadius: 0, style: .continuous).path(in: box)
+        if skin == .liquid {
+            // Above and below the field there is only the ground; the field itself ends round.
+            let slab = Cap.slab(r), far = left ? r.minX : r.maxX, mid = r.midX, k = slab.height / 2 * soft
+            var p = Path(CGRect(x: min(far, mid), y: r.minY, width: abs(mid - far), height: slab.minY - r.minY))
+            p.addRect(CGRect(x: min(far, mid), y: slab.maxY, width: abs(mid - far), height: r.maxY - slab.maxY))
+            p.addPath(UnevenRoundedRectangle(topLeadingRadius: left ? 0 : k, bottomLeadingRadius: left ? 0 : k, bottomTrailingRadius: left ? k : 0, topTrailingRadius: left ? k : 0, style: .circular)
+                .path(in: CGRect(x: min(far, mid), y: slab.minY, width: abs(mid - far), height: slab.height)))
+            return p
         }
         var p = Path(), line = Crack.points(skin, r.size)
         line.append(CGPoint(x: left ? r.minX : r.maxX, y: r.maxY))
@@ -195,20 +243,20 @@ private struct Half: Shape {
     }
 }
 
-/// A drop between the halves: drawn out it gets thin in the middle, and then it parts.
-private struct Neck: Shape {
-    var gap: Double
-    var animatableData: Double { get { gap } set { gap = newValue } }
+/// The new round end of one half of the field.
+private struct Cap: Shape {
+    var left: Bool
+    var soft: Double
+    var animatableData: Double { get { soft } set { soft = newValue } }
+    /// Where the field stands in the bar.
+    static func slab(_ r: CGRect) -> CGRect { CGRect(x: r.minX, y: r.maxY - 49, width: r.width, height: 42) }
     func path(in r: CGRect) -> Path {
-        let k = pow(max(0, 1 - gap / 110), 1.4), bottom = Double(r.maxY) - 6, top = bottom - 42, mid = (top + bottom) / 2, thin = 21 * k, near = Double(r.minX), far = Double(r.maxX), half = Double(r.midX)
+        let s = Self.slab(r).insetBy(dx: 0, dy: 0.5), k = s.height / 2 * soft, x = r.midX + (left ? -0.5 : 0.5), d = left ? -1.0 : 1.0
         var p = Path()
-        p.move(to: CGPoint(x: near, y: top))
-        p.addQuadCurve(to: CGPoint(x: half, y: mid - thin), control: CGPoint(x: near + 30, y: top + (1 - k) * 12))
-        p.addQuadCurve(to: CGPoint(x: far, y: top), control: CGPoint(x: far - 30, y: top + (1 - k) * 12))
-        p.addLine(to: CGPoint(x: far, y: bottom))
-        p.addQuadCurve(to: CGPoint(x: half, y: mid + thin), control: CGPoint(x: far - 30, y: bottom - (1 - k) * 12))
-        p.addQuadCurve(to: CGPoint(x: near, y: bottom), control: CGPoint(x: near + 30, y: bottom - (1 - k) * 12))
-        p.closeSubpath()
+        p.move(to: CGPoint(x: x + d * k, y: s.minY))
+        p.addArc(tangent1End: CGPoint(x: x, y: s.minY), tangent2End: CGPoint(x: x, y: s.midY), radius: k)
+        p.addLine(to: CGPoint(x: x, y: s.maxY - k))
+        p.addArc(tangent1End: CGPoint(x: x, y: s.maxY), tangent2End: CGPoint(x: x + d * k, y: s.maxY), radius: k)
         return p
     }
 }

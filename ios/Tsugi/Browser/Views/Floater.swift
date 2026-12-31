@@ -26,10 +26,8 @@ struct Floater<C: View>: View {
         let k = max(0.5, min(s.scale, room.width / size.width))
         let whole = CGSize(width: size.width * k, height: min(room.height, size.height * k))
         let at = spot(s, whole)
-        content(s.form)
-            .frame(width: s.form == .dial ? nil : min(forms[s.form]?.width ?? 360, room.width / k))
-            .frame(maxHeight: room.height / k)
-            .fixedSize(horizontal: s.form == .dial, vertical: false)
+        // What is seen, what is measured and what takes the touches is one and the same frame.
+        Snug(width: s.form == .dial ? nil : min(forms[s.form]?.width ?? 360, room.width / k), high: room.height / k) { content(s.form) }
             .onGeometryChange(for: CGSize.self, of: \.size) { if $0.width > 1, $0.height > 1 { measured[s.form] = $0 } }
             .overlay(alignment: .top) { handle(s, whole, at) }
             .overlay(alignment: .topTrailing) { if let close { shut(close).padding(s.form == .dial ? 0 : 6) } }
@@ -70,7 +68,7 @@ struct Floater<C: View>: View {
     /// The upper border. Two taps put the panel back where it was at first.
     private func handle(_ s: Seat, _ whole: CGSize, _ at: CGPoint) -> some View {
         Capsule().fill(Theme.quiet.opacity(0.55)).frame(width: s.form == .dial ? 30 : 44, height: 4.5).padding(.top, s.form == .dial ? 0 : 7)
-            .frame(width: s.form == .dial ? 90 : 180, height: s.form == .dial ? 20 : 26, alignment: .top)
+            .frame(width: s.form == .dial ? 90 : s.form == .small ? 130 : 180, height: s.form == .dial ? 20 : 26, alignment: .top)
             .contentShape(.rect)
             .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global).onChanged { move($0.translation, whole, s) }.onEnded { settle($0.translation, whole, s) })
             .simultaneousGesture(TapGesture(count: 2).onEnded {
@@ -111,6 +109,20 @@ struct Floater<C: View>: View {
     }
     @State private var anchor = CGPoint.zero
     private func pin(_ s: Seat, _ whole: CGSize, _ at: CGPoint) { anchor = CGPoint(x: at.x - whole.width / 2, y: at.y - whole.height / 2) }
+}
+
+/// As large as its content is, and no larger than there is room for.
+private struct Snug: Layout {
+    var width: Double?
+    var high: Double
+    private var offer: ProposedViewSize { ProposedViewSize(width: width.map { CGFloat($0) }, height: high) }
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let s = subviews.first?.sizeThatFits(offer) ?? .zero
+        return CGSize(width: width.map { CGFloat($0) } ?? s.width, height: min(s.height, CGFloat(high)))
+    }
+    func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: CGPoint(x: b.midX, y: b.midY), anchor: .center, proposal: ProposedViewSize(b.size))
+    }
 }
 
 private struct Corner: Shape {

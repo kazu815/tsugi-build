@@ -25,6 +25,12 @@ enum Wire {
         return !well || answer.statusCode < 400
     }
 
+    /// How many seconds an answer takes; nil if none comes within five.
+    static func takes(_ url: URL) async -> Double? {
+        let start = Date.now
+        return await answers(url) ? Date.now.timeIntervalSince(start) : nil
+    }
+
     /// First its connections are thrown away. If that was done a moment ago and didn't help, the
     /// whole process is, which the person may notice where a site forgets who they are when closed.
     /// False: there is nothing left to try for now.
@@ -48,6 +54,8 @@ enum Wire {
         last = (.now, hard ? 2 : 1)
         Diary.shared.note(.line, last.way)
         try? await Task.sleep(for: .milliseconds(300))
+        // All pages share the line. What the others were just fetching has been cut off, too.
+        for t in Browser.shared.seen { Task { try? await Task.sleep(for: .seconds(1)); await t.pictures() } }
         return true
     }
 }

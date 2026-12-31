@@ -172,13 +172,14 @@ struct Joint: View {
 
     private struct Side: ViewModifier {
         var on: Bool, mine: Bool
+        @Environment(\.crowned) private var crowned
         var shape: Slant
         func body(content: Content) -> some View {
             if Theme.skin == .liquid {
                 // So near to each other, glass draws together like drops about to meet.
                 if on { content.glassEffect(mine ? .regular.interactive().tint(Color.primary.opacity(0.10)) : .regular.interactive(), in: shape) } else { content.background { shape.fill(Color.primary.opacity(0.10)) } }
             } else {
-                content.background { ZStack { shape.fill(Theme.strip); shape.fill(Theme.skin == .lumen ? Color.white : Theme.stone).opacity(mine ? 1 : 0.45) } }
+                content.background { ZStack { if crowned { shape.fill(Color.primary.opacity(mine ? 0.18 : 0.08)) } else { shape.fill(Theme.strip); shape.fill(Theme.chip).opacity(mine ? 1 : 0.45) } } }
             }
         }
     }
@@ -204,13 +205,14 @@ struct Slant: Shape {
 
 struct Chip: ViewModifier {
     var on: Bool
+    @Environment(\.crowned) private var crowned
     func body(content: Content) -> some View {
         if Theme.skin == .liquid {
             // Only the open one is glass; a row of it would be too much.
             if on { content.glassEffect(.regular.interactive(), in: .capsule) } else { content.background { Capsule().fill(Color.primary.opacity(0.10)) } }
         } else {
             content
-                .background { Cut(corner: 9).fill(on ? (Theme.skin == .lumen ? .white : Theme.stone) : Theme.stone.opacity(Theme.skin == .lumen ? 0.7 : 0.35)) }
+                .background { Cut(corner: 9).fill(crowned ? Color.primary.opacity(on ? 0.16 : 0.06) : on ? Theme.chip : Theme.stone.opacity(Theme.skin == .lumen ? 0.7 : 0.35)) }
                 .overlay { Cut(corner: 9).stroke(on ? AnyShapeStyle(Theme.goldFill) : AnyShapeStyle(Theme.edge.opacity(0.4)), lineWidth: 1) }
                 .shadow(color: Theme.aura(on ? 0.35 : 0), radius: 8)
         }

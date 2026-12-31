@@ -8,7 +8,7 @@ final class Diary {
     static let shared = Diary()
 
     enum Kind: String, Codable {
-        case sheet, busy, silent, renewed, ended, film, filmWent, filmStayed, pictures, picturesCame, line, page, away
+        case sheet, busy, silent, renewed, ended, film, filmWent, filmStayed, pictures, picturesCame, line, page, away, lie, face, talk, slow, told, again, aside
     }
     struct Entry: Codable, Identifiable {
         var at: Date
@@ -25,13 +25,20 @@ final class Diary {
             case .silent: "ページが\(n)秒返事をしなかった"
             case .renewed: "返事のないページを作り直した"
             case .ended: "ページがiPadに終わらせられた"
-            case .film: "読み込みで止まった動画をつついた（\(n)回目）"
+            case .film: "読み込みで止まった動画をつついた（\(n)回目）" + (what.map { "：" + $0 } ?? "")
             case .filmWent: "止まっていた動画が動き出した（\(n)回目のあと）"
-            case .filmStayed: "動画は止まったままだった"
+            case .filmStayed: "動画は止まったままだった" + (what.map { "：" + $0 } ?? "")
             case .pictures: "画像が\(n)枚届いていない"
             case .picturesCame: "画像が届くようになった"
             case .line: "通信をつなぎ直した（方法\(n)）"
             case .page: "ページが\(n)秒来ないので、もう一度開いた"
+            case .lie: "寝ながらモード：" + (what ?? "")
+            case .face: "顔を見失ったので、探し直した"
+            case .talk: "コメントの欄：" + (n < 0 ? "YouTubeからのお知らせ" : "\(n)件") + (what.map { "（\($0)）" } ?? "")
+            case .aside: "ホームへ戻った時の小窓（試作）：" + (what ?? "")
+            case .again: "Tsugiがページを開き直した：" + (what ?? "")
+            case .told: "「いま止まってる」が押された：" + (what ?? "")
+            case .slow: "待たされた：" + (what ?? "")
             case .away: "ホームなどから戻った（\(n)秒）"
             }
         }
