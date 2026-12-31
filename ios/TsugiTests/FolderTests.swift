@@ -40,6 +40,22 @@ final class FolderTests: XCTestCase {
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "フォルダ、ニュース")).firstMatch.exists)
     }
 
+    /// Held long and let go over an empty place, a tab is outside of its folder.
+    func test4Out() {
+        let app = start("shelf")
+        let folder = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "フォルダ、動画素材")).firstMatch
+        XCTAssertTrue(folder.waitForExistence(timeout: 60)); sleep(14)
+        let before = folder.label, rail = app.descendants(matching: .any)["rail"].firstMatch.frame
+        let tab = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "黒曜石")).allElementsBoundByIndex.map(\.frame).first { rail.contains(CGPoint(x: $0.midX, y: $0.midY)) }
+        print("note out", before, rail, tab ?? .zero)
+        guard let tab else { return XCTFail("no tab in the column") }
+        let zero = app.coordinate(withNormalizedOffset: .zero)
+        zero.withOffset(CGVector(dx: tab.midX - 20, dy: tab.midY)).press(forDuration: 1.3, thenDragTo: zero.withOffset(CGVector(dx: rail.midX, dy: rail.maxY - 170)), withVelocity: 300, thenHoldForDuration: 1)
+        sleep(3); shot("folders-out")
+        print("note out after", folder.label)
+        XCTAssertNotEqual(before, folder.label, "one less in the folder")
+    }
+
     func test3TheColumn() {
         let app = start("shelf")
         let inner = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "フォルダ、ニュース")).firstMatch
