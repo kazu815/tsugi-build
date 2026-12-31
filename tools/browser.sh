@@ -24,7 +24,7 @@ fi
   n=$(ps -axo time,comm | awk '/Tsugi.app\/Tsugi/ {sub(/\..*/, "", $1); print $1; exit}'); p=$(pgrep -f 'Tsugi.app/Tsugi' | head -1)
   if [ -n "$n" ] && [ "$n" = "${was:-}" ] && [ "${looks:-0}" -lt 4 ]; then looks=$((${looks:-0}+1)); t 25 sample "$p" 2 -file "build/screens/still-$(date +%H%M%S).txt" >/dev/null 2>&1; fi; was=$n
   # What was ended at the start comes back during the tests.
-  for x in BackgroundShortcutRunner apsd photoanalysisd mediaanalysisd suggestd searchd duetexpertd biomed cloudd; do t 5 pkill -9 -x "$x"; done; t 5 sudo pkill -9 -x diagnosticd
+  t 9 pkill -9 -x 'BackgroundShortcutRunner|apsd|photoanalysisd|mediaanalysisd|suggestd|searchd|duetexpertd|biomed|cloudd'; t 5 sudo pkill -9 -x diagnosticd
   sleep 9; done) >>build/screens/load.txt 2>&1 & guard=$!
 # What there is goes out every minute, so that it can be followed from afar.
 (while sleep 45; do cp /tmp/tsugi-shots/*.txt build/screens/ 2>/dev/null; tools/save.sh; done) >/dev/null 2>&1 & saver=$!
@@ -44,12 +44,11 @@ if ! xcrun simctl list devices booted | grep -q "$udid"; then
   # What building leaves behind takes the memory the simulated iPad needs.
   pkill -9 -x SWBBuildService; pkill -9 -x XCBBuildService; pkill -9 -f sourcekitd; pkill -9 -x swift-frontend
   say boot
-  t 60 xcrun simctl boot "$udid"
+  t 30 xcrun simctl boot "$udid"
   for i in $(seq 30); do
-    sleep 8
-    for x in maild homed sharingd ScreenTimeAgent photoanalysisd mediaanalysisd photolibraryd healthd assistantd siriknowledged siriactionsd suggestd searchd spotlightknowledged corespotlightd \
-      duetexpertd biomed biomesyncd intelligenceplatformd intelligencecontextd modelcatalogd generativeexperiencesd modelmanagerd knowledgeconstructiond proactived newsd weatherd stocksd remindd calaccessd dataaccessd contactsd \
-      passd wcd nanoregistryd cloudd bird itunesstored appstored storekitd translationd routined navd findmydeviced searchpartyd gamed familycircled financed tipsd DockFolderViewService amsengagementd contactsd NewsScoringService BackgroundShortcutRunner apsd axassetsd; do t 5 pkill -9 -x "$x" 2>/dev/null; done
+    sleep 5
+    # One look at all processes for all names: a look for each took longer than what it ended.
+    t 20 pkill -9 -x 'maild|homed|sharingd|ScreenTimeAgent|photoanalysisd|mediaanalysisd|photolibraryd|healthd|assistantd|siriknowledged|siriactionsd|suggestd|searchd|spotlightknowledged|corespotlightd|duetexpertd|biomed|biomesyncd|intelligenceplatformd|intelligencecontextd|modelcatalogd|generativeexperiencesd|modelmanagerd|knowledgeconstructiond|proactived|newsd|weatherd|stocksd|remindd|calaccessd|dataaccessd|contactsd|passd|wcd|nanoregistryd|cloudd|bird|itunesstored|appstored|storekitd|translationd|routined|navd|findmydeviced|searchpartyd|gamed|familycircled|financed|tipsd|DockFolderViewService|amsengagementd|contactsd|NewsScoringService|BackgroundShortcutRunner|apsd|axassetsd' 2>/dev/null
     # It gathers what all of them write down, and takes the most of all; it comes back when asked.
     sudo pkill -9 -x diagnosticd 2>/dev/null
     n=$(sysctl -n vm.loadavg | awk '{print int($2)}'); say "load $n"
