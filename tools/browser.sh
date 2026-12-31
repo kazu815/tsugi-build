@@ -27,7 +27,7 @@ fi
   for x in BackgroundShortcutRunner apsd photoanalysisd mediaanalysisd suggestd searchd duetexpertd biomed cloudd; do pkill -9 -x "$x"; done; sudo pkill -9 -x diagnosticd
   sleep 9; done) >>build/screens/load.txt 2>&1 & guard=$!
 # What there is goes out every minute, so that it can be followed from afar.
-(while sleep 60; do tools/save.sh; done) >/dev/null 2>&1 & saver=$!
+(while sleep 45; do cp /tmp/tsugi-shots/*.txt build/screens/ 2>/dev/null; tools/save.sh; done) >/dev/null 2>&1 & saver=$!
 trap 'kill $guard $saver 2>/dev/null' EXIT
 udid=$(xcrun simctl list devices available | grep -F 'iPad (A' | head -1 | grep -oE '[0-9A-F-]{36}')
 [ -n "$udid" ] || udid=$(xcrun simctl list devices available | grep -F 'iPad' | head -1 | grep -oE '[0-9A-F-]{36}')
