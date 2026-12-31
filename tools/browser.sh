@@ -24,6 +24,7 @@ fi
   n=$(ps -axo time,comm | awk '/Tsugi.app\/Tsugi/ {sub(/\..*/, "", $1); print $1; exit}'); p=$(pgrep -f 'Tsugi.app/Tsugi' | head -1)
   if [ -n "$n" ] && [ "$n" = "${was:-}" ] && [ "${looks:-0}" -lt 4 ]; then looks=$((${looks:-0}+1)); t 25 sample "$p" 2 -file "build/screens/still-$(date +%H%M%S).txt" >/dev/null 2>&1; fi; was=$n
   # What was ended at the start comes back during the tests.
+  case "${WHAT:-}" in *'[let]'*) sleep 9; continue;; esac
   t 9 pkill -9 -x 'BackgroundShortcutRunner|apsd|photoanalysisd|mediaanalysisd|suggestd|searchd|duetexpertd|biomed|cloudd'; t 5 sudo pkill -9 -x diagnosticd
   sleep 9; done) >>build/screens/load.txt 2>&1 & guard=$!
 # What there is goes out every minute, so that it can be followed from afar.
@@ -45,6 +46,9 @@ if ! xcrun simctl list devices booted | grep -q "$udid"; then
   pkill -9 -x SWBBuildService; pkill -9 -x XCBBuildService; pkill -9 -f sourcekitd; pkill -9 -x swift-frontend
   say boot
   t 30 xcrun simctl boot "$udid"
+  # With [let] nothing is ended: what was ended came back at once, and that may have cost more.
+  case "${WHAT:-}" in *'[let]'*) t 480 xcrun simctl bootstatus "$udid" >/dev/null; say "started";
+    for i in $(seq 36); do sleep 10; n=$(sysctl -n vm.loadavg | awk '{print int($2)}'); [ $((i % 3)) = 0 ] && say "load $n"; [ "$n" -lt 14 ] && break; done;; *)
   for i in $(seq 30); do
     sleep 5
     # One look at all processes for all names: a look for each took longer than what it ended.
@@ -53,7 +57,7 @@ if ! xcrun simctl list devices booted | grep -q "$udid"; then
     sudo pkill -9 -x diagnosticd 2>/dev/null
     n=$(sysctl -n vm.loadavg | awk '{print int($2)}'); say "load $n"
     [ $i -gt 8 ] && [ "$n" -lt 12 ] && break
-  done
+  done;; esac
   t 90 xcrun simctl bootstatus "$udid" >/dev/null; say up; tools/save.sh
   t 20 xcrun simctl status_bar "$udid" override --time 9:41
 fi
