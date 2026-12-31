@@ -40,12 +40,15 @@ final class SplitTests: XCTestCase {
     /// The same drop in each look.
     func test8EveryLook() throws { try measured("skins", 8) }
 
-    private func measured(_ show: String, _ least: Int) throws {
-        let file = URL(filePath: "/tmp/tsugi-shots/panes.txt")
+    /// What was mended after 2.1, picture by picture.
+    func test9Mended() throws { try measured("mend", 20, "mend", 300) }
+
+    private func measured(_ show: String, _ least: Int, _ name: String = "panes", _ turns: Int = 130) throws {
+        let file = URL(filePath: "/tmp/tsugi-shots/\(name).txt")
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? FileManager.default.removeItem(at: file)
         _ = start(show)
-        for _ in 0..<130 where !FileManager.default.fileExists(atPath: file.path) { sleep(2) }
+        for _ in 0..<turns where !FileManager.default.fileExists(atPath: file.path) { sleep(2) }
         let said = try String(contentsOf: file, encoding: .utf8)
         print(said)
         XCTAssertFalse(said.contains("NG"), said)

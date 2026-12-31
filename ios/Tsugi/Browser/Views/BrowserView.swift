@@ -83,14 +83,14 @@ struct BrowserView: View {
         }
         .ignoresSafeArea(.keyboard)
         .modifier(Naming(browser: browser))
-        .onChange(of: browser.above ?? Look.shared.scheme, initial: true) { _, now in Clock.follow(now) }
+        .onChange(of: browser.above ?? Look.shared.scheme, initial: true) { _, now in ClockInk.follow(now) }
         .foregroundStyle(Theme.text)
         .environment(browser)
         .onChange(of: typing) { if !typing { browser.typing = false } }
         .onChange(of: browser.current) { panel = nil; typing = false }
         .onChange(of: phase) {
             switch phase {
-            case .active: browser.returned(); Bed.shared.away(false); Clock.follow(browser.above ?? Look.shared.scheme)
+            case .active: browser.returned(); Bed.shared.away(false); ClockInk.follow(browser.above ?? Look.shared.scheme)
             case .inactive: browser.leaving()
             case .background: Bed.shared.away(true)
             default: break

@@ -151,7 +151,7 @@ struct Crown: View {
 /// The clock and the battery are black on bright pages and white on dark ones. SwiftUI only knows one
 /// answer for the whole app, so the screen's own controller is asked to give this one.
 @MainActor
-enum Clock {
+enum ClockInk {
     private static var style = UIStatusBarStyle.default
     private static var taught: Set<ObjectIdentifier> = []
 

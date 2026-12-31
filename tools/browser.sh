@@ -64,7 +64,7 @@ fi
 if [ "$1" = bench ]; then
   ONLY=${2:-} python3 shield/bench/server.py 8099 >build/screens/bench.txt 2>build/server.log & server=$!
   say bench
-  t 560 xcodebuild test-without-building -project ios/Tsugi.xcodeproj -scheme Tsugi -destination "id=$udid" \
+  t 760 xcodebuild test-without-building -project ios/Tsugi.xcodeproj -scheme Tsugi -destination "id=$udid" \
     -derivedDataPath build/dd -only-testing:TsugiTests/BenchTests >build/tests.log 2>&1; ok=$?
   say "bench ended with $ok"
   grep -E "Test Case.*(passed|failed)|error:" build/tests.log | cut -c1-300

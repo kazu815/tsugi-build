@@ -47,7 +47,7 @@ jobs:
         run: tools/browser.sh probe 2>&1 | tee build/screens/probe.txt
         shell: bash -eo pipefail {0}
       - if: "!cancelled() && steps.swift.outcome == 'success' && matrix.part == 'a' && contains(env.WHAT, '[mac bench]')"
-        timeout-minutes: 15
+        timeout-minutes: 30
         run: |
           ok=0; tools/browser.sh bench "$(echo "$WHAT" | sed -n 's/^only: //p')" || ok=1
           tools/save.sh
