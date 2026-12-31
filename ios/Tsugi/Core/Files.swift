@@ -53,7 +53,7 @@ enum Files {
                 if let result { throw result }
             }.value
         } catch {
-            throw EngineError(code: "no_file", message: "ファイルを開けませんでした。「ファイル」アプリで「このiPad内」の「Tsugi」フォルダに入れてから、もう一度読み込んでください。", detail: "\(error)")
+            throw EngineError(code: "no_file", message: "ファイルを開けませんでした。「ファイル」アプリで「この\(Phone.word)内」の「Tsugi」フォルダに入れてから、もう一度読み込んでください。", detail: "\(error)")
         }
         return copy
     }

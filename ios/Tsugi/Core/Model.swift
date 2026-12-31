@@ -61,7 +61,7 @@ final class Model {
             note(event["text"] as? String ?? "")
         case "progress":
             guard job != nil else { return }
-            let steps = ["connect": "iPadに接続しています", "profiles": "新しい期限を受け取っています", "sign": "署名しています", "install": "入れています", "done": "仕上げています"]
+            let steps = ["connect": "\(Phone.word)に接続しています", "profiles": "新しい期限を受け取っています", "sign": "署名しています", "install": "入れています", "done": "仕上げています"]
             let step = steps[event["step"] as? String ?? ""] ?? ""
             job?.detail = (event["app"] as? String).map { "\($0)：\(step)" } ?? step
             job?.fraction = event["fraction"] as? Double ?? 0
@@ -215,7 +215,7 @@ final class Model {
                 // The first connection also brings up iOS's question about the local network.
                 do {
                     try await Engine.shared.call("check_link")
-                    self.notice = Notice(title: "接続できました", message: "このiPadの準備ができました。")
+                    self.notice = Notice(title: "接続できました", message: "この\(Phone.word)の準備ができました。")
                 } catch let error as EngineError {
                     self.notice = Notice(title: "ファイルは読み込みました", message: "まだ接続を確かめられていません。\(error.message)", detail: error.detail)
                 }
@@ -227,7 +227,7 @@ final class Model {
                 self.job?.title = "アプリの追加"
                 try await Engine.shared.call("add_app", ["path": path])
                 if remove { try? FileManager.default.removeItem(at: url) }
-                self.notice = Notice(title: "iPadに入れました", message: "")
+                self.notice = Notice(title: "\(Phone.word)に入れました", message: "")
             default:
                 if quiet { return }
                 throw EngineError(code: "unknown_file", message: "接続用ファイルでも、ゲームのIPAでもないようです。", detail: url.lastPathComponent)
@@ -243,7 +243,7 @@ final class Model {
         #endif
         // Tsugi replaced itself while it was adding a game: that comes first.
         if job == nil, status.pending == true, status.ready {
-            return run("アプリの追加の続き", done: "iPadに入れました") { try await Engine.shared.call("resume") }
+            return run("アプリの追加の続き", done: "\(Phone.word)に入れました") { try await Engine.shared.call("resume") }
         }
         guard job == nil, let file = Files.found().first(where: { $0.small && !seen.contains($0.id) }) else { return }
         seen.insert(file.id)
@@ -267,7 +267,7 @@ final class Model {
             }
             await Reminders.ask()
             try await Engine.shared.call("pair", ["name": "Tsugi"])
-            self.notice = Notice(title: "ペアリングできました", message: "WireGuardのトンネルをオンにすると、このiPadだけで更新できます。")
+            self.notice = Notice(title: "ペアリングできました", message: "WireGuardのトンネルをオンにすると、この\(Phone.word)だけで更新できます。")
         }
     }
 

@@ -17,6 +17,31 @@ struct Shuffle: DropDelegate {
     private func along(_ i: DropInfo) -> Double { min(1, max(0, flat ? i.location.x / max(1, size.width) : i.location.y / max(1, size.height))) }
 }
 
+/// The empty places around the tabs: what comes from a folder is outside of it there.
+struct Outside: ViewModifier {
+    @Environment(Browser.self) private var browser
+    var flat = false
+    func body(content: Content) -> some View {
+        content
+            .contentShape(.rect)
+            .overlay(alignment: flat ? .trailing : .bottom) {
+                if browser.outing {
+                    Capsule().fill(Theme.goldFill).frame(width: flat ? 3 : nil, height: flat ? nil : 3).padding(flat ? .vertical : .horizontal, 8)
+                        .shadow(color: Theme.aura(0.8), radius: 6).allowsHitTesting(false).transition(.opacity)
+                }
+            }
+            .onDrop(of: [.text], delegate: Net(browser: browser))
+    }
+    private struct Net: DropDelegate {
+        let browser: Browser
+        func validateDrop(info: DropInfo) -> Bool { browser.mayOut }
+        func dropEntered(info: DropInfo) { Buzz.tick(); withAnimation(.easeOut(duration: 0.15)) { browser.outing = true } }
+        func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
+        func dropExited(info: DropInfo) { withAnimation(.easeOut(duration: 0.15)) { browser.outing = false } }
+        func performDrop(info: DropInfo) -> Bool { browser.out(); return true }
+    }
+}
+
 /// Lifted with a long press a tab can be dropped beside the page or among the others; held still
 /// it shows its menu.
 struct Handle: ViewModifier {

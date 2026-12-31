@@ -152,7 +152,6 @@ struct Settings: View {
     @AppStorage(Wish.autoplay) private var autoplay = false
     @AppStorage(Wish.tube) private var tube = true
     @AppStorage(Wish.pip) private var pip = true
-    @AppStorage(Aside.key) private var aside = false
     @AppStorage(Wish.restore) private var restore = true
     @State private var diary = false
     @AppStorage(Wish.mix) private var mix = true
@@ -190,8 +189,6 @@ struct Settings: View {
             }
             section("動画") {
                 Toggle("小窓にするボタンを出す", isOn: $pip)
-                Toggle("ホームに戻ったら小窓で続ける（試作）", isOn: $aside).onChange(of: aside) { Aside.shared.look() }
-                Text("全画面でない動画も、ホームに戻った時に小窓に出そうとします。映像が止まる、固まる、のどちらかが起きたら切ってください。結果は「不具合の記録」に数字で残ります。").font(.footnote).foregroundStyle(Theme.quiet)
                 Toggle("YouTubeをアプリ版に近い操作にする", isOn: $tube)
                 Toggle("いくつものタブの音を同時に鳴らす", isOn: $mix)
                 Toggle("音の出る自動再生を許す（新しいタブから）", isOn: $autoplay)
@@ -202,7 +199,7 @@ struct Settings: View {
                 Toggle("ベロを1秒出して操作する", isOn: $tongue)
                 Text("目を開けて出すと10秒戻り、目を閉じて出すと関連動画の一番上を再生します。引っ込めれば取り消せます。").font(.footnote).foregroundStyle(Theme.quiet)
                 Stepper("傾きの強さ \(Bed.shared.strength)", value: Binding { Bed.shared.strength } set: { Bed.shared.strength = $0 }, in: 0...10)
-                Text("顔はこのiPadの中だけで読みます。カメラの映像は、保存も送信もしません。").font(.footnote).foregroundStyle(Theme.quiet)
+                Text("顔はこの\(Phone.word)の中だけで読みます。カメラの映像は、保存も送信もしません。").font(.footnote).foregroundStyle(Theme.quiet)
             }
             section("表示") {
                 Toggle("ダイナミックタブバー（サイトの色をバーの後ろまで広げる）", isOn: $dynamic)
@@ -225,11 +222,11 @@ struct Settings: View {
             section("パスキー") { PasskeyList() }
             section("メールのコード") { MailBoxes() }
             section("記録") {
-                Text("履歴、ブックマーク、タブはこのiPadの中だけに置き、どこにも送りません。").font(.subheadline).foregroundStyle(Theme.quiet)
+                Text("履歴、ブックマーク、タブはこの\(Phone.word)の中だけに置き、どこにも送りません。").font(.subheadline).foregroundStyle(Theme.quiet)
                 Button(cleared ? "消しました" : "Cookieとサイトのデータを消す") { clearing = true }.buttonStyle(StoneButton()).disabled(cleared)
             }
             section("不具合の記録") {
-                Text("固まった時や読み込みが止まった時に、何が起きて、どう直したかをこのiPadの中だけに残します。サイトの名前やアドレスは入りません。").font(.subheadline).foregroundStyle(Theme.quiet)
+                Text("固まった時や読み込みが止まった時に、何が起きて、どう直したかをこの\(Phone.word)の中だけに残します。サイトの名前やアドレスは入りません。").font(.subheadline).foregroundStyle(Theme.quiet)
                 let log = Diary.shared
                 HStack {
                     Button(diary ? "閉じる" : "見る（\(log.all.count)件）") { withAnimation { diary.toggle() } }.buttonStyle(StoneButton()).disabled(log.all.isEmpty)

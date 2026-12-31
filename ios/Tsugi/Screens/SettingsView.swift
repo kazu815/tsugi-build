@@ -19,7 +19,7 @@ struct SettingsView: View {
                 }
             }
             section("毎日の自動更新") {
-                Text("設定はいりません。Tsugiを開いたとき、前の更新から1日ほどたっていれば、使っている裏で更新します。iPadに余裕があるときは、開かなくても更新することがあります。")
+                Text("設定はいりません。Tsugiを開いたとき、前の更新から1日ほどたっていれば、使っている裏で更新します。\(Phone.word)に余裕があるときは、開かなくても更新することがあります。")
                 Text("期限が残り2日になったときだけ、1通お知らせします。").foregroundStyle(Theme.quiet)
                 DisclosureGroup("1週間以上開かないことがあるなら") {
                     VStack(alignment: .leading, spacing: 14) {
@@ -43,7 +43,7 @@ struct SettingsView: View {
             section("PCのファイルが使えなくなったとき") {
                 Text("iPadOSの更新などで接続できなくなったら、PCなしで作り直せます。この方法では、App StoreのWireGuardも使います。")
                 HStack {
-                    Button("iPadだけで作り直す") { model.pair() }
+                    Button("\(Phone.word)だけで作り直す") { model.pair() }
                     if let tunnel {
                         ShareLink("WireGuardの設定を書き出す", item: tunnel)
                     }
@@ -53,7 +53,7 @@ struct SettingsView: View {
             }
             section("テーマ") { SkinPicker() }
             section("Tsugiの新しい版") {
-                Text("新しいTsugi.ipaを選ぶと、このiPadだけで入れ替えます。設定や登録したゲームは残ります。")
+                Text("新しいTsugi.ipaを選ぶと、この\(Phone.word)だけで入れ替えます。設定や登録したゲームは残ります。")
                 Button("新しい版を選ぶ") { FilePicker.open() }.disabled(!model.status.ready)
                 Button("ほかの渡し方を見る") { folder = true }.disabled(!model.status.ready)
             }
@@ -84,7 +84,7 @@ struct SettingsView: View {
 
     private var connection: String {
         let p = model.status.pairing
-        return p.direct ? "PCの接続用ファイルがあります。Wi-FiだけでつながりVPNは要りません。" : p.loopback ? "iPadだけで作った接続を使っています。WireGuardが必要です。" : "接続用ファイルがまだありません。"
+        return p.direct ? "PCの接続用ファイルがあります。Wi-FiだけでつながりVPNは要りません。" : p.loopback ? "\(Phone.word)だけで作った接続を使っています。WireGuardが必要です。" : "接続用ファイルがまだありません。"
     }
 
     private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {

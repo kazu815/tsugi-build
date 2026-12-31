@@ -63,7 +63,7 @@ struct BedKeys: View {
     private var bed: Bed { .shared }
 
     var body: some View {
-        let p = tab.playing ?? Playing()
+        let p = tab.reel ?? Playing()
         ZStack {
             Color.black.opacity(bed.keys ? 0.45 : 0.001).contentShape(.rect)
                 .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { bed.keys.toggle() } }

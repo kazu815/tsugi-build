@@ -40,7 +40,7 @@ final class Shield {
         if preparing == nil {
             preparing = Task {
                 // The newer of what came with the app and what was fetched since.
-                let new = Self.stamp(Self.own) > Self.stamp(Self.web) ? Self.own : Self.web, old = new == Self.web ? Self.own : Self.web
+                let new = Self.fit && Self.stamp(Self.own) > Self.stamp(Self.web) ? Self.own : Self.web, old = new == Self.web ? Self.own : Self.web
                 // Compiling takes a minute or more, in which no page could open. If the older ones
                 // are still compiled, they do until the newer ones are.
                 if await !compiled(new), await compiled(old), await use(old) {
@@ -66,7 +66,7 @@ final class Shield {
     /// Those that came with this Tsugi are gone once the next one is put over it. A copy lets that
     /// one open pages at once.
     private func keep() {
-        guard ready, Self.stamp(Self.web) > Self.stamp(Self.own) else { return }
+        guard ready, !Self.fit || Self.stamp(Self.web) > Self.stamp(Self.own) else { return }
         Task.detached(priority: .background) {
             let files = FileManager.default, new = URL.temporaryDirectory.appending(path: "shield-\(UUID().uuidString)", directoryHint: .isDirectory)
             do {
@@ -74,12 +74,18 @@ final class Shield {
                 for name in try files.contentsOfDirectory(atPath: Self.web.path(percentEncoded: false)) where Self.data(name) {
                     try files.copyItem(at: Self.web.appending(path: name), to: new.appending(path: name))
                 }
+                try "\(Self.form)".write(to: new.appending(path: "form.txt"), atomically: true, encoding: .utf8)
                 try? files.removeItem(at: Self.own)
                 try files.moveItem(at: new, to: Self.own)
             } catch { try? files.removeItem(at: new) }
         }
     }
     nonisolated private static func data(_ name: String) -> Bool { ["engine.dat", "resources.json", "stamp.txt", "lists.json"].contains(name) || name.hasPrefix("rules-") }
+
+    /// Raised whenever Tsugi turns the lists into rules differently. Rules that an older Tsugi made
+    /// from newer lists give way to those that came with this one.
+    nonisolated static let form = 2
+    nonisolated private static var fit: Bool { (try? String(contentsOf: own.appending(path: "form.txt"), encoding: .utf8)) == "\(form)" }
 
     nonisolated private static func stamp(_ folder: URL) -> Int {
         (try? String(contentsOf: folder.appending(path: "stamp.txt"), encoding: .utf8)).flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? 0
@@ -232,6 +238,7 @@ private enum Renewal {
             for l in lists { try? files.removeItem(at: folder.appending(path: l.file)) }
         }.value
         try "\(Int(Date.now.timeIntervalSince1970))".write(to: folder.appending(path: "stamp.txt"), atomically: true, encoding: .utf8)
+        try "\(Shield.form)".write(to: folder.appending(path: "form.txt"), atomically: true, encoding: .utf8)
         return folder
     }
 

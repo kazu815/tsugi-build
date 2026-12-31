@@ -11,7 +11,7 @@ struct VideoDeck: View {
     static let stops = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 4.5, 5]
 
     var body: some View {
-        let p = tab.playing ?? Playing()
+        let p = tab.reel ?? Playing()
         // Beside each other when the iPad lies on its side, so that the film stays in sight.
         let way = form == .wide ? AnyLayout(HStackLayout(spacing: 26)) : AnyLayout(VStackLayout(spacing: 18))
         Group {
@@ -81,14 +81,15 @@ struct VideoDeck: View {
                 Button("10秒進む", systemImage: "goforward.10") { run("skip(10)") }
                 Spacer()
                 Button("繰り返す", systemImage: "repeat") { run("loop()") }.buttonStyle(Key(lit: p.loop))
-                Button("寝ながらモード", systemImage: "bed.double.fill") { Bed.shared.toggle() }.buttonStyle(Key(lit: Bed.shared.on))
+                if !Phone.on { Button("寝ながらモード", systemImage: "bed.double.fill") { Bed.shared.toggle() }.buttonStyle(Key(lit: Bed.shared.on)) }
                 Button("全画面", systemImage: "arrow.up.left.and.arrow.down.right") { run("full()") }
             }
             .labelStyle(.iconOnly)
             .buttonStyle(Key())
             .arrive(2, shown)
-            Button { run("small()") } label: {
-                Label(p.small ? "小窓から戻す" : "小窓で再生", systemImage: p.small ? "pip.exit" : "pip.enter").frame(maxWidth: .infinity)
+            Button { tab.shrink() } label: {
+                let small = tab.shrinking ?? p.small
+                Label(small ? "小窓から戻す" : "小窓で再生", systemImage: small ? "pip.exit" : "pip.enter").frame(maxWidth: .infinity)
             }
             .buttonStyle(GoldButton())
             .disabled(!p.can)
@@ -344,14 +345,14 @@ struct MenuPanel: View {
                 tile("検索", "text.magnifyingglass", on: here) { act(.find) }
                 tile("画面を分ける", "rectangle.split.2x1") { act(.beside) }
                 tile("連打", "bolt.fill", lit: tab.rapid != nil, on: here) { act(.rapid) }
-                tile("寝ながら", "bed.double.fill", lit: Bed.shared.on) { act(.bed) }
+                if !Phone.on { tile("寝ながら", "bed.double.fill", lit: Bed.shared.on) { act(.bed) } }
                 tile(tab.translated ? "原文" : "日本語に", "character.bubble", lit: tab.translated, on: here) { act(.translate) }
                 tile("バーを隠す", "arrow.up.to.line", on: here) { act(.bare) }
                 tile("読みやすく", "text.justify.left", lit: tab.readable, on: here) { act(.read) }
                 tile("暗くする", "moon.fill", lit: dark, on: here) { act(.dark) }
                 tile("いま止まってる", "exclamationmark.arrow.circlepath", on: here) { close(); tab.stuck() }
                 tile("選んで消す", "scissors", on: here) { act(.pick) }
-                tile("モバイル", "iphone", lit: s.mobile == true, on: here) { act(.mobile) }
+                if Phone.on { tile("PC版", "desktopcomputer", lit: s.mobile == false, on: here) { act(.mobile) } } else { tile("モバイル", "iphone", lit: s.mobile == true, on: here) { act(.mobile) } }
                 tile("プライベート", "eyeglasses") { close(); browser.open(nil, secret: true) }
                 tile("履歴など", "books.vertical") { act(.library) }
                 tile("設定", "gearshape") { act(.settings) }
@@ -389,7 +390,7 @@ struct MenuPanel: View {
                     item(3, .translate, tab.translated ? "原文に戻す" : "日本語に", "character.bubble", lit: tab.translated, on: here)
                     item(4, .dark, "暗くする", "moon.fill", lit: dark, on: here)
                     item(5, .pick, "選んで消す", "scissors", on: here)
-                    item(6, .mobile, "モバイル表示", "iphone", lit: s.mobile == true, on: here)
+                    if Phone.on { item(6, .mobile, "PC版で表示", "desktopcomputer", lit: s.mobile == false, on: here) } else { item(6, .mobile, "モバイル表示", "iphone", lit: s.mobile == true, on: here) }
                     item(7, .bare, "バーを隠す", "arrow.up.to.line", on: here)
                 }
                 HStack(spacing: 10) {
@@ -409,8 +410,8 @@ struct MenuPanel: View {
                     line(10, "プライベートタブ", "eyeglasses") { close(); browser.open(nil, secret: true) }
                     if !tab.empty { line(11, tab.rapid == nil ? "連打" : "連打をやめる", "bolt.fill") { act(.rapid) } }
                     if !tab.empty { line(11, "いま止まってる", "exclamationmark.arrow.circlepath", note: "記録して立て直す") { close(); tab.stuck() } }
-                    line(11, Bed.shared.on ? "寝ながらモードを終わる" : "寝ながらモード", "bed.double.fill", note: Bed.shared.on ? nil : "顔の向きに合わせる") { act(.bed) }
-                    line(11, "画面を分ける", "rectangle.split.2x1", note: "最大4つ") { act(.beside) }
+                    if !Phone.on { line(11, Bed.shared.on ? "寝ながらモードを終わる" : "寝ながらモード", "bed.double.fill", note: Bed.shared.on ? nil : "顔の向きに合わせる") { act(.bed) } }
+                    line(11, "画面を分ける", "rectangle.split.2x1", note: Phone.on ? "2つまで" : "最大4つ") { act(.beside) }
                     line(11, "ブックマーク・履歴・ダウンロード", "books.vertical") { act(.library) }
                     line(12, "ブラウザの設定", "gearshape") { act(.settings) }
                     line(13, "アプリの期限（署名）", "signature", note: model.status.soonest.map { $0.left > 0 ? "残り\($0.days)日" : "期限切れ" }) { act(.signer) }

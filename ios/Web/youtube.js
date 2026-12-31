@@ -23,7 +23,8 @@
         }
         for (const b of player.querySelectorAll(SKIP)) b.click();
     };
-    new MutationObserver(look).observe(document, { subtree: true, attributes: true, attributeFilter: ['class'] });
+    // It is said by the player's own class; what else changes on the page doesn't matter.
+    new MutationObserver(list => { if (list.some(m => m.target.classList.contains('html5-video-player'))) look(); }).observe(document, { subtree: true, attributes: true, attributeFilter: ['class'] });
     setInterval(look, 400);
 
     // ---- "Experiencing interruptions?" ----
@@ -46,11 +47,21 @@
             native.postMessage({ t: 'count', tally: { hidden: 1 } });
         }
     };
+    // What it says, if that is little. Of a large part only as much is read as it takes to know.
+    const brief = n => {
+        if (n.nodeType === 3) return n.data.length > 300 ? null : n.data;
+        if (n.nodeType !== 1) return null;
+        const walk = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+        let text = '', met = 0;
+        for (let t; (t = walk.nextNode());) { text += t.data; if (text.length > 300 || ++met > 40) return null; }
+        return text;
+    };
+    const about = list => list.some(m => m.type === 'attributes' ? m.target.matches(NOTICE) : m.target.parentElement?.closest(NOTICE) || m.target.matches?.(NOTICE) || [...m.addedNodes].some(n => n.nodeType === 1 && (n.matches(NOTICE) || n.firstElementChild && n.querySelector(NOTICE))));
     // By whatever name YouTube calls the box: what has these words and stands fixed over the page.
     const boxed = list => {
         for (const m of list) for (const n of m.type === 'characterData' ? [m.target] : m.addedNodes) {
-            const text = n.textContent || '';
-            if (text.length > 300 || !LATE.test(text)) continue;
+            const text = brief(n);
+            if (!text || !LATE.test(text)) continue;
             for (let e = n.nodeType === 1 ? n : n.parentElement; e && e !== document.body; e = e.parentElement) {
                 if (e.hasAttribute(CUT) || (e.textContent || '').length > 300 || e.querySelector('video,h1')) break;
                 if (getComputedStyle(e).position !== 'fixed') continue;
@@ -63,7 +74,7 @@
         for (const e of document.querySelectorAll(`[${CUT}="box"]`)) if (!LATE.test(e.textContent || '')) e.removeAttribute(CUT);
     };
     // Runs before the change is drawn, so that nothing flashes up.
-    new MutationObserver(list => { notices(); boxed(list); }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['opened', 'href'] });
+    new MutationObserver(list => { if (about(list)) notices(); boxed(list); }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['opened', 'href'] });
 
     // ---- Light and dark ----
     // YouTube asks once, when it opens, whether the iPad is dark. When Tsugi's look changes later
@@ -244,9 +255,10 @@
         out.forEach((e, i) => { const o = plain ? '' : String(i + 1); if (e.style.order !== o) e.style.order = o; });
     };
     if (window === window.top) {
-        let next = 0, last = '';
+        let last = 0;
         const gaps = () => {
-            if (document.hidden) return;
+            if (document.hidden || performance.now() - moved < 250 && last++ < 4) return;
+            last = 0;
             for (const g of document.querySelectorAll('ytd-rich-grid-renderer>#contents')) {
                 if (!g.offsetWidth) continue;
                 // Only when something has changed.
@@ -307,11 +319,15 @@
         for (const e of spots) if (e !== document.body && e !== document.documentElement && !pressed(e) && !e.parentElement?.closest(`[${MARK}]`) && large(e) && bar(e) && stuck(e)) put(e);
     };
     let due = 0;
-    const soon = () => { due ||= later(() => { due = 0; prompts(); }, 250); };
+    let moved = -1e9;
+    const soon = () => { due ||= later(() => { due = 0; if (performance.now() - moved < 250) return soon(); prompts(); }, 250); };
+    // Whether something new speaks of an app at all.
+    const APP = /アプリ|\bapp\b/i;
     if (window === window.top) {
-        new MutationObserver(soon).observe(document, { subtree: true, childList: true, characterData: true });
+        addEventListener('scroll', () => { moved = performance.now(); }, { capture: true, passive: true });
+        new MutationObserver(list => { for (const m of list) for (const n of m.type === 'characterData' ? [m.target] : m.addedNodes) { const t = brief(n); if (t ? APP.test(t) : t === null && n.nodeType === 1 && n.localName.startsWith('ytm-')) return soon(); } }).observe(document, { subtree: true, childList: true, characterData: true });
         document.addEventListener('DOMContentLoaded', prompts);
         addEventListener('load', prompts);
-        setInterval(prompts, 3000);
+        setInterval(() => { if (!document.hidden && performance.now() - moved > 400) prompts(); }, 4000);
     }
 })();

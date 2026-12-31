@@ -313,6 +313,9 @@ fn push(out: &mut String, c: char) {
     out.push(c);
 }
 
+/// What may follow where a rule wants a name to end.
+const BREAK: &str = "[^a-zA-Z0-9_.%-]";
+
 /// WebKit's own expressions for one pattern: usually one, more for some regular expressions.
 fn filters(pattern: &str) -> Option<Vec<String>> {
     if pattern.len() > 2 && pattern.starts_with('/') && pattern.ends_with('/') {
@@ -341,9 +344,12 @@ fn filters(pattern: &str) -> Option<Vec<String>> {
                 // After a host there is always more; after a path the address may simply end.
                 if host && !rest[..i].contains(['/', '^', '*']) {
                     out.push_str("[/:]");
+                } else {
+                    // Left open, `google.com/log^` would also mean `google.com/logos/`.
+                    return Some(vec![format!("{out}{BREAK}"), format!("{out}$")]);
                 }
             }
-            '^' => out.push_str("[^a-z0-9_.%-]"),
+            '^' => out.push_str(BREAK),
             c => push(&mut out, c),
         }
     }
@@ -547,7 +553,10 @@ mod tests {
     fn hosts_end_where_they_end() {
         assert_eq!(json("||ads.com^"), r#"[{"trigger":{"url-filter":"^[^:]+://+([^:/]+\\.)?ads\\.com[/:]"},"action":{"type":"block"}}]"#);
         assert!(json("||ads.com^$3p,script").contains(r#""resource-type":["script"],"load-type":["third-party"]"#));
-        assert!(json("/banner/ad^").contains(r#""url-filter":"/banner/ad""#));
+        // A name in a path ends as well: Google keeps the pictures of its special days under /logos/.
+        let log = json("||google.com/log^");
+        assert!(log.contains(r#"google\\.com/log[^a-zA-Z0-9_.%-]""#) && log.contains(r#"google\\.com/log$""#), "{log}");
+        assert!(json("/banner/ad^").contains(r#""url-filter":"/banner/ad$""#));
     }
 
     #[test]

@@ -3,6 +3,8 @@ import SwiftUI
 /// Tapping again and again: the mark on the spot and the pad that starts, stops and paces it.
 struct RapidField: View {
     var tab: Tab
+    /// The pane it is in.
+    var size: CGSize
     static let paces = [1, 3, 5, 10, 15, 20, 30, 40, 50]
 
     var body: some View {
@@ -15,10 +17,9 @@ struct RapidField: View {
             .animation(.spring(duration: 0.35, bounce: 0.4), value: r.hold ? nil : r.spot)
             .animation(.spring(duration: 0.25), value: r.spot == nil)
             .allowsHitTesting(false)
-            VStack {
-                Spacer()
-                Pad(tab: tab, r: r)
-            }
+            // Carried and shaped like every other panel, so that it never lies over what is to be tapped.
+            Floater(name: "rapid", forms: [.wide: CGSize(width: 500, height: 138), .stack: CGSize(width: 268, height: 200), .small: CGSize(width: 172, height: 58)],
+                    room: CGRect(x: 8, y: 8, width: max(80, size.width - 16), height: max(60, size.height - 24)), flat: size.flat, home: Phone.on ? .bottomTrailing : .bottom, first: Phone.on ? .small : size.width < 420 ? .stack : .wide) { Pad(tab: tab, r: r, form: $0) }
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }
@@ -74,39 +75,76 @@ struct RapidField: View {
     private struct Pad: View {
         var tab: Tab
         var r: Rapid
+        var form: Form
+        @Environment(\.reshape) private var reshape
 
         var body: some View {
-            VStack(spacing: 12) {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(r.aiming ? "連打したい場所をタップ" : r.hold ? "画面を押している間だけ連打" : r.on ? "連打中" : "準備ができました").font(.subheadline.weight(.bold))
-                        Text("\(r.hits)回").font(Theme.digits(20).monospacedDigit()).foregroundStyle(Theme.goldFill)
-                            .contentTransition(.numericText(value: Double(r.hits))).animation(.snappy(duration: 0.15), value: r.hits)
+            Group {
+                switch form {
+                case .small:
+                    HStack(spacing: 2) {
+                        // The number is the key that starts and stops as well.
+                        Button { if r.at != nil, !r.hold, !r.aiming { tab.press(!r.on) } else { reshape.to(.wide) } } label: {
+                            HStack(spacing: 7) { Image(systemName: r.on ? "stop.fill" : "bolt.fill").foregroundStyle(Theme.gold); count(17) }
+                                .padding(.leading, 14).frame(maxWidth: .infinity, minHeight: 50, alignment: .leading).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain).accessibilityLabel(r.on ? "連打を止める、\(r.hits)回" : "連打を始める、\(r.hits)回").accessibilityIdentifier("rapidgo")
+                        leave
                     }
-                    Spacer(minLength: 4)
-                    if r.at != nil, !r.hold, !r.aiming {
-                        Button("場所を変える", systemImage: "scope") { tab.aim() }.labelStyle(.iconOnly).buttonStyle(Key())
-                        Button { tab.press(!r.on) } label: { Label(r.on ? "止める" : "始める", systemImage: r.on ? "stop.fill" : "bolt.fill") }
-                            .buttonStyle(GoldButton()).accessibilityIdentifier("rapidgo")
+                    .padding(4)
+                case .stack:
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack { VStack(alignment: .leading, spacing: 1) { words; count(20) }; Spacer(minLength: 2); less; leave }
+                        HStack { go; Spacer(minLength: 2); while_ }
+                        pace
                     }
-                    Button("連打をやめる", systemImage: "xmark") { withAnimation(.spring(duration: 0.3)) { tab.tapping(false) } }.labelStyle(.iconOnly).buttonStyle(Key())
-                }
-                HStack(spacing: 14) {
-                    Text("毎秒\(r.rate)回").font(.footnote.weight(.heavy).monospacedDigit()).foregroundStyle(Theme.gold).frame(width: 74, alignment: .leading)
-                    Slider(value: Binding(get: { Double(RapidField.paces.firstIndex(of: r.rate) ?? 3) }, set: { tab.pace(RapidField.paces[Int($0.rounded())]) }), in: 0...Double(RapidField.paces.count - 1), step: 1)
-                        .tint(Theme.gold).accessibilityLabel("連打の速さ").accessibilityValue("毎秒\(r.rate)回")
-                    Button { tab.hold(!r.hold) } label: {
-                        Text("押す間だけ").font(.footnote.weight(.bold)).foregroundStyle(r.hold ? Theme.gold : Theme.text).padding(.horizontal, 12).frame(height: 40)
+                    .padding(14)
+                default:
+                    VStack(spacing: 12) {
+                        HStack(spacing: 10) {
+                            VStack(alignment: .leading, spacing: 1) { words; count(20) }
+                            Spacer(minLength: 4)
+                            go
+                            less
+                            leave
+                        }
+                        HStack(spacing: 14) { pace; while_ }
                     }
-                    .buttonStyle(Slab(lit: r.hold, corner: 10)).accessibilityAddTraits(r.hold ? .isSelected : [])
+                    .padding(14)
                 }
             }
-            .padding(14)
-            .frame(maxWidth: 520)
+            .modifier(Bearer())
             .panel()
-            .padding(12)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("rapid")
+        }
+
+        private var words: some View { Text(r.aiming ? "連打したい場所をタップ" : r.hold ? "画面を押している間だけ連打" : r.on ? "連打中" : "準備ができました").font(.subheadline.weight(.bold)).lineLimit(2).minimumScaleFactor(0.8) }
+        private func count(_ s: CGFloat) -> some View {
+            Text("\(r.hits)回").font(Theme.digits(s).monospacedDigit()).foregroundStyle(Theme.goldFill).lineLimit(1).minimumScaleFactor(0.6)
+                .contentTransition(.numericText(value: Double(r.hits))).animation(.snappy(duration: 0.15), value: r.hits)
+        }
+        @ViewBuilder private var go: some View {
+            if r.at != nil, !r.hold, !r.aiming {
+                Button("場所を変える", systemImage: "scope") { tab.aim() }.labelStyle(.iconOnly).buttonStyle(Key())
+                Button { tab.press(!r.on) } label: { Label(r.on ? "止める" : "始める", systemImage: r.on ? "stop.fill" : "bolt.fill") }
+                    .buttonStyle(GoldButton()).accessibilityIdentifier("rapidgo")
+            }
+        }
+        private var less: some View { Button("小さくする", systemImage: "arrow.down.right.and.arrow.up.left") { reshape.to(.small) }.labelStyle(.iconOnly).buttonStyle(Key()).accessibilityIdentifier("rapidless") }
+        private var leave: some View { Button("連打をやめる", systemImage: "xmark") { withAnimation(.spring(duration: 0.3)) { tab.tapping(false) } }.labelStyle(.iconOnly).buttonStyle(Key()) }
+        private var pace: some View {
+            HStack(spacing: 10) {
+                Text("毎秒\(r.rate)回").font(.footnote.weight(.heavy).monospacedDigit()).foregroundStyle(Theme.gold).frame(width: 70, alignment: .leading)
+                Slider(value: Binding(get: { Double(RapidField.paces.firstIndex(of: r.rate) ?? 3) }, set: { tab.pace(RapidField.paces[Int($0.rounded())]) }), in: 0...Double(RapidField.paces.count - 1), step: 1)
+                    .tint(Theme.gold).accessibilityLabel("連打の速さ").accessibilityValue("毎秒\(r.rate)回")
+            }
+        }
+        private var while_: some View {
+            Button { tab.hold(!r.hold) } label: {
+                Text("押す間だけ").font(.footnote.weight(.bold)).foregroundStyle(r.hold ? Theme.gold : Theme.text).padding(.horizontal, 12).frame(height: 44)
+            }
+            .buttonStyle(Slab(lit: r.hold, corner: 10)).accessibilityAddTraits(r.hold ? .isSelected : [])
         }
     }
 }

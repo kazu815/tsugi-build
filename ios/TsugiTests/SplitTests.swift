@@ -28,9 +28,10 @@ final class SplitTests: XCTestCase {
         print("filled", note, heads, pages)
         for p in pages {
             guard let h = heads.min(by: { abs($0.midX - p.midX) + abs($0.minY - p.minY) < abs($1.midX - p.midX) + abs($1.minY - p.minY) }) else { continue }
-            // Beside the handle stand four buttons of 36 points.
-            XCTAssertEqual(p.width, h.width + 144, accuracy: 8, note)
-            XCTAssertEqual(p.minX, h.minX, accuracy: 6, note)
+            // Before the handle stand two buttons of 44 points, behind it four of 36, or three in a narrow pane.
+            let rest = p.width - h.width - 88
+            XCTAssert(abs(rest - 144) < 8 || abs(rest - 108) < 8, "\(note): \(p) \(h)")
+            XCTAssertEqual(p.minX, h.minX - 88, accuracy: 6, note)
         }
     }
 
@@ -51,6 +52,32 @@ final class SplitTests: XCTestCase {
         for _ in 0..<3 { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))); sleep(3) }
         for _ in 0..<60 where !FileManager.default.fileExists(atPath: file.path) { sleep(2) }
         print(try String(contentsOf: file, encoding: .utf8))
+    }
+
+    /// Every width there can be, on real pages. A person reads the numbers.
+    func testRatios() throws { try measured("ratio", 20, "ratio", 300) }
+    func testAwake() throws { try measured("awake", 3, "awake", 60) }
+
+    /// How lively the bar is on real YouTube: only the spread of its colours is written down, no picture.
+    func testGlass() {
+        for (show, x) in [("glass", 0.5), ("glassfilm", 0.86)] {
+            let app = start(show); sleep(22)
+            func spread(_ name: String) {
+                guard let image = XCUIScreen.main.screenshot().image.cgImage, let c = CGContext(data: nil, width: 200, height: 140, bitsPerComponent: 8, bytesPerRow: 800, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return }
+                c.draw(image, in: CGRect(x: 0, y: 0, width: 200, height: 140))
+                let px = UnsafeRawBufferPointer(start: c.data!, count: 800 * 140)
+                func row(_ y: Int, _ from: Int, _ to: Int) -> String {
+                    let v = (from..<to).map { x in (0..<3).map { Double(px[y * 800 + x * 4 + $0]) } }
+                    let mean = (0..<3).map { k in v.reduce(0.0) { $0 + $1[k] } / Double(v.count) }
+                    let dev = (v.reduce(0.0) { s, p in s + (0..<3).reduce(0.0) { $0 + pow(p[$1] - mean[$1], 2) } } / Double(v.count * 3)).squareRoot()
+                    return "\(mean.map { Int($0) })±\(Int(dev))"
+                }
+                let (a, b) = show == "glass" ? (20, 190) : (150, 196)
+                print("glass", show, name, [1, 3, 10, 14, 18, 24, 40].map { "\($0): " + row($0, a, b) }.joined(separator: "  "))
+            }
+            spread("top")
+            for i in 0..<3 { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.8)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.35))); sleep(2); spread("moved \(i)") }
+        }
     }
 
     /// YouTube itself, in numbers. What it says is read by a person; here it only has to get through.

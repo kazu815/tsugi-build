@@ -8,7 +8,7 @@
     // `wished` is the site's speed, kept by the app and handed to every next film. A live one has
     // its own, which is never kept.
     let quiet = false, main = null, wished = 0, mine = 0, tapped = -1e9, aimed = null, last = '';
-    const own = new WeakMap(), begun = new WeakMap();
+    const own = new WeakMap(), begun = new WeakMap(), halted = new WeakMap();
 
     // One that repeats, because WebKit weighs short timers when it tells a tap from pointing.
     const later = (f, ms) => { const i = setInterval(() => { clearInterval(i); f(); }, ms); return i; };
@@ -208,6 +208,7 @@
         new MutationObserver(free).observe(v, { attributes: true, attributeFilter: ['disablepictureinpicture'] });
         for (const e of ['play', 'playing', 'loadeddata', 'durationchange']) v.addEventListener(e, () => { hold(v); hush(v); if (loud !== 1) tune(v); say(); });
         v.addEventListener('loadstart', () => { own.delete(v); begun.set(v, performance.now()); learn(v); });
+        v.addEventListener('pause', () => halted.set(v, Date.now()));
         for (const e of ['pause', 'ended', 'emptied', 'volumechange', 'webkitpresentationmodechanged', 'enterpictureinpicture', 'leavepictureinpicture']) v.addEventListener(e, say);
         // Only these come when the small window really stands; the mode changes with the mere wish.
         v.addEventListener('enterpictureinpicture', () => native.postMessage({ t: 'float', on: true }).catch(() => {}));
@@ -260,6 +261,16 @@
 
     globalThis.tsugiVideo = {
         rate(r) { choose(main ?? pick(), r); tapped = -1e9; for (const v of known) hold(v); say(); return main?.playbackRate ?? 0; },
+        // Tsugi was left at `out` and is back since `back`. A film that stopped just then was stopped by iOS
+        // and goes on; one that stopped at any other time was stopped by the person.
+        resume(out, back) {
+            const v = main ?? pick();
+            if (!v || !v.paused || v.ended) return false;
+            const t = halted.get(v) ?? 0;
+            if (Math.abs(t - out) > 1500 && Math.abs(t - back) > 900) return false;
+            v.play().catch(() => 0);
+            return true;
+        },
         async small(on) {
             const v = main ?? pick();
             if (!v) return false;
@@ -289,6 +300,19 @@
             bare(f || null);
             return f ? [innerWidth, innerHeight] : null;
         },
+        // The film as it stands, small, and where: a picture of the page has a hole there.
+        still() {
+            const v = main ?? pick();
+            if (window !== window.top || !v || v.localName !== 'video' || v.readyState < 2 || !v.videoWidth) return null;
+            const r = v.getBoundingClientRect(), k = Math.min(r.width / v.videoWidth, r.height / v.videoHeight), w = v.videoWidth * k, h = v.videoHeight * k;
+            if (w < 40 || r.bottom < 0 || r.top > innerHeight) return null;
+            try {
+                const c = document.createElement('canvas');
+                c.width = Math.min(520, v.videoWidth); c.height = Math.round(c.width * v.videoHeight / v.videoWidth);
+                c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+                return { at: [(r.left + (r.width - w) / 2) / innerWidth, (r.top + (r.height - h) / 2) / innerWidth, w / innerWidth, h / innerWidth], src: c.toDataURL('image/jpeg', 0.75).split(',')[1] };
+            } catch { return null; /* another site's film may not be read */ }
+        },
         seek(t) { const v = main; if (v) v.currentTime = Math.max(0, Math.min(v.duration || 1e9, t)); say(); },
         skip(s) { const v = main; if (v) v.currentTime = Math.max(0, Math.min(v.duration || 1e9, v.currentTime + s)); say(); },
         toggle() { const v = main; if (!v) return; if (v.paused) v.play().catch(() => {}); else v.pause(); },
@@ -301,9 +325,17 @@
         full() { main?.webkitEnterFullscreen?.(); },
     };
     const look = () => { find(document); say(); };
-    let soon = 0;
+    // Films in closed-off trees need a walk through the whole page, which YouTube has no use for.
+    const youtube = /(^|\.)youtube(-nocookie)?\.com$/.test(location.hostname);
+    let soon = 0, deep = 0;
     new MutationObserver(list => {
-        if (!soon && list.some(m => m.addedNodes.length)) soon = later(() => { soon = 0; look(); }, 150);
+        // What is new is looked through as it comes; the names of the parts are at hand without a walk.
+        let met = false;
+        for (const m of list) for (const n of m.addedNodes) if (n.nodeType === 1) {
+            if (n.matches('video,audio')) { meet(n); met = true; } else if (n.firstElementChild) for (const v of n.querySelectorAll('video,audio')) { meet(v); met = true; }
+        }
+        if (met && !soon) soon = later(() => { soon = 0; say(); }, 150);
+        deep ||= later(() => { deep = 0; look(); }, youtube ? 15000 : 1500);
     }).observe(document, { subtree: true, childList: true });
     addEventListener('load', look);
     // A site may set its own speed again without a word.

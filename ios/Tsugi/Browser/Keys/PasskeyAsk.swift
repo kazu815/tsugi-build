@@ -37,7 +37,7 @@ final class PasskeyDesk {
         guard ask == nil, web.window != nil, UIApplication.shared.applicationState == .active else { return no("NotAllowedError") }
         if m["pressed"] as? Bool != true { if bold == web.url { return no("NotAllowedError") }; bold = web.url }
         guard Keyring.able else {
-            Browser.shared.say(Notice(kind: .word, words: "パスキーを使うには、iPadにパスコードを設定してください"))
+            Browser.shared.say(Notice(kind: .word, words: "パスキーを使うには、\(Phone.word)にパスコードを設定してください"))
             return no("NotAllowedError")
         }
         let origin = Passkey.origin(from.host, from.port), time = min(600, max(60, ((o["time"] as? NSNumber)?.doubleValue ?? 0) / 1000)), there = web.url
@@ -128,7 +128,7 @@ struct PasskeySheet: View {
                 }
                 switch ask.what {
                 case .make:
-                    words("このiPadのTsugiだけに保存します。Tsugiを消すと使えなくなるので、元のログイン方法も残しておいてください。")
+                    words("この\(Phone.word)のTsugiだけに保存します。Tsugiを消すと使えなくなるので、元のログイン方法も残しておいてください。")
                     if ask.secret { words("プライベートタブを閉じても、このパスキーは残ります。") }
                     buttons("\(Keyring.way)で作る") { desk.go(nil) }
                 case .use(let list):
@@ -190,7 +190,7 @@ struct PasskeyList: View {
                     Button("削除") { leaving = i }.buttonStyle(StoneButton())
                 }
             }
-            Text("鍵はこのiPadの中だけにあり、取り出せません。Tsugiを消すと使えなくなります。").font(.footnote).foregroundStyle(Theme.quiet)
+            Text("鍵はこの\(Phone.word)の中だけにあり、取り出せません。Tsugiを消すと使えなくなります。").font(.footnote).foregroundStyle(Theme.quiet)
         }
         .confirmationDialog("\(leaving?.owner ?? "")のパスキーを削除", isPresented: Binding { leaving != nil } set: { if !$0 { leaving = nil } }, titleVisibility: .visible, presenting: leaving) { i in
             Button("削除", role: .destructive) { Keyring.forget(i.id); all = Keyring.all() }

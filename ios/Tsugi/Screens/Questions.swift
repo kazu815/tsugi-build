@@ -177,6 +177,12 @@ struct CertificatesView: View {
     let prompt: Prompt
     @State private var chosen: Set<String> = []
 
+    /// Tsugi's own, but nothing here is signed with it: the iPad's as seen from the iPhone, or the other
+    /// way round. Taken back, Tsugi and its games would no longer open there.
+    private static func elsewhere(_ c: [String: Any]) -> Bool { c["machine"] as? String == "Tsugi" && (c["apps"] as? [String] ?? []).isEmpty }
+    /// The person says that there is no such device any more.
+    @State private var alone = false
+
     /// Whether one of the chosen certificates is the one this app is signed with.
     private func used(_ name: String) -> Bool {
         (prompt.body["certificates"] as? [[String: Any]] ?? []).contains {
@@ -193,7 +199,7 @@ struct CertificatesView: View {
                 .foregroundStyle(Theme.warning)
             ForEach(Array(certificates.enumerated()), id: \.offset) { _, c in
                 let serial = c["serial"] as? String ?? ""
-                let apps = c["apps"] as? [String] ?? []
+                let apps = c["apps"] as? [String] ?? [], away = Self.elsewhere(c), kept = away && !alone
                 Button {
                     if chosen.remove(serial) == nil { chosen.insert(serial) }
                 } label: {
@@ -206,13 +212,23 @@ struct CertificatesView: View {
                             if !apps.isEmpty {
                                 Text("使用中：\(apps.joined(separator: "、"))").font(.footnote).foregroundStyle(Theme.light)
                             }
+                            if away {
+                                Text("ほかのiPadやiPhoneのTsugiが使っている証明書のようです。取り消すと、そちらのTsugiとアプリが開けなくなります。").font(.footnote).foregroundStyle(Theme.warning)
+                            }
                         }
                         Spacer()
-                        Image(systemName: chosen.contains(serial) ? "checkmark.circle.fill" : "circle").foregroundStyle(Theme.gold)
+                        Image(systemName: kept ? "lock.fill" : chosen.contains(serial) ? "checkmark.circle.fill" : "circle").foregroundStyle(kept ? Theme.quiet : Theme.gold)
                     }
                     .padding(16).contentShape(.rect).plate(lit: chosen.contains(serial))
+                    .opacity(kept ? 0.6 : 1)
                 }
                 .buttonStyle(.plain)
+                .disabled(kept)
+            }
+            // A device that was given away or set up anew leaves such a one behind.
+            if certificates.contains(where: Self.elsewhere) {
+                Toggle("ほかの端末のTsugiは、もう使っていない", isOn: $alone).font(.footnote).tint(Theme.gold)
+                    .onChange(of: alone) { if !alone { chosen.subtract(certificates.filter(Self.elsewhere).compactMap { $0["serial"] as? String }) } }
             }
             if used("Tsugi") {
                 Text("Tsugi自身を先に入れ直すので、途中でTsugiが1回閉じます。故障ではありません。もう一度開いてください。追加していたゲームは、続きから自動で入れます。")
@@ -241,7 +257,7 @@ struct TeamView: View {
 struct PairingView: View {
     @Environment(Model.self) private var model
     var body: some View {
-        Sheet(title: "iPadだけでペアリング", close: { model.cancel() }) {
+        Sheet(title: "\(Phone.word)だけでペアリング", close: { model.cancel() }) {
             switch model.pairing {
             case .code(let code):
                 Text("設定アプリにこのコードを入れてください。").font(.headline)
@@ -251,7 +267,7 @@ struct PairingView: View {
                     .frame(maxWidth: .infinity).padding(.vertical, 18).plate(lit: true)
                     .textSelection(.enabled)
             case .connected:
-                Label("iPadとつながりました。コードを待っています。", systemImage: "wave.3.right").font(.headline)
+                Label("\(Phone.word)とつながりました。コードを待っています。", systemImage: "wave.3.right").font(.headline)
             default:
                 if model.pairing == .retry {
                     Text("うまくいきませんでした。もう一度「Tsugiとペアリング」を選んでください。").foregroundStyle(Theme.warning)

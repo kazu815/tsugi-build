@@ -1,0 +1,272 @@
+import SwiftUI
+
+/// Tsugi on an iPhone: one row below, within reach of the thumb, and the page behind it.
+enum Phone {
+    static let on: Bool = {
+        if let sample = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] { return sample.hasPrefix("iPhone") }
+        var u = utsname()
+        uname(&u)
+        return withUnsafeBytes(of: &u.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }.hasPrefix("iPhone")
+    }()
+    /// The height of the row, without what the home line takes.
+    static let row = 54.0
+    static let word = on ? "iPhone" : "iPad"
+}
+
+extension EnvironmentValues {
+    /// How far something stands over the lower edge of a pane, the home line's place counted in.
+    @Entry var foot = 0.0
+}
+
+/// Back, forward, where you are, the tabs and the menu. It becomes a small mark while the page is
+/// read downwards and is back with the first move up.
+struct PhoneBar: View {
+    @Environment(Browser.self) private var browser
+    @Binding var panel: BrowserView.Panel?
+    @FocusState.Binding var typing: Bool
+    @Binding var text: String
+    /// What lies below the row: the home line's place.
+    var low: Double
+    @State private var board = 0.0
+    @AppStorage(Wish.roof) private var dynamic = true
+
+    var body: some View {
+        let slim = browser.slim && !typing && panel == nil && browser.tab?.empty == false
+        VStack(spacing: 0) {
+            if typing {
+                Color.black.opacity(Theme.skin == .lumen ? 0.2 : 0.5).ignoresSafeArea().onTapGesture { typing = false; browser.typing = false }
+                    .overlay(alignment: .bottom) { Suggestions(text: text) { typing = false }.padding(.bottom, 8).padding(.top, 60) }
+                    .transition(.opacity)
+            } else { Spacer(minLength: 0).allowsHitTesting(false) }
+            Group { if slim { mark } else if Theme.skin == .liquid { GlassEffectContainer(spacing: 4) { row } } else { row } }
+                .background(alignment: .bottom) { veil(slim) }
+                .environment(\.colorScheme, !typing && dynamic ? browser.tab?.roof.map { $0.bright ? .light : .dark } ?? Look.shared.scheme : Look.shared.scheme)
+        }
+        // Over the keyboard while an address is typed.
+        .padding(.bottom, typing ? max(0, board - low) : 0)
+        .animation(.spring(duration: 0.32, bounce: 0.12), value: slim)
+        .animation(.easeOut(duration: 0.24), value: typing)
+        .animation(.easeOut(duration: 0.24), value: board)
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
+            guard let f = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            let all = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.bounds.height }.first ?? f.maxY
+            board = max(0, all - f.minY)
+        }
+    }
+
+    /// What passes below shows through, as behind the bar on the iPad.
+    @ViewBuilder private func veil(_ slim: Bool) -> some View {
+        if !slim {
+            let roof = browser.tab?.roof, base = dynamic && !typing && browser.tab?.empty == false ? roof?.color : nil
+            ZStack {
+                Rectangle().fill(.ultraThinMaterial)
+                Color(base ?? UIColor(Theme.stone)).opacity(0.4)
+                if browser.secret { Color(hex: 0x3A1E66).opacity(0.35) }
+            }
+            .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom) }
+            .padding(.top, -10).padding(.bottom, -low)
+            .allowsHitTesting(false).accessibilityHidden(true)
+        }
+    }
+
+    private var mark: some View {
+        Button { withAnimation(.spring(duration: 0.32, bounce: 0.12)) { browser.slim = false } } label: {
+            Text(browser.tab?.host ?? "").font(.caption.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(1)
+                .padding(.horizontal, 16).frame(height: 28)
+                .background { Capsule().fill(.ultraThinMaterial) }
+                // Larger for the finger than for the eye.
+                .frame(minWidth: 120, minHeight: 44, alignment: .bottom).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("バーを出す")
+        .accessibilityIdentifier("slim")
+        .frame(maxWidth: .infinity)
+        .transition(.opacity.combined(with: .scale(scale: 0.8)))
+    }
+
+    private var row: some View {
+        let tab = browser.tab
+        return HStack(spacing: Theme.skin == .liquid ? 6 : 2) {
+            if !typing {
+                Button("戻る", systemImage: "chevron.left") { tab?.back() }.disabled(tab?.mayBack != true).accessibilityIdentifier("back")
+                Button("進む", systemImage: "chevron.right") { tab?.forward() }.disabled(tab?.mayForward != true)
+            }
+            slab(tab)
+            if typing {
+                Button("やめる") { typing = false; browser.typing = false }.font(.body).buttonStyle(.plain).foregroundStyle(Theme.light).frame(minHeight: 44).padding(.horizontal, 6)
+            } else {
+                Button { open() } label: {
+                    ZStack {
+                        Cut(corner: 6).stroke(lineWidth: 1.8).frame(width: 23, height: 23)
+                        Text("\(browser.shown.count)").font(.system(size: 12, weight: .heavy)).monospacedDigit()
+                    }
+                }
+                .accessibilityLabel("タブ一覧、\(browser.shown.count)個")
+                .accessibilityIdentifier("tabs")
+                Button("メニュー", systemImage: "square.grid.2x2.fill") { toggle(.menu) }.buttonStyle(Key(lit: panel == .menu)).accessibilityIdentifier("menu")
+            }
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(Key())
+        .padding(.horizontal, 8)
+        .frame(height: Phone.row)
+        .overlay(alignment: .top) { LoadingCrack(progress: tab?.progress ?? 0, active: tab?.loading == true) }
+        .contentShape(.rect)
+        .onTapGesture {}
+        .transition(.opacity.combined(with: .offset(y: 20)))
+    }
+
+    private func slab(_ tab: Tab?) -> some View {
+        HStack(spacing: 0) {
+            if typing { Image(systemName: "magnifyingglass").foregroundStyle(Theme.gold).padding(.leading, 14).padding(.trailing, 8) } else {
+                Button { toggle(.shield) } label: {
+                    let off = tab.map { !$0.empty && $0.level == .off } ?? false
+                    Image(systemName: off ? "shield.slash" : "shield.fill").font(.system(size: 16, weight: .bold)).foregroundStyle(off ? AnyShapeStyle(Theme.quiet) : AnyShapeStyle(Theme.goldFill))
+                        .frame(width: 40, height: 44).contentShape(.rect)
+                }
+                .buttonStyle(.plain).accessibilityLabel(tab?.stopped ?? 0 > 0 ? "このページで\(tab?.stopped ?? 0)個止めました" : "広告の遮断").accessibilityIdentifier("shield")
+            }
+            ZStack {
+                TextField("検索またはアドレス", text: $text)
+                    .focused($typing)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.webSearch).submitLabel(.go)
+                    .onSubmit { browser.enter(text); typing = false }
+                    .foregroundStyle(Theme.text).tint(Theme.gold)
+                    .opacity(typing ? 1 : 0)
+                    .accessibilityIdentifier("address")
+                if !typing {
+                    Text(tab?.empty != false ? "検索" : tab!.host).font(.system(size: 15, weight: .semibold)).foregroundStyle(tab?.empty != false ? Theme.quiet : Theme.text)
+                        .lineLimit(1).minimumScaleFactor(0.75)
+                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
+                        .onTapGesture {
+                            text = tab?.url?.absoluteString.removingPercentEncoding ?? ""
+                            panel = nil
+                            browser.typing = true
+                            typing = true
+                            Task { UIApplication.shared.sendAction(#selector(UIResponder.selectAll(_:)), to: nil, from: nil, for: nil) }
+                        }
+                        .accessibilityAddTraits(.isButton).accessibilityIdentifier("place")
+                }
+            }
+            if typing {
+                if !text.isEmpty { Button("消す", systemImage: "xmark.circle.fill") { text = "" }.buttonStyle(.plain).foregroundStyle(Theme.quiet).frame(width: 40, height: 44) }
+            } else if let p = tab?.playing, p.big {
+                Button("動画の操作", systemImage: p.small ? "pip.fill" : "play.rectangle.fill") { toggle(.video) }.font(.system(size: 15, weight: .semibold)).buttonStyle(.plain).foregroundStyle(Theme.gold)
+                    .frame(width: 40, height: 44).contentShape(.rect).accessibilityIdentifier("deck")
+            } else if tab?.empty == false {
+                Button(tab?.loading == true ? "止める" : "読み込み直す", systemImage: tab?.loading == true ? "xmark" : "arrow.clockwise") { if tab?.loading == true { tab?.web?.stopLoading() } else { tab?.reload() } }
+                    .font(.system(size: 14, weight: .semibold)).buttonStyle(.plain).foregroundStyle(Theme.quiet).frame(width: 40, height: 44).contentShape(.rect)
+            }
+        }
+        .frame(height: 44)
+        .modifier(Slot(typing: typing))
+        // Along it to the next tab, up to all of them.
+        .gesture(DragGesture(minimumDistance: 24).onEnded { g in
+            guard !typing else { return }
+            let (x, y) = (g.translation.width, g.translation.height)
+            if y < -40, -y > abs(x) { open() } else if abs(x) > 50, abs(x) > abs(y) * 2 { withAnimation(.spring(duration: 0.35)) { browser.step(x < 0 ? 1 : -1) } }
+        })
+    }
+
+    private func open() { panel = nil; browser.overview = true }
+    private func toggle(_ p: BrowserView.Panel) { withAnimation(.spring(duration: 0.35, bounce: 0.2)) { panel = panel == p ? nil : p } }
+}
+
+/// Held sideways, an iPhone shows a film that plays alone and as large as it gets.
+@MainActor @Observable
+final class PhoneFilm {
+    static let shared = PhoneFilm()
+    private(set) var tab: Tab?
+    var keys = true { didSet { if keys { fade() } } }
+    @ObservationIgnored private var fading: Task<Void, Never>?
+    @ObservationIgnored private var turning: Task<Void, Never>?
+
+    func turned(_ flat: Bool) {
+        guard Phone.on else { return }
+        turning?.cancel()
+        if !flat { return shut() }
+        guard tab == nil, let t = Browser.shared.tab, Browser.shared.panes?.split != true, !Browser.shared.overview, let p = t.playing, p.big, p.playing, !p.small, !p.full else { return }
+        turning = Task {
+            guard await t.bed(true) != nil, !Task.isCancelled else { _ = await t.bed(false); return }
+            withAnimation(.easeOut(duration: 0.2)) { tab = t }
+            keys = true
+        }
+    }
+    /// Another film, or a page without one.
+    func moved(_ t: Tab) {
+        guard tab === t else { return }
+        Task {
+            for wait in [0.4, 1.2, 2.5] {
+                try? await Task.sleep(for: .seconds(wait))
+                guard tab === t else { return }
+                if await t.bed(true) != nil { return }
+            }
+            shut()
+        }
+    }
+    func shut() {
+        guard let t = tab else { return }
+        withAnimation(.easeOut(duration: 0.2)) { tab = nil }
+        Task { _ = await t.bed(false) }
+    }
+    private func fade() {
+        fading?.cancel()
+        fading = Task { try? await Task.sleep(for: .seconds(4)); if !Task.isCancelled, tab?.playing?.playing != false { withAnimation(.easeOut(duration: 0.3)) { keys = false } } }
+    }
+}
+
+struct PhoneFilmKeys: View {
+    var tab: Tab
+    var deck: () -> Void
+    @State private var pulled: Double?
+    private var film: PhoneFilm { .shared }
+
+    var body: some View {
+        let p = tab.reel ?? Playing()
+        ZStack {
+            Color.black.opacity(film.keys ? 0.4 : 0.001).ignoresSafeArea().contentShape(.rect)
+                .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { film.keys.toggle() } }
+                .accessibilityLabel("操作を出す").accessibilityAddTraits(.isButton).accessibilityIdentifier("phonefilm")
+            if film.keys {
+                VStack {
+                    HStack(spacing: 8) {
+                        key("ページに戻る", "chevron.down", 20) { film.shut() }.accessibilityIdentifier("phonefilmend")
+                        Text(tab.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Spacer(minLength: 8)
+                        Button { deck() } label: { Text(speed(p.rate)).font(.subheadline.weight(.heavy).monospacedDigit()).frame(minWidth: 48, minHeight: 44).contentShape(.rect) }.accessibilityLabel("再生速度、\(speed(p.rate))")
+                        if p.can { key("小窓で再生", "pip.enter", 19) { tab.shrink() } }
+                    }
+                    Spacer()
+                    HStack(spacing: 60) {
+                        key("10秒戻る", "gobackward.10", 30) { run("skip(-10)") }
+                        key(p.playing ? "止める" : "再生", p.playing ? "pause.fill" : "play.fill", 44) { run("toggle()") }
+                        key("10秒進む", "goforward.10", 30) { run("skip(10)") }
+                    }
+                    Spacer()
+                    if p.length > 0 {
+                        HStack(spacing: 12) {
+                            Text(clock(Int(pulled ?? Double(p.time))))
+                            Slider(value: Binding { pulled ?? Double(p.time) } set: { pulled = $0; film.keys = true }, in: 0...Double(p.length)) { held in
+                                guard !held, let to = pulled else { return }
+                                Task { await tab.video("seek(\(Int(to)))"); try? await Task.sleep(for: .milliseconds(700)); pulled = nil }
+                            }
+                            .tint(.red)
+                            Text(clock(p.length))
+                        }
+                        .font(.footnote.monospacedDigit())
+                    }
+                }
+                .buttonStyle(.plain).padding(.horizontal, 10).padding(.vertical, 8)
+                .transition(.opacity)
+            }
+        }
+        .foregroundStyle(.white)
+        .environment(\.colorScheme, .dark)
+        .onChange(of: tab.url) { film.moved(tab) }
+    }
+    private func key(_ label: String, _ icon: String, _ size: CGFloat, _ f: @escaping () -> Void) -> some View {
+        Button { film.keys = true; f() } label: { Image(systemName: icon).font(.system(size: size, weight: .semibold)).frame(width: max(48, size * 1.6), height: max(48, size * 1.6)).contentShape(.rect) }.accessibilityLabel(label)
+    }
+    private func run(_ call: String) { Task { await tab.video(call) } }
+    private func clock(_ s: Int) -> String { s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60) }
+}

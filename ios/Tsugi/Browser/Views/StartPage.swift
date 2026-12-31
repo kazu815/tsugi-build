@@ -5,6 +5,7 @@ struct StartPage: View {
     @Environment(Browser.self) private var browser
     @Environment(Model.self) private var model
     @Environment(\.lift) private var lift
+    @Environment(\.foot) private var foot
     /// In a pane of its own the stone stands still.
     var calm = false
     var search: () -> Void
@@ -49,7 +50,7 @@ struct StartPage: View {
                         preparing
                     }
                     .padding(.horizontal, 24)
-                    .padding(.bottom, 40)
+                    .padding(.bottom, 40 + foot)
                     .frame(maxWidth: .infinity)
                 }
             }

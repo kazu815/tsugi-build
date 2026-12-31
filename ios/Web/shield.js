@@ -32,7 +32,6 @@
 
     const HIDDEN = '{display:none!important}';
     const sheet = new CSSStyleSheet();
-    let css = '';
     const roots = new Set([document]);
     const dress = () => {
         for (const r of roots) {
@@ -43,8 +42,8 @@
     const hide = selectors => {
         if (!selectors?.length) return;
         // One rule each: a selector WebKit doesn't know costs only itself.
-        css += selectors.map(s => s + HIDDEN + '\n').join('');
-        sheet.replaceSync(css);
+        // Added to what is there: all of them set anew would have the whole page looked over again.
+        for (const s of selectors) try { sheet.insertRule(s + HIDDEN, sheet.cssRules.length); } catch { /* not known here */ }
         dress();
     };
     if (conf.hide?.length) hide(conf.hide);
@@ -53,6 +52,7 @@
     const seen = new Set();
     let classes = [], ids = [];
     const names = el => {
+        if (page && !page.generic) return;
         if (el.id && !seen.has('#' + el.id)) { seen.add('#' + el.id); ids.push(el.id); }
         for (const c of el.classList) if (!seen.has(c)) { seen.add(c); classes.push(c); }
     };
@@ -402,11 +402,27 @@
     // ---- Ads between the articles ----
 
     const labelled = new WeakSet();
+    // Only what is new is looked through; everything once in a while, a little at a time.
+    let fresh = new Set(), through = null, whole9 = -1e9;
     const cards = () => {
         if (!document.body) return;
-        for (const root of roots) {
-            const walk = document.createTreeWalker(root === document ? document.body : root, NodeFilter.SHOW_TEXT, { acceptNode: n => n.data.length < 40 && LABEL.test(n.data.trim()) ? 1 : 3 });
+        const end = performance.now() + 5;
+        if (!through) {
+            const all9 = performance.now() - whole9 > 6000, list = all9 ? [...roots] : [...fresh].filter(e => e.isConnected);
+            if (all9) whole9 = performance.now();
+            fresh = new Set();
+            through = search(list);
+        }
+        while (performance.now() < end) if (through.next().done) { through = null; return; }
+        soon();
+    };
+    function* search(list) {
+        for (const root of list) {
+            let met = 0;
+            const walk = document.createTreeWalker(root === document ? document.body : root, NodeFilter.SHOW_TEXT);
             for (let n; (n = walk.nextNode());) {
+                if (!(++met % 60)) yield;
+                if (n.data.length >= 40 || !LABEL.test(n.data.trim())) continue;
                 const label = n.parentElement;
                 if (!label || labelled.has(label) || gone.has(label)) continue;
                 labelled.add(label);
@@ -429,7 +445,7 @@
                 if (card) collapse(card);
             }
         }
-    };
+    }
 
     // ---- The tap itself ----
 
@@ -509,16 +525,24 @@
         watch(root);
         for (const e of root.querySelectorAll('*')) { names(e); if (e.shadowRoot) adopt(e.shadowRoot); }
     };
-    let light = 0, heavy = 0, spent = 0;
+    let light = 0, heavy = 0, spent = 0, brief = 0, moved = -1e9, put_off = 0, swept = -1e9;
+    // While a finger moves the page nothing of this holds it up; a tap is looked at by itself.
+    const rolling = () => performance.now() - moved < 250 && put_off++ < 8;
     const soon = () => {
-        light ||= later(() => { light = 0; dress(); inquire(); steps(); frames(); }, 60);
+        light ||= later(() => { light = 0; const t = performance.now(); dress(); inquire(); steps(); frames(); brief = performance.now() - t; }, Math.max(performance.now() - moved < 250 ? 250 : 60, brief * 25));
         // The dear part runs less often the longer it takes.
         if (strong) heavy ||= later(() => {
             heavy = 0;
+            if (rolling()) return soon();
+            put_off = 0;
             const t = performance.now();
-            try { sweep(); cards(); slots(); } catch { /* a page can be anything */ }
+            try {
+                // YouTube lays nothing clear over its pages; there a look now and then is enough.
+                if (!tube || t - swept > 4000) { swept = t; sweep(); }
+                cards(); slots();
+            } catch { /* a page can be anything */ }
             spent = performance.now() - t;
-        }, Math.max(180, spent * 12));
+        }, Math.max(180, spent * 20));
     };
     const slots = () => {
         if (document.readyState !== 'complete') return;
@@ -529,21 +553,24 @@
             if (m.type === 'attributes') { if (m.target.nodeType === 1) names(m.target); continue; }
             for (const n of m.addedNodes) {
                 if (n.nodeType !== 1) continue;
+                if (strong) fresh.add(n);
                 names(n);
                 if (n.shadowRoot) adopt(n.shadowRoot);
+                // YouTube's own parts have no closed-off trees with anything to look for.
+                if (tube) continue;
                 for (const e of n.getElementsByTagName('*')) { names(e); if (e.shadowRoot) adopt(e.shadowRoot); }
             }
         }
         soon();
-    }).observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['class', 'id', 'style', 'src'] });
+    }).observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: tube ? ['src'] : ['class', 'id', 'style', 'src'] });
     watch(document);
     // A tree attached to an element that is already there makes no change to see.
     setInterval(() => {
-        if (document.hidden) return;
+        if (document.hidden || tube || performance.now() - moved < 250) return;
         for (const r of [...roots]) for (const e of r.querySelectorAll('*')) if (e.shadowRoot && !roots.has(e.shadowRoot)) { adopt(e.shadowRoot); soon(); }
     }, 1500);
     addEventListener('load', soon);
-    addEventListener('scroll', soon, { passive: true, capture: true });
+    addEventListener('scroll', () => { moved = performance.now(); soon(); }, { passive: true, capture: true });
 
     ask('hello', { url: location.href }).then(p => {
         if (!p) return;

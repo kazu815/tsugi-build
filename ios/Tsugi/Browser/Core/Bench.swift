@@ -463,6 +463,73 @@ extension Demo {
             }
             tell("OK notes " + Diary.shared.text.replacingOccurrences(of: "\n", with: " / "))
             try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/real.txt", atomically: true, encoding: .utf8)
+        case "ratio":
+            // Two, three and four pages at ten widths each: does every page fit its pane? Numbers only.
+            var said: [String] = []
+            func tell(_ s: String) { said.append(s); try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/ratio-so-far.txt", atomically: true, encoding: .utf8) }
+            let size = Tear.shared.window?.bounds.size ?? CGSize(width: 1180, height: 820)
+            // What stands past the right border, but for what lies in a row that can be pushed along.
+            let over = "(()=>{let n=0,far=0,who='';for(const e of document.querySelectorAll('button,a,img,video,h1,h2,h3,input,p')){const r=e.getBoundingClientRect();if(r.width<8||r.height<8||r.bottom<0||r.top>innerHeight||r.right<=innerWidth+3||r.left>=innerWidth-2)continue;let p=e.parentElement,ok=false;for(;p&&p!==document.body;p=p.parentElement){const s=getComputedStyle(p),b=p.getBoundingClientRect();if(s.overflowX!=='visible'&&b.right<=innerWidth+3||s.visibility==='hidden'||+s.opacity===0){ok=true;break}}if(ok)continue;n++;if(r.right>far){far=r.right;who=e.localName+'.'+String(e.className).slice(0,30)}}const v=document.querySelector('#movie_player video')?.getBoundingClientRect();return [innerWidth,document.documentElement.scrollWidth,n,Math.round(far-innerWidth),who,v?[v.left,v.top,v.right,v.bottom].map(Math.round).join('/')+' of '+innerHeight:''].join(' ')})()"
+            var film = "https://www.youtube.com/watch?v=aqz-KE-bpKQ"
+            _ = film.count
+            for (name, address) in [("youtube", "https://www.youtube.com/results?search_query=nature"), ("film", film), ("short", "https://www.youtube.com/shorts"), ("google", "https://www.google.com/search?q=mountain"), ("wikipedia", "https://ja.wikipedia.org/wiki/%E5%B1%B1"), ("pixiv", "https://www.pixiv.net/"), ("x", "https://x.com/explore")] {
+                for t in browser.tabs.dropFirst() { browser.close(t) }
+                open(address); await wait(9)
+                browser.beside(URL(string: stone)!); await wait(3)
+                let mine = browser.tabs[0]
+                func look(_ at: String) async {
+                    let got = (try? await mine.web?.evaluateJavaScript(over)) as? String ?? "no answer", b = mine.stand?.bounds.size ?? .zero
+                    let n = got.split(separator: " "), wide = n.count > 2 ? (Double(n[1]) ?? 0) / max(1, Double(n[0]) ?? 1) : 9
+                    tell("\(b.width >= 319 && b.height >= 200 && wide < 1.02 && n.count > 2 && n[2] == "0" ? "OK" : "??") \(name) \(at) pane \(Int(b.width))x\(Int(b.height)) page \(got)")
+                }
+                for i in 0..<(name == "youtube" || name == "film" ? 10 : 5) {
+                    let x = 0.18 + Double(i) * 0.64 / (name == "youtube" || name == "film" ? 9 : 4)
+                    if var p = browser.panes { p.pull(.upright, to: CGPoint(x: size.width * x, y: 300), in: size); browser.pull(p) }
+                    await wait(2.6); await look("two \(Int(x * 100))%")
+                }
+                if name != "youtube", name != "film" { continue }
+                browser.focus(mine); browser.beside(URL(string: stone)!); await wait(3)
+                for x in [0.3, 0.5, 0.7] { if var p = browser.panes { p.pull(.level(p.columns.firstIndex { $0.tabs.count == 2 } ?? 0), to: CGPoint(x: 100, y: size.height * x), in: size); browser.pull(p) }; await wait(2.4); await look("three \(Int(x * 100))%") }
+                browser.focus(browser.tabs[1]); browser.beside(URL(string: stone)!); await wait(3)
+                for x in [0.3, 0.7] { if var p = browser.panes { p.pull(.upright, to: CGPoint(x: size.width * x, y: 300), in: size); browser.pull(p) }; await wait(2.4); await look("four \(Int(x * 100))%") }
+            }
+            film = ""
+            try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/ratio.txt", atomically: true, encoding: .utf8)
+        case "awake":
+            // Films on pages nobody sees: how many run, and does looking at all tabs start any?
+            for _ in 0..<4 { browser.open(URL(string: film)!); await wait(4); _ = try? await browser.tab?.web?.evaluateJavaScript("(()=>{const v=document.querySelector('video');v.loop=true;v.muted=false;v.play();return 0})()"); await wait(2) }
+            func count(_ name: String) async -> String {
+                var on = 0, plays = 0, signs = 0
+                for t in browser.tabs where t.web != nil { on += 1; if (try? await t.web?.evaluateJavaScript("[...document.querySelectorAll('video')].some(v=>!v.paused)")) as? Bool == true { plays += 1 }; if t.playing?.playing == true { signs += 1 } }
+                return "\(name): \(browser.tabs.count) tabs, \(on) awake, \(plays) really playing, \(signs) with a sign, \(browser.seen.count) on screen"
+            }
+            var said = [await count("one page seen")]
+            browser.overview = true; await wait(3); said.append(await count("all tabs")); browser.overview = false; await wait(2); said.append(await count("back"))
+            try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/awake.txt", atomically: true, encoding: .utf8)
+        case "glass":
+            // The test pulls the page up by itself and measures the bar on the screen's picture.
+            open("https://www.youtube.com/results?search_query=nature")
+        case "glassfilm":
+            open("https://www.youtube.com/watch?v=aqz-KE-bpKQ")
+        case "phone":
+            open(stone); await wait(4); browser.open(URL(string: news)!)
+        case "phonefilm": open(film)
+        case "phonetabs":
+            open(stone); await wait(3)
+            for s in [news, shop, film] { browser.open(URL(string: s)!); await wait(3) }
+            await browser.tab?.snap(); browser.overview = true
+        case "phonesplit": open(film); await wait(3); browser.beside(URL(string: stone)!)
+        case "phonetube":
+            // YouTube's own page for telephones, in numbers.
+            var said: [String] = []
+            func ask(_ js: String) async -> String { ((try? await browser.tab?.web?.callAsyncJavaScript("try{return JSON.stringify((()=>{\(js)})())}catch(e){return 'error '+e}", arguments: [:], in: nil, contentWorld: .page)) as? String) ?? "no answer" }
+            let look = "const D=document,R=s=>{const e=D.querySelector(s);if(!e)return null;const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom].map(Math.round)},v=D.querySelector('video'),f=[];for(const e of D.querySelectorAll('body *')){const s=getComputedStyle(e);if(s.position==='fixed'&&e.offsetWidth>200&&e.offsetHeight>20&&f.length<8)f.push(e.localName+'.'+String(e.className).slice(0,24)+' '+R0(e))}function R0(e){const r=e.getBoundingClientRect();return [r.top,r.bottom].map(Math.round).join('-')}return {host:location.host,path:location.pathname,size:[innerWidth,innerHeight],wide:D.documentElement.scrollWidth,letters:D.body.innerText.length,pictures:[...D.images].filter(i=>i.naturalWidth>40).length,video:R('video'),time:v&&v.currentTime,paused:v&&v.paused,ad:!!D.querySelector('.ad-showing,.ad-interrupting'),fixed:f}"
+            for s in ["https://www.youtube.com/", "https://www.youtube.com/results?search_query=nature", "https://www.youtube.com/watch?v=aqz-KE-bpKQ", "https://www.youtube.com/shorts"] {
+                open(s); await wait(14)
+                said.append("\(s.suffix(20)) " + (await ask(look)))
+                if s.contains("watch") { await browser.tab?.video("toggle()"); await wait(6); said.append("after play " + (await ask(look)) + " \(browser.tab?.playing.map { "\($0.playing) \($0.can) \($0.big)" } ?? "none")") }
+            }
+            try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/phonetube.txt", atomically: true, encoding: .utf8)
         case "head":
             // A real finger scrolls: does a row that stays really stand where it is seen, also for a tap?
             open(own + "/head"); await wait(6)

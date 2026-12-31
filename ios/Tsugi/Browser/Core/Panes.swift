@@ -15,7 +15,7 @@ struct Panes: Codable, Equatable {
     /// The part of the width the left column has.
     private(set) var part = 0.5
 
-    static let gap = 12.0, narrow = 300.0, low = 200.0
+    static let gap = 12.0, narrow = 320.0, low = 240.0
 
     init(_ tab: UUID) { columns = [Column(tabs: [tab])] }
 
@@ -32,7 +32,7 @@ struct Panes: Codable, Equatable {
     var split: Bool { all.count > 1 }
     func has(_ t: UUID) -> Bool { all.contains(t) }
 
-    private static func fair(_ p: Double) -> Double { p.isFinite ? min(0.85, max(0.15, p)) : 0.5 }
+    private static func fair(_ p: Double) -> Double { p.isFinite ? min(0.88, max(0.12, p)) : 0.5 }
     private func spot(_ t: UUID) -> (Int, Int)? {
         for (c, col) in columns.enumerated() { if let r = col.tabs.firstIndex(of: t) { return (c, r) } }
         return nil
@@ -120,6 +120,16 @@ struct Panes: Codable, Equatable {
         case .upright: part = near(at.x, size.width, Self.narrow)
         case .level(let c): if columns.indices.contains(c) { columns[c].part = near(at.y, size.height, Self.low) }
         }
+    }
+
+    /// No more than two, in the one way that suits a small screen.
+    func folded(_ flat: Bool) -> Panes {
+        let two = Array(all.prefix(2)), k = columns.count == 2 ? part : columns[0].part
+        guard two.count == 2 else { return self }
+        var p = self
+        p.columns = flat ? two.map { Column(tabs: [$0]) } : [Column(tabs: two, part: k)]
+        p.part = flat ? k : 0.5
+        return p
     }
 
     mutating func even(_ line: Line) {

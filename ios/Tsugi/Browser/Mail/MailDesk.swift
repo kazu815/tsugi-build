@@ -209,7 +209,7 @@ struct MailBoxes: View {
                 Button("アプリ パスワードを作る") { dismiss(); Browser.shared.open(URL(string: "https://myaccount.google.com/apppasswords")!) }.buttonStyle(StoneButton())
             }
             if let note { Text(note).font(.footnote).foregroundStyle(Theme.warning) }
-            Text("いつものパスワードではなく、Googleのページで作るTsugi専用のパスワードです。2段階認証がオンのアカウントで作れます。メール全部を読める強い鍵なので、このiPadのキーチェーンだけに置きます。使わなくなったら、Googleの同じページで消してください。").font(.footnote).foregroundStyle(Theme.quiet)
+            Text("いつものパスワードではなく、Googleのページで作るTsugi専用のパスワードです。2段階認証がオンのアカウントで作れます。メール全部を読める強い鍵なので、この\(Phone.word)のキーチェーンだけに置きます。使わなくなったら、Googleの同じページで消してください。").font(.footnote).foregroundStyle(Theme.quiet)
         }
         .onAppear { desk.look() }
     }

@@ -290,7 +290,7 @@ private struct AppList: View {
         .confirmationDialog("「\(leaving?.name ?? "")」の登録をやめますか？", isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }), titleVisibility: .visible, presenting: leaving) { app in
             Button("登録をやめる", role: .destructive) { model.forget(app) }
         } message: { _ in
-            Text("アプリはiPadに残りますが、期限が来ると開けなくなります。")
+            Text("アプリは\(Phone.word)に残りますが、期限が来ると開けなくなります。")
         }
     }
 

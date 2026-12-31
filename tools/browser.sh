@@ -29,7 +29,13 @@ fi
 # What there is goes out every minute, so that it can be followed from afar.
 (while sleep 45; do cp /tmp/tsugi-shots/*.txt build/screens/ 2>/dev/null; tools/save.sh; done) >/dev/null 2>&1 & saver=$!
 trap 'kill $guard $saver 2>/dev/null' EXIT
-udid=$(xcrun simctl list devices available | grep -F 'iPad (A' | head -1 | grep -oE '[0-9A-F-]{36}')
+udid=
+case "$*" in *PhoneTests*)
+  # The one the person has, made here if the Mac doesn't come with it.
+  udid=$(xcrun simctl list devices available | grep -E '^ *iPhone 15 \(' | tail -1 | grep -oE '[0-9A-F-]{36}')
+  [ -n "$udid" ] || udid=$(xcrun simctl create 'iPhone 15' 'iPhone 15' 2>/dev/null)
+  [ -n "$udid" ] || udid=$(xcrun simctl list devices available | grep -F 'iPhone' | head -1 | grep -oE '[0-9A-F-]{36}');; esac
+[ -n "$udid" ] || udid=$(xcrun simctl list devices available | grep -F 'iPad (A' | head -1 | grep -oE '[0-9A-F-]{36}')
 [ -n "$udid" ] || udid=$(xcrun simctl list devices available | grep -F 'iPad' | head -1 | grep -oE '[0-9A-F-]{36}')
 if ! xcrun simctl list devices booted | grep -q "$udid"; then
   # The simulated iPad starts some hundred services at once, on three cores. What the Mac does

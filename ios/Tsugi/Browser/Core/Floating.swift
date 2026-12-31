@@ -16,6 +16,9 @@ final class Floating {
     var hold = false
 
     func watch() {
+        NotificationCenter.default.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: nil) { _ in
+            MainActor.assumeIsolated { for t in Browser.shared.shown { t.typed() } }
+        }
         NotificationCenter.default.addObserver(forName: UIScene.willDeactivateNotification, object: nil, queue: nil) { _ in
             MainActor.assumeIsolated { Floating.shared.clearing?.cancel() }
         }

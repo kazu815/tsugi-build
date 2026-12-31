@@ -62,6 +62,7 @@ struct Strip: View {
         .labelStyle(.iconOnly).buttonStyle(Key())
         .fixedSize(horizontal: true, vertical: false)
         .frame(height: 42)
+        .modifier(Outside(flat: true))
     }
 
     private func chip(_ t: Tab, slim: Bool) -> some View {

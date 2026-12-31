@@ -24,9 +24,9 @@ struct Bar: View {
             if typing { Spacer(minLength: 0) }
             if !typing, tabs { Strip(falling: $falling, room: width * (wide ? 0.5 : 0.42) - 14).transition(.move(edge: .leading).combined(with: .opacity)) }
             if !typing {
-                Button("戻る", systemImage: "chevron.left") { tab?.back() }.disabled(tab?.canBack != true)
-                if wide || tab?.canForward == true {
-                    Button("進む", systemImage: "chevron.right") { tab?.forward() }.disabled(tab?.canForward != true)
+                Button("戻る", systemImage: "chevron.left") { tab?.back() }.disabled(tab?.mayBack != true)
+                if wide || tab?.mayForward == true {
+                    Button("進む", systemImage: "chevron.right") { tab?.forward() }.disabled(tab?.mayForward != true)
                 }
             }
             slab(tab).frame(maxWidth: typing ? 760 : .infinity)
@@ -36,7 +36,8 @@ struct Bar: View {
             } else {
                 if let p = tab?.playing, p.big {
                     if pip, p.can, wide || p.small {
-                        Button(p.small ? "小窓から戻す" : "小窓にする", systemImage: p.small ? "pip.exit" : "pip.enter") { Task { await tab?.video("small()") } }
+                        let small = tab?.shrinking ?? p.small
+                        Button(small ? "小窓から戻す" : "小窓にする", systemImage: small ? "pip.exit" : "pip.enter") { tab?.shrink() }
                             .buttonStyle(Key()).accessibilityIdentifier("pip")
                             .modifier(Still())
                             .transition(.opacity.animation(.easeOut(duration: 0.25)))
@@ -166,7 +167,7 @@ private struct Ledge: View {
     }
 }
 
-private struct Slot: ViewModifier {
+struct Slot: ViewModifier {
     var typing: Bool
     @Environment(\.crowned) private var crowned
     func body(content: Content) -> some View {

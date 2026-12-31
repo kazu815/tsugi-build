@@ -7,7 +7,8 @@ struct EngineError: LocalizedError, Equatable {
     var code: String
     var message: String
     var detail: String
-    var errorDescription: String? { message }
+    // The engine speaks of the iPad, wherever it runs.
+    var errorDescription: String? { message.replacing("iPad", with: Phone.word) }
     var cancelled: Bool { code == "cancelled" }
 }
 
