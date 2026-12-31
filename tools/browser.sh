@@ -1,5 +1,5 @@
 #!/bin/bash
-# browser.sh compile | bench | screens NAME...: the browser's part of the work on the Mac.
+# browser.sh compile | bench | screens NAME...: the browser's part of the work on the Mac.  (Looked over for 2.2.)
 set -uo pipefail
 cd "$(dirname "$0")/.."
 t() { perl -e 'alarm shift; exec @ARGV' "$@"; }
