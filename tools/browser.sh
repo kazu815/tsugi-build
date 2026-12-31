@@ -24,7 +24,7 @@ fi
   n=$(ps -axo time,comm | awk '/Tsugi.app\/Tsugi/ {sub(/\..*/, "", $1); print $1; exit}'); p=$(pgrep -f 'Tsugi.app/Tsugi' | head -1)
   if [ -n "$n" ] && [ "$n" = "${was:-}" ] && [ "${looks:-0}" -lt 4 ]; then looks=$((${looks:-0}+1)); t 25 sample "$p" 2 -file "build/screens/still-$(date +%H%M%S).txt" >/dev/null 2>&1; fi; was=$n
   # What was ended at the start comes back during the tests.
-  for x in BackgroundShortcutRunner apsd photoanalysisd mediaanalysisd suggestd searchd duetexpertd biomed cloudd; do pkill -9 -x "$x"; done; sudo pkill -9 -x diagnosticd
+  for x in BackgroundShortcutRunner apsd photoanalysisd mediaanalysisd suggestd searchd duetexpertd biomed cloudd; do t 5 pkill -9 -x "$x"; done; t 5 sudo pkill -9 -x diagnosticd
   sleep 9; done) >>build/screens/load.txt 2>&1 & guard=$!
 # What there is goes out every minute, so that it can be followed from afar.
 (while sleep 45; do cp /tmp/tsugi-shots/*.txt build/screens/ 2>/dev/null; tools/save.sh; done) >/dev/null 2>&1 & saver=$!
@@ -44,17 +44,12 @@ if ! xcrun simctl list devices booted | grep -q "$udid"; then
   # What building leaves behind takes the memory the simulated iPad needs.
   pkill -9 -x SWBBuildService; pkill -9 -x XCBBuildService; pkill -9 -f sourcekitd; pkill -9 -x swift-frontend
   say boot
-  # Those that would come back as often as they are ended aren't started at all.
-  root=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys; print(max((r for r in json.load(sys.stdin)["runtimes"] if r.get("isAvailable")), key=lambda r: r["version"])["runtimeRoot"])' 2>/dev/null)
-  python3 tools/quiet.py "$root" > build/screens/quiet.txt 2>&1; jobs_off=$(grep '^--disabledJob=' build/screens/quiet.txt); say "not started: $(echo "$jobs_off" | wc -l)"
-  # shellcheck disable=SC2086
-  t 60 xcrun simctl boot "$udid" $jobs_off 2>&1 | tail -3
-  xcrun simctl list devices booted | grep -q "$udid" || t 30 xcrun simctl boot "$udid"
+  t 60 xcrun simctl boot "$udid"
   for i in $(seq 30); do
     sleep 8
     for x in maild homed sharingd ScreenTimeAgent photoanalysisd mediaanalysisd photolibraryd healthd assistantd siriknowledged siriactionsd suggestd searchd spotlightknowledged corespotlightd \
       duetexpertd biomed biomesyncd intelligenceplatformd intelligencecontextd modelcatalogd generativeexperiencesd modelmanagerd knowledgeconstructiond proactived newsd weatherd stocksd remindd calaccessd dataaccessd contactsd \
-      passd wcd nanoregistryd cloudd bird itunesstored appstored storekitd translationd routined navd findmydeviced searchpartyd gamed familycircled financed tipsd DockFolderViewService amsengagementd contactsd NewsScoringService BackgroundShortcutRunner apsd; do pkill -9 -x "$x" 2>/dev/null; done
+      passd wcd nanoregistryd cloudd bird itunesstored appstored storekitd translationd routined navd findmydeviced searchpartyd gamed familycircled financed tipsd DockFolderViewService amsengagementd contactsd NewsScoringService BackgroundShortcutRunner apsd axassetsd; do t 5 pkill -9 -x "$x" 2>/dev/null; done
     # It gathers what all of them write down, and takes the most of all; it comes back when asked.
     sudo pkill -9 -x diagnosticd 2>/dev/null
     n=$(sysctl -n vm.loadavg | awk '{print int($2)}'); say "load $n"
