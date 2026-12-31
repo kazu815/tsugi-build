@@ -511,11 +511,11 @@
         // The film itself goes by the window's height, which this leaves alone.
         const small = wide ? innerWidth / wide : 1;
         let z = small > 1.08 ? Math.min(3, small) : 1;
-        const has = parseFloat(s.style.zoom) || 1, acts = [...s.querySelectorAll('ytd-reel-video-renderer #actions,ytd-reel-video-renderer reel-action-bar-view-model')].find(e => e.offsetHeight > 40);
+        const has = parseFloat(s.style.zoom) || 1, acts = [...s.querySelectorAll('ytd-reel-video-renderer #actions,reel-action-bar-view-model')].find(e => e.offsetHeight > 40);
         if (acts && z > 1) z = Math.max(1, Math.min(z, innerHeight * 0.78 / (acts.getBoundingClientRect().height / has)));
         if (Math.abs(z - has) > 0.03) s.style.zoom = z === 1 ? '' : z.toFixed(3);
         document.documentElement.toggleAttribute('data-tsugi-beside', z > 1);
-        const was = parseFloat(s.style.scale) || 1, high = Math.max(...[s, ...s.querySelectorAll('#shorts-container,ytd-reel-video-renderer,.reel-video-in-sequence-new')].map(e => e.offsetHeight ? e.getBoundingClientRect().height : 0)) / was;
+        const was = parseFloat(s.style.scale) || 1, high = Math.max(...[s, ...s.querySelectorAll('#shorts-container,ytd-reel-video-renderer,ytd-reel-video-renderer-cow,.reel-video-in-sequence-new')].map(e => e.offsetHeight ? e.getBoundingClientRect().height : 0)) / was;
         const k = high > innerHeight + 1 ? Math.max(0.6, innerHeight / high) : 1;
         if (Math.abs(k - was) > 0.004) Object.assign(s.style, { scale: k === 1 ? '' : String(k), transformOrigin: '50% 0' });
         // The way back, beside the film and never on it.
@@ -552,7 +552,7 @@
     const watched = () => {
         if (pinned || !/^\/shorts(\/|$)/.test(location.pathname)) return;
         let most = innerHeight * 0.5;
-        for (const e of document.querySelectorAll('ytd-shorts ytd-reel-video-renderer,ytd-shorts .reel-video-in-sequence-new')) {
+        for (const e of document.querySelectorAll('ytd-shorts ytd-reel-video-renderer,ytd-shorts ytd-reel-video-renderer-cow,ytd-shorts .reel-video-in-sequence-new')) {
             const r = e.getBoundingClientRect(), seen = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0);
             if (r.height > 100 && seen > most) { most = seen; reel = e; }
         }

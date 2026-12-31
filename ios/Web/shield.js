@@ -151,6 +151,7 @@
     // the two would keep each other busy.
     let removed = 0;
     const take = (el, what) => {
+        if (what !== 'walls' && el.getElementsByTagName('*').length > 700) return;
         const outer = el.getRootNode() instanceof ShadowRoot && el.parentNode instanceof ShadowRoot && el.parentNode.host.childElementCount === 0 ? el.parentNode.host : el;
         if (removed++ < 60) outer.remove(); else put(outer);
         count(what);
@@ -255,9 +256,19 @@
             return false;
         };
         if (look(el)) return true;
-        const inside = [...all(el, '*').slice(0, 60), ...(el.shadowRoot ? all(el.shadowRoot, '*').slice(0, 60) : [])];
-        return inside.some(e => look(e));
+        // What isn't shown at all says nothing, however much of it comes first. With this many parts on
+        // the screen it is no sheet but the page itself.
+        for (const root of [el, el.shadowRoot]) {
+            if (!root) continue;
+            const walk = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, { acceptNode: e => getComputedStyle(e).display === 'none' ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT });
+            for (let n = 0, e; (e = walk.nextNode()); n++) if (n > 160 || look(e)) return true;
+        }
+        return false;
     };
+    // What the whole page hangs on is never a thing laid over it, whatever it says or leads to.
+    // YouTube lays its own parts over each other all the time; its ads are dealt with by youtube.js.
+    const tube = /(^|\.)youtube\.com$/.test(location.hostname);
+    const whole = el => el.childElementCount > 0 && (el.matches('ytd-app,ytm-app,#root,#app,#__next') || tube && (/^yt[dm]?-/.test(el.localName) || el.id === 'movie_player' || el.id === 'player'));
     const area = r => Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0)) / (innerWidth * innerHeight || 1);
     const layer = el => { const s = getComputedStyle(el); return s.position === 'static' && s.zIndex === 'auto' ? null : s; };
     const linksOut = el => {
@@ -268,7 +279,7 @@
 
     // A sheet nobody can see that leads somewhere or lies over everything.
     const sheetOver = el => {
-        if (el === document.documentElement || el === document.body || !(el instanceof HTMLElement) || globalThis.tsugiOwn === el) return false;
+        if (el === document.documentElement || el === document.body || !(el instanceof HTMLElement) || globalThis.tsugiOwn === el || whole(el)) return false;
         const s = layer(el), r = el.getBoundingClientRect(), a = area(r);
         const link = el.closest('a[href]');
         if (link && link !== el && foreign(link.href)) return false; // The link itself is looked at.
@@ -328,7 +339,7 @@
         }
     };
     const cover = el => {
-        if (!(el instanceof HTMLElement) || el === document.body || el === document.documentElement) return null;
+        if (!(el instanceof HTMLElement) || el === document.body || el === document.documentElement || whole(el)) return null;
         const s = getComputedStyle(el);
         if (!/fixed|absolute|sticky/.test(s.position)) return null;
         const r = el.getBoundingClientRect(), a = area(r);

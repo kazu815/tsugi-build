@@ -49,6 +49,8 @@
  {"kind":"広告ブロックの検知","name":"「解除してください」の画面（英語）","at":"wall-en.com","gone":"#x","wall":true},
  {"kind":"広告ブロックの検知","name":"ページ全体が置き換わる場合は弱めるボタンを出す","at":"wall-whole.com","wall":true},
 
+ {"kind":"壊さないこと","name":"初めの部品が隠れている、全面の本体","linux":true,"at":"ok-hidden-first.com","wait":2,"js":"!!document.querySelector('#body9 h1')&&document.querySelector('#body9 h1').offsetHeight>0"},
+ {"kind":"壊さないこと","name":"広告ブロックの話が書いてあるページの本体","linux":true,"at":"ok-talk.com","wait":2,"js":"!!document.querySelector('#app h1')"},
  {"kind":"壊さないこと","name":"ふつうの外部リンク","at":"ok-link.com","tap":true,"wait_after":1,"js":"!!document.querySelector('#friend')"},
  {"kind":"壊さないこと","name":"新しいタブで開くリンク","at":"ok-newtab.com","tap":true,"windows":1},
  {"kind":"壊さないこと","name":"Googleでログインの窓","at":"ok-login.com","tap":true,"windows":1},
