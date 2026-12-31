@@ -18,7 +18,7 @@ def start():
 def pane(t, room, high=400):
     """As the app does it: the page's sheet stays wide, the whole is shown smaller."""
     t.js(f"globalThis.tsugiPaned?.(true, {room});0", WORLD); t.view.set_size_request(600, round(high * 600 / room))
-seen = "[...document.querySelectorAll('ytd-reel-video-renderer')].filter(e=>Math.abs(e.getBoundingClientRect().top-box.getBoundingClientRect().top)<4).map(e=>e.id).join()"
+seen = "[...document.querySelectorAll('ytd-reel-video-renderer,ytd-reel-video-renderer-cow')].filter(e=>Math.abs(e.getBoundingClientRect().top-box.getBoundingClientRect().top)<4).map(e=>e.id).join()"
 def look(t): return t.js(f"[{seen},location.pathname,sent,+v.currentTime.toFixed(1),v.paused,innerWidth,innerHeight]")
 rooms = [300, 380, 260, 420, 320, 240, 400, 280, 360, 250] * 2
 for name, wait in (("速く", 0.16), ("ゆっくり", 1.1)):
