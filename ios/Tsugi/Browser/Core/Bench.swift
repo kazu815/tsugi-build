@@ -403,6 +403,17 @@ extension Demo {
             }
             func go(_ s: String, _ seconds: Double) async { open(s); await wait(4); for _ in 0..<20 where browser.tab?.loading == true { await wait(1) }; await wait(seconds) }
             let tools = "const D=document,Q=s=>D.querySelector(s),R=s=>{const e=typeof s==='string'?Q(s):s;if(!e)return null;const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom].map(Math.round)},H=D.documentElement;"
+            // Shorts first, in three ways: as always, without the shield, without YouTube's new clothes.
+            for way in ["as always", "no shield", "no clothes"] {
+                if way == "no shield" { Memory.shared.change("youtube.com") { $0.level = .off } }
+                if way == "no clothes" { UserDefaults.standard.set(false, forKey: Wish.tube) }
+                for t in browser.tabs.dropFirst() { browser.close(t) }
+                browser.open(URL(string: "https://www.youtube.com/shorts")!)
+                for _ in 0..<14 { await wait(2); if await ask("return !!document.querySelector('ytd-shorts video')") == "true" { break } }
+                tell("shorts \(way) " + (await ask("const D=document;let raw='';try{raw=await(await fetch(location.href)).text()}catch(e){raw='fetch '+e}const js=performance.getEntriesByType('resource').filter(e=>e.initiatorType==='script');return {at:location.pathname,state:D.readyState,here:D.documentElement.outerHTML.length,app:!!D.querySelector('ytd-app'),raw:raw.length,rawApp:raw.includes('<ytd-app'),rawEnd:raw.trimEnd().endsWith('</html>'),status:performance.getEntriesByType('navigation')[0]?.responseStatus,scripts:js.map(e=>[e.name.split('/').pop().slice(0,24),Math.round(e.duration),e.decodedBodySize]).slice(0,14),video:D.querySelectorAll('video').length,masthead:!!D.querySelector('ytd-masthead'),shorts:!!D.querySelector('ytd-shorts'),reels:D.querySelectorAll('ytd-reel-video-renderer').length,tags:[...new Set([...D.querySelectorAll('ytd-shorts *')].map(e=>e.localName).filter(n=>n.includes('-')))].slice(0,40)}")))
+                Memory.shared.change("youtube.com") { $0.level = nil }
+                UserDefaults.standard.removeObject(forKey: Wish.tube)
+            }
             // How the page is built: names of its parts, where the large ones stand, and what YouTube
             // itself says about whether the film may be played.
             let built = tools + "const n={};for(const e of D.querySelectorAll('*'))if(e.localName.includes('-'))n[e.localName]=(n[e.localName]||0)+1;const big=[];for(const e of D.querySelectorAll('body *')){const r=e.getBoundingClientRect();if(r.width*r.height>innerWidth*innerHeight*.12&&r.top<innerHeight&&r.bottom>0&&big.length<46)big.push(e.localName+(e.id?'#'+e.id:'')+(typeof e.className==='string'&&e.className?'.'+e.className.trim().split(/\\s+/).slice(0,2).join('.'):'')+' '+[r.left,r.top,r.right,r.bottom].map(Math.round))}const p=window.ytInitialPlayerResponse?.playabilityStatus;return {at:location.pathname,ready:D.readyState,letters:D.body.innerText.length,play:p?.status,why:(p?.reason||'').slice(0,60),error:[...D.querySelectorAll('#error-screen,ytd-player-error-message-renderer,yt-player-error-message-renderer')].map(e=>e.localName+' '+e.offsetHeight),videos:[...D.querySelectorAll('video')].map(v=>[R(v),v.readyState,v.paused,Math.round(v.currentTime)]),tags:Object.entries(n).sort((a,b)=>b[1]-a[1]).slice(0,60).map(x=>x.join(' ')).join(', '),big}"
@@ -444,7 +455,7 @@ extension Demo {
             browser.beside(URL(string: "https://en.wikipedia.org/wiki/Mountain")!); await wait(5)
             browser.beside(URL(string: "https://www.youtube.com/results?search_query=mountain")!); await wait(12)
             for t in browser.seen {
-                let got = try? await t.web?.evaluateJavaScript("(()=>{const a=[...document.images].filter(i=>i.getBoundingClientRect().top<innerHeight&&i.offsetWidth>4);return JSON.stringify([location.hostname,innerWidth,document.documentElement.scrollWidth,a.length,a.filter(i=>i.complete&&!i.naturalWidth).length,document.body.innerText.length])})()")
+                let got = try? await t.web?.evaluateJavaScript("(()=>{const a=[...document.images].filter(i=>i.getBoundingClientRect().top<innerHeight&&i.offsetWidth>4);return JSON.stringify([location.hostname,innerWidth,document.documentElement.scrollWidth,a.length,a.filter(i=>i.currentSrc&&i.complete&&!i.naturalWidth).length,document.body.innerText.length])})()")
                 tell("three \(got ?? "no answer") pane \(t.stand?.bounds.size ?? .zero) roof \(t.roof.map { "\($0.color.shine) \($0.bright) \($0.solid)" } ?? "none")")
             }
             tell("OK notes " + Diary.shared.text.replacingOccurrences(of: "\n", with: " / "))

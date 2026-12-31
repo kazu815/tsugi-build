@@ -54,7 +54,7 @@ final class SplitTests: XCTestCase {
     }
 
     /// YouTube itself, in numbers. What it says is read by a person; here it only has to get through.
-    func testRealSites() throws { try measured("real", 5, "real", 320) }
+    func testRealSites() throws { try measured("real", 5, "real", 400) }
 
     private func measured(_ show: String, _ least: Int, _ name: String = "panes", _ turns: Int = 130) throws {
         let file = URL(filePath: "/tmp/tsugi-shots/\(name).txt")
