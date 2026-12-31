@@ -1028,6 +1028,7 @@
     };
     // The words about the film open on the right as well, unless pages stand side by side.
     let paned = false;
+    globalThis.tsugiTalk = open => talkTo(open);
     globalThis.tsugiPaned = (on, w = 0) => { wide = w; if (document.documentElement.getAttribute('data-tsugi-film') === 'short') { fit(); pin(); } if (on === paned) return; paned = on; divide(); };
     addEventListener('click', e => {
         if (!real(e) || !split?.about || split.open === 'about' || !split.about.contains(e.target)) return;

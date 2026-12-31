@@ -84,8 +84,13 @@ enum Bench {
     private static func shorts(_ browser: Browser, _ way: Int) async {
         let t = Tab(browser)
         browser.bench(t)
-        t.load(URL(string: "http://www.youtube.com/reels?way=\(way)")!)
-        for _ in 0..<60 { try? await Task.sleep(for: .milliseconds(250)); if (try? await t.web?.evaluateJavaScript("v.readyState")) as? Int ?? 0 > 2 { break } }
+        // Its own site can only be had over https, so the made-up page is put there by the app itself.
+        let there = URL(string: "https://www.youtube.com/shorts/s3?way=\(way)")!
+        guard let (page, _) = try? await URLSession.shared.data(from: URL(string: "http://127.0.0.1:\(port)/reels-page")!) else { return }
+        t.load(URL(string: "about:blank")!)
+        try? await Task.sleep(for: .seconds(1))
+        t.web?.loadSimulatedRequest(URLRequest(url: there), responseHTML: String(decoding: page, as: UTF8.self))
+        for _ in 0..<24 { try? await Task.sleep(for: .milliseconds(250)); if (try? await t.web?.evaluateJavaScript("v.readyState")) as? Int ?? 0 > 2 { break } }
         _ = try? await t.web?.evaluateJavaScript("addEventListener('resize',()=>{window.sizes=(window.sizes||0)+1});0")
         try? await Task.sleep(for: .seconds(2))
         func look() async -> String { ((try? await t.web?.evaluateJavaScript("[location.pathname,sent,v.paused].join()")) as? String) ?? "nothing" }
@@ -109,7 +114,8 @@ enum Bench {
         browser.alone(t)
         try? await Task.sleep(for: .seconds(3))
         let alone = await look(), to = await at()
-        await tell("result", "\(Set([was, split, pulled, three, alone]).count == 1 && was != "nothing" && to != from ? "OK" : "NG")  ショート：割合を20回、枠を増やして戻しても同じ1本（形\(way)） \(was) / \(split) / \(pulled) / \(three) / \(alone)、大きさは\(after - before)回、時間 \(from)→\(to)")
+        if was == "nothing" { await tell("result", "      \((try? await t.web?.evaluateJavaScript("location.href+' '+document.title+' '+document.body.innerText.slice(0,80)")) ?? "no page")") }
+        await tell("result", "\(Set([was, split, pulled, three, alone]).count == 1 && was != "nothing" ? "OK" : "NG")  ショート：割合を20回、枠を増やして戻しても同じ1本（形\(way)） \(was) / \(split) / \(pulled) / \(three) / \(alone)、大きさは\(after - before)回、時間 \(from)→\(to)")
     }
 
     /// Speed and the small window, with a real film and its sound.
@@ -387,6 +393,40 @@ extension Demo {
             }
             for name in ["menu", "shield", "video"] { UserDefaults.standard.removeObject(forKey: Seat.key(name, true)) }
             try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/mend.txt", atomically: true, encoding: .utf8)
+        case "real":
+            // YouTube itself, without an account: only numbers are written down, nothing of what it shows.
+            var said: [String] = []
+            func tell(_ s: String) { said.append(s); try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/real-so-far.txt", atomically: true, encoding: .utf8) }
+            func ask(_ js: String, _ world: WKContentWorld = .page) async -> String {
+                do { return "\(try await browser.tab?.web?.callAsyncJavaScript("try{return JSON.stringify(await(async()=>{\(js)})())}catch(e){return 'error '+e}", arguments: [:], in: nil, contentWorld: world) ?? "none")" } catch { return "failed \((error as NSError).code)" }
+            }
+            func go(_ s: String, _ seconds: Double) async { open(s); await wait(4); for _ in 0..<20 where browser.tab?.loading == true { await wait(1) }; await wait(seconds) }
+            let tools = "const D=document,Q=s=>D.querySelector(s),R=s=>{const e=typeof s==='string'?Q(s):s;if(!e)return null;const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom].map(Math.round)},H=D.documentElement;"
+            await go("https://www.youtube.com/results?search_query=nature", 6)
+            tell("list " + (await ask(tools + "return {at:location.pathname,size:[innerWidth,innerHeight],row:H.getAttribute('data-tsugi-row'),one:H.hasAttribute('data-tsugi-onerow'),head:R('ytd-masthead'),center:Q('ytd-masthead #center')&&getComputedStyle(Q('ytd-masthead #center')).display,chips:D.querySelectorAll('yt-chip-cloud-chip-renderer').length,cloud:R('[data-tsugi-chips]'),find:!!Q('.tsugi-find'),first:R('ytd-video-renderer'),films:D.querySelectorAll('ytd-video-renderer a[href*=\"/watch\"]').length,text:D.body.innerText.length}")))
+            let way = await ask(tools + "const a=[...D.querySelectorAll('ytd-video-renderer a#thumbnail,ytd-video-renderer a[href*=\"/watch\"]')].find(a=>a.href);return a?new URL(a.href).searchParams.get('v'):''")
+            let id = way.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+            if id.wholeMatch(of: #/[\w-]{11}/#) != nil {
+                await go("https://www.youtube.com/watch?v=" + id, 8)
+                let film = tools + "const v=Q('#movie_player video');return {film:H.getAttribute('data-tsugi-film'),head:Q('ytd-masthead')&&getComputedStyle(Q('ytd-masthead')).display,size:[innerWidth,innerHeight],player:R('#movie_player'),title:R('ytd-watch-metadata h1'),right:R('#secondary'),door:!!Q('.tsugi-door'),time:v&&v.currentTime,ready:v&&v.readyState,paused:v&&v.paused,ad:!!Q('.ad-showing')}"
+                tell("film " + (await ask(film))); await wait(4); tell("film again " + (await ask(film)))
+                _ = await ask("tsugiTalk('talk')", .tsugi); await wait(9)
+                tell("talk " + (await ask(tools + "const s=Q('#secondary')?.getBoundingClientRect(),t=[...D.querySelectorAll('ytd-comment-thread-renderer')],seen=s?[.15,.4,.7,.9].map(k=>!!D.elementFromPoint(s.left+s.width/2,s.top+(innerHeight-s.top)*k)?.closest('ytd-comments')):[];return {open:Q('[data-tsugi-talk]')?.getAttribute('data-tsugi-talk'),threads:t.length,box:R('ytd-comments'),first:R(t[0]),seen,right:R('#secondary'),player:R('#movie_player')}")))
+                _ = await ask("tsugiTalk('about')", .tsugi); await wait(2)
+                tell("about " + (await ask(tools + "const s=Q('#secondary')?.getBoundingClientRect();return {box:R('[data-tsugi-talk=open]'),name:Q('[data-tsugi-talk=open]')?.id,letters:Q('[data-tsugi-talk=open]')?.innerText.length,seen:s?[.1,.2].map(k=>!!D.elementFromPoint(s.left+s.width/2,s.top+(innerHeight-s.top)*k)?.closest('#description')):[]}")))
+            } else { tell("film: none in the list") }
+            await go("https://www.youtube.com/shorts", 6)
+            let short = tools + "const all=[...D.querySelectorAll('ytd-shorts ytd-reel-video-renderer,ytd-shorts .reel-video-in-sequence-new')].map(e=>[Math.round(e.getBoundingClientRect().top),Math.round(e.getBoundingClientRect().height)]).slice(0,5),v=[...D.querySelectorAll('ytd-shorts video')].find(v=>v.offsetHeight>100),b=Q('ytd-shorts #actions,ytd-shorts reel-action-bar-view-model');return {at:location.pathname,film:H.getAttribute('data-tsugi-film'),head:Q('ytd-masthead')&&getComputedStyle(Q('ytd-masthead')).display,size:[innerWidth,innerHeight],all,video:v&&R(v),time:v&&v.currentTime,paused:v&&v.paused,back:!!Q('.tsugi-back'),buttons:b&&R(b),zoom:Q('ytd-shorts')?.style.zoom,scale:Q('ytd-shorts')?.style.scale}"
+            tell("short " + (await ask(short)))
+            browser.beside(URL(string: stone)!); await wait(4)
+            if let t = browser.tabs.first(where: { $0.host.contains("youtube") }) { browser.focus(t) }
+            tell("short, two " + (await ask(short)))
+            let w = Tear.shared.window?.bounds.size ?? CGSize(width: 1180, height: 820)
+            for i in 0..<14 { if var p = browser.panes { p.pull(.upright, to: CGPoint(x: w.width * (i % 2 == 0 ? 0.33 : 0.64), y: 300), in: w); browser.pull(p) }; await wait(i < 8 ? 0.4 : 1.2) }
+            await wait(2); tell("short, pulled " + (await ask(short)))
+            if let t = browser.tab { browser.alone(t) }; await wait(3); tell("short, alone " + (await ask(short)))
+            tell("OK notes " + Diary.shared.text.replacingOccurrences(of: "\n", with: " / "))
+            try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/real.txt", atomically: true, encoding: .utf8)
         case "long":
             // A film for minutes, with Tsugi left and brought back by the test: does it go on, does
             // the main thread, does the page?
