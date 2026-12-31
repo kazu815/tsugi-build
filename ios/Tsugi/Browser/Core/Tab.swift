@@ -882,7 +882,8 @@ extension Tab {
         let lift = lift * grain
         guard let web, lift > 0, web.window != nil, web.url != nil, web.bounds.width > 20, web.bounds.height > lift + 40 else { return }
         let said = await within(0.4) { (try? await web.evaluateJavaScript(Self.edge, in: nil, contentWorld: .tsugi)) as? [NSNumber] }
-        guard self.web === web else { return }
+        // A page that is busy keeps the colour it has until it answers.
+        guard self.web === web, said != nil || roof == nil else { return }
         let kind = said?.first?.intValue ?? 0
         let ground = said.flatMap { $0.count == 4 ? UIColor(red: $0[1].doubleValue / 255, green: $0[2].doubleValue / 255, blue: $0[3].doubleValue / 255, alpha: 1) : nil }
         let top = web.scrollView.contentOffset.y <= -lift + 2

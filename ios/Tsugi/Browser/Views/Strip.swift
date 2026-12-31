@@ -108,6 +108,7 @@ struct Strip: View {
 
 /// Tabs that share a screen: one plate, cut across between them.
 struct Joint: View {
+    @Environment(\.crowned) private var crowned
     @Environment(Browser.self) private var browser
     var tabs: [Tab]
     var width: Double
@@ -126,8 +127,9 @@ struct Joint: View {
         }
         Group {
             if Theme.skin == .liquid { row } else {
-                // What shows through the cut is the plate below.
-                row.background { Cut(corner: 9).fill(Theme.goldFill).opacity(on ? 0.95 : 0.45) }
+                // What shows through the cut is the plate below. On a page's colour the parts are clear,
+                // and it is that colour that shows: the words would drown in the plate.
+                row.background { Cut(corner: 9).fill(Theme.goldFill).opacity(crowned ? 0 : on ? 0.95 : 0.45) }
                     .clipShape(Cut(corner: 9))
                     .overlay { Cut(corner: 9).stroke(on ? AnyShapeStyle(Theme.goldFill) : AnyShapeStyle(Theme.edge.opacity(0.4)), lineWidth: 1).allowsHitTesting(false) }
                     .shadow(color: Theme.aura(on ? 0.35 : 0), radius: 8)

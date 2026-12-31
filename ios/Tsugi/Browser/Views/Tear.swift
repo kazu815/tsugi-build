@@ -24,6 +24,8 @@ final class Tear {
     private var browser: Browser { .shared }
     /// The bar takes its place without being seen to.
     var quiet: Bool { coming || on }
+    /// The page makes room for it at once as well, still under the lid.
+    var sudden: Bool { coming }
     private var calm: Bool { UIAccessibility.isReduceMotionEnabled }
     /// Both halves are outside.
     var full: Double { zone.width * 1.12 }
@@ -57,21 +59,20 @@ final class Tear {
 
     private func away() {
         Buzz.hit(Theme.skin == .obsidian ? .rigid : .soft)
-        browser.bare = true
-        finish(at: full, in: 0.34, .easeIn(duration: 0.34)) {}
+        // The halves leave over the plain colour; only then the page takes the room, in one move.
+        finish(at: full, .easeIn(duration: 0.3)) { [self] in browser.bare = true }
     }
 
-    private func heal() { finish(at: 0, in: 0.3, .spring(duration: 0.3, bounce: 0.2)) {} }
+    private func heal() { finish(at: 0, .spring(duration: 0.3, bounce: 0.2)) {} }
 
-    private func finish(at end: Double, in seconds: Double, _ how: Animation, then: @escaping () -> Void) {
+    private func finish(at end: Double, _ how: Animation, then: @escaping () -> Void) {
         turn += 1
         let mine = turn
-        withAnimation(how) { gap = end }
-        Task {
-            try? await Task.sleep(for: .seconds(seconds))
+        withAnimation(how, completionCriteria: .logicallyComplete) { gap = end } completion: { [self] in
             guard mine == turn else { return }
-            on = false
+            // Together: the bar isn't to be seen again in between.
             then()
+            on = false
         }
     }
 
@@ -117,8 +118,8 @@ final class Tear {
         if coming, !on { wanted = yes; return }
         guard on else { if yes { browser.bare = false }; return }
         coming = false
-        guard yes else { return finish(at: full, in: 0.25, .easeIn(duration: 0.25)) { [self] in browser.bare = true } }
-        finish(at: 0, in: 0.26, .spring(duration: 0.3, bounce: 0.1)) { Buzz.hit(.light) }
+        guard yes else { return finish(at: full, .easeIn(duration: 0.25)) { [self] in browser.bare = true } }
+        finish(at: 0, .spring(duration: 0.3, bounce: 0.1)) { Buzz.hit(.light) }
     }
     func back() { if call() { wanted = true } else { withAnimation(.easeOut(duration: 0.25)) { browser.bare = false } } }
 
@@ -150,6 +151,7 @@ struct Torn: View {
             .frame(width: size.width, height: size.height, alignment: .topLeading)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+            .transition(.identity)
         }
     }
 

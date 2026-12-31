@@ -402,6 +402,9 @@ extension Demo {
             }
             func go(_ s: String, _ seconds: Double) async { open(s); await wait(4); for _ in 0..<20 where browser.tab?.loading == true { await wait(1) }; await wait(seconds) }
             let tools = "const D=document,Q=s=>D.querySelector(s),R=s=>{const e=typeof s==='string'?Q(s):s;if(!e)return null;const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom].map(Math.round)},H=D.documentElement;"
+            // How the page is built: names of its parts, where the large ones stand, and what YouTube
+            // itself says about whether the film may be played.
+            let built = tools + "const n={};for(const e of D.querySelectorAll('*'))if(e.localName.includes('-'))n[e.localName]=(n[e.localName]||0)+1;const big=[];for(const e of D.querySelectorAll('body *')){const r=e.getBoundingClientRect();if(r.width*r.height>innerWidth*innerHeight*.12&&r.top<innerHeight&&r.bottom>0&&big.length<46)big.push(e.localName+(e.id?'#'+e.id:'')+(typeof e.className==='string'&&e.className?'.'+e.className.trim().split(/\\s+/).slice(0,2).join('.'):'')+' '+[r.left,r.top,r.right,r.bottom].map(Math.round))}const p=window.ytInitialPlayerResponse?.playabilityStatus;return {at:location.pathname,ready:D.readyState,letters:D.body.innerText.length,play:p?.status,why:(p?.reason||'').slice(0,60),error:[...D.querySelectorAll('#error-screen,ytd-player-error-message-renderer,yt-player-error-message-renderer')].map(e=>e.localName+' '+e.offsetHeight),videos:[...D.querySelectorAll('video')].map(v=>[R(v),v.readyState,v.paused,Math.round(v.currentTime)]),tags:Object.entries(n).sort((a,b)=>b[1]-a[1]).slice(0,60).map(x=>x.join(' ')).join(', '),big}"
             await go("https://www.youtube.com/results?search_query=nature", 6)
             tell("list " + (await ask(tools + "return {at:location.pathname,size:[innerWidth,innerHeight],row:H.getAttribute('data-tsugi-row'),one:H.hasAttribute('data-tsugi-onerow'),head:R('ytd-masthead'),center:Q('ytd-masthead #center')&&getComputedStyle(Q('ytd-masthead #center')).display,chips:D.querySelectorAll('yt-chip-cloud-chip-renderer').length,cloud:R('[data-tsugi-chips]'),find:!!Q('.tsugi-find'),first:R('ytd-video-renderer'),films:D.querySelectorAll('ytd-video-renderer a[href*=\"/watch\"]').length,text:D.body.innerText.length}")))
             let way = await ask(tools + "const a=[...D.querySelectorAll('ytd-video-renderer a#thumbnail,ytd-video-renderer a[href*=\"/watch\"]')].find(a=>a.href);return a?new URL(a.href).searchParams.get('v'):''")
@@ -409,6 +412,8 @@ extension Demo {
             if id.wholeMatch(of: #/[\w-]{11}/#) != nil {
                 await go("https://www.youtube.com/watch?v=" + id, 8)
                 let film = tools + "const v=Q('#movie_player video');return {film:H.getAttribute('data-tsugi-film'),head:Q('ytd-masthead')&&getComputedStyle(Q('ytd-masthead')).display,size:[innerWidth,innerHeight],player:R('#movie_player'),title:R('ytd-watch-metadata h1'),right:R('#secondary'),door:!!Q('.tsugi-door'),time:v&&v.currentTime,ready:v&&v.readyState,paused:v&&v.paused,ad:!!Q('.ad-showing')}"
+                for _ in 0..<12 { if await ask("return !!document.querySelector('#movie_player video')") == "true" { break }; await wait(2) }
+                tell("film built " + (await ask(built)))
                 tell("film " + (await ask(film))); await wait(4); tell("film again " + (await ask(film)))
                 _ = await ask("tsugiTalk('talk')", .tsugi); await wait(9)
                 tell("talk " + (await ask(tools + "const s=Q('#secondary')?.getBoundingClientRect(),t=[...D.querySelectorAll('ytd-comment-thread-renderer')],seen=s?[.15,.4,.7,.9].map(k=>!!D.elementFromPoint(s.left+s.width/2,s.top+(innerHeight-s.top)*k)?.closest('ytd-comments')):[];return {open:Q('[data-tsugi-talk]')?.getAttribute('data-tsugi-talk'),threads:t.length,box:R('ytd-comments'),first:R(t[0]),seen,right:R('#secondary'),player:R('#movie_player')}")))
@@ -416,6 +421,8 @@ extension Demo {
                 tell("about " + (await ask(tools + "const s=Q('#secondary')?.getBoundingClientRect();return {box:R('[data-tsugi-talk=open]'),name:Q('[data-tsugi-talk=open]')?.id,letters:Q('[data-tsugi-talk=open]')?.innerText.length,seen:s?[.1,.2].map(k=>!!D.elementFromPoint(s.left+s.width/2,s.top+(innerHeight-s.top)*k)?.closest('#description')):[]}")))
             } else { tell("film: none in the list") }
             await go("https://www.youtube.com/shorts", 6)
+            for _ in 0..<12 { if await ask("return !!document.querySelector('ytd-shorts video,ytm-shorts-player video,#shorts-player video')") == "true" { break }; await wait(2) }
+            tell("short built " + (await ask(built)))
             let short = tools + "const all=[...D.querySelectorAll('ytd-shorts ytd-reel-video-renderer,ytd-shorts .reel-video-in-sequence-new')].map(e=>[Math.round(e.getBoundingClientRect().top),Math.round(e.getBoundingClientRect().height)]).slice(0,5),v=[...D.querySelectorAll('ytd-shorts video')].find(v=>v.offsetHeight>100),b=Q('ytd-shorts #actions,ytd-shorts reel-action-bar-view-model');return {at:location.pathname,film:H.getAttribute('data-tsugi-film'),head:Q('ytd-masthead')&&getComputedStyle(Q('ytd-masthead')).display,size:[innerWidth,innerHeight],all,video:v&&R(v),time:v&&v.currentTime,paused:v&&v.paused,back:!!Q('.tsugi-back'),buttons:b&&R(b),zoom:Q('ytd-shorts')?.style.zoom,scale:Q('ytd-shorts')?.style.scale}"
             tell("short " + (await ask(short)))
             browser.beside(URL(string: stone)!); await wait(4)
@@ -425,6 +432,20 @@ extension Demo {
             for i in 0..<14 { if var p = browser.panes { p.pull(.upright, to: CGPoint(x: w.width * (i % 2 == 0 ? 0.33 : 0.64), y: 300), in: w); browser.pull(p) }; await wait(i < 8 ? 0.4 : 1.2) }
             await wait(2); tell("short, pulled " + (await ask(short)))
             if let t = browser.tab { browser.alone(t) }; await wait(3); tell("short, alone " + (await ask(short)))
+            // Without the shield: is a film missing because of it?
+            if id.count == 11 {
+                Memory.shared.change("youtube.com") { $0.level = .off }
+                await go("https://www.youtube.com/watch?v=" + id, 12); tell("film, no shield " + (await ask(built)))
+                Memory.shared.change("youtube.com") { $0.level = nil }
+            }
+            // Three at once, as they stood when pictures were missing.
+            await go("https://www.google.com/search?q=mountain", 3)
+            browser.beside(URL(string: "https://en.wikipedia.org/wiki/Mountain")!); await wait(5)
+            browser.beside(URL(string: "https://www.youtube.com/results?search_query=mountain")!); await wait(12)
+            for t in browser.seen {
+                let got = try? await t.web?.evaluateJavaScript("(()=>{const a=[...document.images].filter(i=>i.getBoundingClientRect().top<innerHeight&&i.offsetWidth>4);return JSON.stringify([location.hostname,innerWidth,document.documentElement.scrollWidth,a.length,a.filter(i=>i.complete&&!i.naturalWidth).length,document.body.innerText.length])})()")
+                tell("three \(got ?? "no answer") pane \(t.stand?.bounds.size ?? .zero) roof \(t.roof.map { "\($0.color.shine) \($0.bright) \($0.solid)" } ?? "none")")
+            }
             tell("OK notes " + Diary.shared.text.replacingOccurrences(of: "\n", with: " / "))
             try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/real.txt", atomically: true, encoding: .utf8)
         case "long":

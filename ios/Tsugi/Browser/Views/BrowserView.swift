@@ -36,7 +36,7 @@ struct BrowserView: View {
                         Bar(panel: $panel, typing: $typing, text: $text, falling: $falling, width: space.size.width, tabs: side.width == 0)
                             .environment(\.colorScheme, browser.above ?? Look.shared.scheme)
                             .environment(\.crowned, browser.above != nil)
-                            .opacity(Tear.shared.on ? 0 : 1)
+                            .opacity(Tear.shared.on ? 0 : 1).animation(nil, value: Tear.shared.on)
                             .onGeometryChange(for: Double.self, of: { $0.size.height }) { ledge = $0 }
                             .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { Tear.shared.zone = CGRect(x: 0, y: 0, width: $0.width, height: $0.maxY) }
                             .transition(.asymmetric(insertion: Tear.shared.quiet ? .identity : .opacity.combined(with: .offset(y: -10)), removal: .identity))
@@ -77,8 +77,9 @@ struct BrowserView: View {
                 if let w = Hand.shared.wanted { HandOver(wanted: w, flat: flat).id(w.id) }
             }
             .animation(.spring(duration: 0.42, bounce: 0.14), value: browser.overview)
-            .animation(.spring(duration: 0.4), value: browser.bare)
+            .animation(Tear.shared.sudden ? nil : .spring(duration: 0.4), value: browser.bare)
             .animation(.spring(duration: 0.35), value: browser.shown.count > 1)
+            .transaction(value: browser.bare) { if Tear.shared.sudden { $0.disablesAnimations = true; $0.animation = nil } }
             .onChange(of: flat, initial: true) { sideways = flat }
         }
         .ignoresSafeArea(.keyboard)
