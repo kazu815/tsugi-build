@@ -868,11 +868,14 @@ extension Tab {
 
     /// At the top of a page there is nothing of it behind the bar yet: its upper edge goes on there.
     /// What stands at the page's upper edge: 1 for a row of its own that stays there, 2 for a picture
-    /// or a film, 0 for anything else, and the page's ground.
+    /// or a film, 0 for anything else, and the page's ground. After its place behind the bar has changed
+    /// WebKit tells of such a row as standing higher by that much, until the page is laid out again.
     private static let edge = """
         (()=>{let n=0,m=0;for(const k of [.06,.3,.5,.7,.94]){const f=document.elementFromPoint(innerWidth*k,2);if(!f)continue;
         if(f.closest('video,img,canvas,iframe,picture,.html5-video-player')||f.querySelector?.(':scope>video,:scope>img'))m++;
         for(let e=f;e;e=e.parentElement??e.getRootNode().host){const p=getComputedStyle(e).position;if(p==='fixed'||p==='sticky'&&scrollY>2&&e.getBoundingClientRect().top<3){const r=e.getBoundingClientRect();if(r.height<innerHeight*.6&&r.width>innerWidth*.5)n++;break}}}
+        if(n<3&&scrollY>2)for(const e of [...document.querySelectorAll('header,nav,[role=banner],body>*,body>*>*')].slice(0,160)){const s=getComputedStyle(e);if(s.position!=='fixed'&&s.position!=='sticky'||s.visibility==='hidden'||+s.opacity<.1)continue;
+        const r=e.getBoundingClientRect(),t=s.transform==='none'?0:new DOMMatrix(s.transform).f;if(r.top<-4&&r.top>-LIFT-6&&t>-4&&!(parseFloat(s.top)<-4)&&r.height>20&&r.height<innerHeight*.6&&r.width>innerWidth*.5){n=3;break}}
         let c=null;for(const e of [document.body,document.documentElement,document.querySelector('ytd-app')]){const v=e&&getComputedStyle(e).backgroundColor.match(/[\\d.]+/g)?.map(Number);if(v&&(v.length<4||v[3]>.9)){c=v;if(e!==document.body||c)break}}
         const y=document.querySelector('ytd-app');if(y){const d=document.documentElement.hasAttribute('dark');c=d?[15,15,15]:[255,255,255]}
         c??=getComputedStyle(document.documentElement).colorScheme.includes('dark')&&matchMedia('(prefers-color-scheme: dark)').matches?[18,18,18]:[255,255,255];
@@ -881,7 +884,7 @@ extension Tab {
     private func taste(again: Bool = false) async {
         let lift = lift * grain
         guard let web, lift > 0, web.window != nil, web.url != nil, web.bounds.width > 20, web.bounds.height > lift + 40 else { return }
-        let said = await within(0.4) { (try? await web.evaluateJavaScript(Self.edge, in: nil, contentWorld: .tsugi)) as? [NSNumber] }
+        let said = await within(0.4) { (try? await web.evaluateJavaScript(Self.edge.replacingOccurrences(of: "LIFT", with: "\(Int(lift))"), in: nil, contentWorld: .tsugi)) as? [NSNumber] }
         // A page that is busy keeps the colour it has until it answers, and so does one whose row is
         // just on its way to another place: it is asked once more.
         guard self.web === web, said != nil || roof == nil else { return }

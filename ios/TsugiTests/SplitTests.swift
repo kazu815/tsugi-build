@@ -43,8 +43,18 @@ final class SplitTests: XCTestCase {
     /// What was mended after 2.1, picture by picture.
     func test9Mended() throws { try measured("mend", 20, "mend", 300) }
 
+    func testARowThatStays() throws {
+        let file = URL(filePath: "/tmp/tsugi-shots/head.txt")
+        try? FileManager.default.removeItem(at: file)
+        let app = start("head")
+        sleep(9)
+        for _ in 0..<3 { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))); sleep(3) }
+        for _ in 0..<60 where !FileManager.default.fileExists(atPath: file.path) { sleep(2) }
+        print(try String(contentsOf: file, encoding: .utf8))
+    }
+
     /// YouTube itself, in numbers. What it says is read by a person; here it only has to get through.
-    func testRealSites() throws { try measured("real", 5, "real", 320) }
+    func testRealSites() throws { try measured("real", 5, "real", 400) }
 
     private func measured(_ show: String, _ least: Int, _ name: String = "panes", _ turns: Int = 130) throws {
         let file = URL(filePath: "/tmp/tsugi-shots/\(name).txt")

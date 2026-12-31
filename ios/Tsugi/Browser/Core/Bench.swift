@@ -403,6 +403,17 @@ extension Demo {
             }
             func go(_ s: String, _ seconds: Double) async { open(s); await wait(4); for _ in 0..<20 where browser.tab?.loading == true { await wait(1) }; await wait(seconds) }
             let tools = "const D=document,Q=s=>D.querySelector(s),R=s=>{const e=typeof s==='string'?Q(s):s;if(!e)return null;const r=e.getBoundingClientRect();return [r.left,r.top,r.right,r.bottom].map(Math.round)},H=D.documentElement;"
+            // Shorts first, in three ways: as always, without the shield, without YouTube's new clothes.
+            for way in ["as always", "no shield", "no clothes"] {
+                if way == "no shield" { Memory.shared.change("youtube.com") { $0.level = .off } }
+                if way == "no clothes" { UserDefaults.standard.set(false, forKey: Wish.tube) }
+                for t in browser.tabs.dropFirst() { browser.close(t) }
+                browser.open(URL(string: "https://www.youtube.com/shorts")!)
+                for _ in 0..<14 { await wait(2); if await ask("return !!document.querySelector('ytd-shorts video')") == "true" { break } }
+                tell("shorts \(way) " + (await ask("const D=document;let raw='';try{raw=await(await fetch(location.href)).text()}catch(e){raw='fetch '+e}const js=performance.getEntriesByType('resource').filter(e=>e.initiatorType==='script');return {at:location.pathname,state:D.readyState,here:D.documentElement.outerHTML.length,app:!!D.querySelector('ytd-app'),raw:raw.length,rawApp:raw.includes('<ytd-app'),rawEnd:raw.trimEnd().endsWith('</html>'),status:performance.getEntriesByType('navigation')[0]?.responseStatus,scripts:js.map(e=>[e.name.split('/').pop().slice(0,24),Math.round(e.duration),e.decodedBodySize]).slice(0,14),video:D.querySelectorAll('video').length,masthead:!!D.querySelector('ytd-masthead'),shorts:!!D.querySelector('ytd-shorts'),reels:D.querySelectorAll('ytd-reel-video-renderer').length,tags:[...new Set([...D.querySelectorAll('ytd-shorts *')].map(e=>e.localName).filter(n=>n.includes('-')))].slice(0,40)}")))
+                Memory.shared.change("youtube.com") { $0.level = nil }
+                UserDefaults.standard.removeObject(forKey: Wish.tube)
+            }
             // How the page is built: names of its parts, where the large ones stand, and what YouTube
             // itself says about whether the film may be played.
             let built = tools + "const n={};for(const e of D.querySelectorAll('*'))if(e.localName.includes('-'))n[e.localName]=(n[e.localName]||0)+1;const big=[];for(const e of D.querySelectorAll('body *')){const r=e.getBoundingClientRect();if(r.width*r.height>innerWidth*innerHeight*.12&&r.top<innerHeight&&r.bottom>0&&big.length<46)big.push(e.localName+(e.id?'#'+e.id:'')+(typeof e.className==='string'&&e.className?'.'+e.className.trim().split(/\\s+/).slice(0,2).join('.'):'')+' '+[r.left,r.top,r.right,r.bottom].map(Math.round))}const p=window.ytInitialPlayerResponse?.playabilityStatus;return {at:location.pathname,ready:D.readyState,letters:D.body.innerText.length,play:p?.status,why:(p?.reason||'').slice(0,60),error:[...D.querySelectorAll('#error-screen,ytd-player-error-message-renderer,yt-player-error-message-renderer')].map(e=>e.localName+' '+e.offsetHeight),videos:[...D.querySelectorAll('video')].map(v=>[R(v),v.readyState,v.paused,Math.round(v.currentTime)]),tags:Object.entries(n).sort((a,b)=>b[1]-a[1]).slice(0,60).map(x=>x.join(' ')).join(', '),big}"
@@ -449,6 +460,16 @@ extension Demo {
             }
             tell("OK notes " + Diary.shared.text.replacingOccurrences(of: "\n", with: " / "))
             try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/real.txt", atomically: true, encoding: .utf8)
+        case "head":
+            // A real finger scrolls: does a row that stays really stand where it is seen, also for a tap?
+            open(own + "/head"); await wait(6)
+            var said: [String] = []
+            for _ in 0..<40 {
+                let got = try? await browser.tab?.web?.evaluateJavaScript("(()=>{const r=document.querySelector('header').getBoundingClientRect();return [Math.round(scrollY),Math.round(r.top),document.elementFromPoint(innerWidth/2,26)?.localName,document.elementFromPoint(innerWidth/2,80)?.localName].join()})()")
+                said.append("\(got ?? "none") \(browser.tab?.roof.map { "\($0.solid) \(Int($0.color.shine * 100))" } ?? "")")
+                await wait(0.6)
+            }
+            try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/head.txt", atomically: true, encoding: .utf8)
         case "long":
             // A film for minutes, with Tsugi left and brought back by the test: does it go on, does
             // the main thread, does the page?
