@@ -133,7 +133,7 @@ final class Bed {
         // The page must have exactly the film's size and show it from its corner. Coming out of a
         // pane it kept the pane's sheet, its magnification or the room for the bar now and then, and
         // half of the film lay outside.
-        if let web = tab.web, let film = web.superview, tab.stand === plate, tab.stage?.isMainFrame != false, tab.sheet.width > 0 {
+        if let web = tab.web, let film = web.superview, tab.stand === plate, tab.sheet.width > 0 {
             let v = tab.sheet
             if max(abs(v.width - film.bounds.width), abs(v.height - film.bounds.height)) > 3 {
                 misses += 1

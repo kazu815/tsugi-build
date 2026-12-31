@@ -57,7 +57,7 @@ struct HandOver: View {
             }
         }
         .fullScreenCover(isPresented: $camera) {
-            Camera { file in
+            Shutter { file in
                 camera = false
                 if let file { Hand.shared.give([file]) }
             }
@@ -103,7 +103,7 @@ struct HandOver: View {
     }
 }
 
-private struct Camera: UIViewControllerRepresentable {
+private struct Shutter: UIViewControllerRepresentable {
     var done: (URL?) -> Void
 
     final class Eyes: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {

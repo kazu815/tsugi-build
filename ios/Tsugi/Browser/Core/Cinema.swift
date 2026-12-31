@@ -25,9 +25,16 @@ final class Cinema {
     @ObservationIgnored private weak var tab: Tab?
     @ObservationIgnored private weak var from: PageHost.Stand?
     @ObservationIgnored private weak var web: PageView?
-    @ObservationIgnored private let clip = UIView(), night = UIView(), pane = UIView()
-    @ObservationIgnored private var still: UIView?, hole: UIView?, list: UIImageView?, front: UIView?
-    @ObservationIgnored private var film = CGRect.zero, start = CGRect.zero, shape = 16.0 / 9
+    @ObservationIgnored private let clip = UIView()
+    @ObservationIgnored private let night = UIView()
+    @ObservationIgnored private let pane = UIView()
+    @ObservationIgnored private var still: UIView?
+    @ObservationIgnored private var hole: UIView?
+    @ObservationIgnored private var list: UIImageView?
+    @ObservationIgnored private var front: UIView?
+    @ObservationIgnored private var film = CGRect.zero
+    @ObservationIgnored private var start = CGRect.zero
+    @ObservationIgnored private var shape = 16.0 / 9
     @ObservationIgnored private var way = Way.grow
     @ObservationIgnored private var part = 0.0
     @ObservationIgnored private var run: UIViewPropertyAnimator?

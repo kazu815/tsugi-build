@@ -51,6 +51,15 @@
         [data-tsugi-menu] :is(.ytp-settings-menu,.ytp-popup.ytp-settings-menu){opacity:0!important;pointer-events:none!important}
         [data-tsugi-cols] ytd-rich-grid-renderer{--ytd-rich-grid-items-per-row:var(--tsugi-cols)!important;--ytd-rich-grid-item-margin:12px!important;--ytd-rich-grid-item-max-width:none!important}
         [data-tsugi-film] #masthead-container,[data-tsugi-film] ytd-masthead{display:none!important}
+        [data-tsugi-foot] ytd-mini-guide-renderer,[data-tsugi-foot] #guide[persistent]{display:none!important}
+        [data-tsugi-foot] ytd-page-manager{margin-left:0!important;padding-bottom:64px!important}
+        [data-tsugi-foot] ytd-app{--ytd-mini-guide-width:0px!important;--ytd-persistent-guide-width:0px!important}
+        [data-tsugi-foot]:not([data-tsugi-foot="you"]) ytd-masthead #guide-button{display:none!important}
+        [data-tsugi-foot] ytd-rich-grid-renderer{--ytd-rich-grid-gutter-margin:16px!important}
+        [data-tsugi-foot] :is(ytd-rich-shelf-renderer[is-shorts],ytd-rich-shelf-renderer:has(ytm-shorts-lockup-view-model)) #contents{--ytd-rich-grid-items-per-row:var(--tsugi-shorts,6)!important;--ytd-rich-grid-slim-items-per-row:var(--tsugi-shorts,6)!important}
+        [data-tsugi-foot] ytd-rich-shelf-renderer .shortsLockupViewModelHost{position:relative!important}
+        [data-tsugi-foot] ytd-rich-shelf-renderer .shortsLockupViewModelHostOutsideMetadata{position:absolute!important;left:0!important;right:0!important;bottom:0!important;margin:0!important;padding:34px 10px 10px!important;box-sizing:border-box!important;border-radius:0 0 12px 12px!important;background:linear-gradient(#0000,#000b)!important;pointer-events:none!important}
+        [data-tsugi-foot] ytd-rich-shelf-renderer .shortsLockupViewModelHostOutsideMetadata :is(h3,a,span,div){color:#fff!important}
         [data-tsugi-glass] :is(#masthead-container,ytd-masthead,ytd-masthead #background,ytd-masthead>#container){background:none!important;box-shadow:none!important;border-color:#0000!important}
         [data-tsugi-glass] :is(#frosted-glass,ytd-app #frosted-glass){display:none!important}
         [data-tsugi-glass] #masthead-container::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:#fffffff0}
@@ -1203,7 +1212,7 @@
         const m = corner && !grab && mini();
         if (!m) return;
         const r = m.getBoundingClientRect(), [x, y] = offset(m), left = r.left - x, top = r.top - y;
-        const to = [(corner[0] ? innerWidth - 16 - r.width : 16) - left, (corner[1] ? innerHeight - 16 - r.height : roofOf() + 12) - top];
+        const to = [(corner[0] ? innerWidth - 16 - r.width : 16) - left, (corner[1] ? innerHeight - 16 - footHigh() - r.height : roofOf() + 12) - top];
         if (Math.abs(to[0] - x) > 1 || Math.abs(to[1] - y) > 1) shift(m, ...to, ms);
     };
     // On the small film lie two buttons that stay, and a thin red line. Everything else of it opens
@@ -1804,7 +1813,10 @@
     let paned = false;
     // In a pane of its own width YouTube's front page gets as many columns as have room.
     const columns = () => {
-        const d = document.documentElement, n = paned ? String(Math.max(1, Math.min(4, Math.floor(innerWidth / 270)))) : null;
+        // On the whole width three, as in the app; in a narrow place as many as can still be read.
+        const d = document.documentElement, n = String(innerWidth >= 900 ? Math.min(4, Math.floor(innerWidth / 380)) : Math.max(1, Math.floor(innerWidth / 270)));
+        const k = String(Math.max(2, Math.min(7, Math.round(innerWidth / 196))));
+        if (d.style.getPropertyValue('--tsugi-shorts') !== k) d.style.setProperty('--tsugi-shorts', k);
         if (d.getAttribute('data-tsugi-cols') === n) return;
         if (n) { d.setAttribute('data-tsugi-cols', n); d.style.setProperty('--tsugi-cols', n); } else { d.removeAttribute('data-tsugi-cols'); d.style.removeProperty('--tsugi-cols'); }
     };
@@ -1897,9 +1909,71 @@
         },
     };
 
+    // ---- The menu below, where the app has it ----
+
+    const PLACES = [
+        ['ホーム', '/', 'M12 3.2 3 10.6V21h6.5v-6.2h5V21H21V10.6z'],
+        ['ショート', '/shorts/', 'M17.8 10.1l-1.3-.5 1.3-.7a4 4 0 0 0-3.7-7.1L6.2 5.9a4 4 0 0 0 .3 7.3l1.3.5-1.3.7a4 4 0 0 0 3.7 7.1l7.9-4.1a4 4 0 0 0-.3-7.3zM10 14.6V9.2l4.8 2.7z'],
+        ['登録チャンネル', '/feed/subscriptions', 'M18.5 7h-13V5.3h13zM16.5 2.5h-9v1.7h9zM21.5 9.2v11.3h-19V9.2zM15.6 14.9 10 11.8V18z'],
+        ['マイページ', '/feed/you', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 3.6a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4zm0 13a7.4 7.4 0 0 1-5.7-2.7c.9-1.7 3.1-2.5 5.7-2.5s4.8.8 5.7 2.5A7.4 7.4 0 0 1 12 19.6z'],
+    ];
+    let foot = null, footY = 0;
+    const footHigh = () => foot && foot.on ? 56 : 0;
+    const footAt = () => { const p = location.pathname; return p === '/' ? 0 : /^\/shorts/.test(p) ? 1 : p === '/feed/subscriptions' ? 2 : /^\/(feed\/(you|library|history|playlists)|playlist)/.test(p) ? 3 : -1; };
+    const footShow = yes => { if (!foot || foot.shown === yes) return; foot.shown = yes; foot.bar.classList.toggle('off', !yes); };
+    const footing = () => {
+        const root = document.documentElement, at = footAt();
+        // Not where a film has the page to itself, and not over a window of YouTube's.
+        const want = !!document.querySelector('ytd-app') && !on() && !dock && !root.hasAttribute('data-tsugi-film') && at !== 1 && !document.fullscreenElement;
+        if (!want) { if (foot?.on) { foot.on = false; foot.host.style.display = 'none'; root.removeAttribute('data-tsugi-foot'); } return; }
+        if (!foot) {
+            const host = el('div'), tree = host.attachShadow({ mode: 'closed' }), look = new CSSStyleSheet(), bar = el('nav');
+            look.replaceSync(`:host{all:initial;position:fixed;left:0;right:0;bottom:0;z-index:2015;pointer-events:none}
+                nav{position:relative;display:flex;height:52px;pointer-events:auto;color:var(--fg);transition:transform .24s cubic-bezier(.2,.8,.3,1);font:500 10px/1.1 -apple-system,system-ui,sans-serif}
+                nav.off{transform:translateY(calc(100% + 40px))}
+                nav::before{content:"";position:absolute;inset:0 0 -40px;background:var(--bg);opacity:.96}
+                @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){nav::before{opacity:1;background:color-mix(in srgb,var(--bg) 58%,#0000);-webkit-backdrop-filter:blur(26px) saturate(1.8);backdrop-filter:blur(26px) saturate(1.8)}}
+                button{all:unset;position:relative;flex:1 1 0;min-width:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;-webkit-tap-highlight-color:#0000;opacity:.78;white-space:nowrap}
+                button.at{opacity:1;font-weight:700}button:active{transform:scale(.94)}
+                svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;pointer-events:none}.at svg{fill:currentColor;stroke:none}
+                button.new::after{content:"";position:absolute;top:7px;left:calc(50% + 9px);width:7px;height:7px;border-radius:50%;background:#f03}`);
+            tree.adoptedStyleSheets = [look];
+            const keys = PLACES.map(([name, way, path], i) => {
+                const b = el('button', '', icon(path), el('span', '', name));
+                b.setAttribute('aria-label', name);
+                b.addEventListener('click', e => { if (!(e.isTrusted || e.bench)) return; e.preventDefault(); e.stopPropagation(); footGo(i, way); });
+                return b;
+            });
+            bar.append(...keys); tree.append(bar);
+            host.className = 'tsugi-foot';
+            foot = { host, bar, keys, on: false, shown: true };
+        }
+        if (!foot.host.isConnected) root.append(foot.host);
+        if (!foot.on) { foot.on = true; foot.host.style.display = ''; footY = scrollY; footShow(true); setTimeout(() => keep(200)); }
+        tint(foot.host);
+        const v = at === 3 ? 'you' : 'on';
+        if (root.getAttribute('data-tsugi-foot') !== v) root.setAttribute('data-tsugi-foot', v);
+        const fresh = !!document.querySelector('ytd-guide-entry-renderer[line-end-style="dot"],ytd-guide-entry-renderer #newness-dot:not([hidden])');
+        foot.keys.forEach((b, i) => { b.classList.toggle('at', i === at); b.classList.toggle('new', i === 2 && fresh && at !== 2); });
+    };
+    const footGo = (i, way) => {
+        // Where one already is: to the top.
+        if (footAt() === i && scrollY > 40) return scrollTo({ top: 0, behavior: 'smooth' });
+        const same = a => a.origin === location.origin && (a.pathname === way || a.pathname + '/' === way);
+        const a = [...document.querySelectorAll('ytd-mini-guide-entry-renderer a[href],ytd-guide-entry-renderer a[href]')].find(same);
+        if (a) a.click(); else location.assign(way);
+    };
+    addEventListener('scroll', e => {
+        if (!foot?.on || e.target !== document) return;
+        const y = scrollY;
+        if (y < 40) { footY = y; return footShow(true); }
+        if (foot.shown ? y < footY : y > footY) footY = y;
+        if (foot.shown && y - footY > 24) { footShow(false); footY = y; } else if (!foot.shown && footY - y > 16) { footShow(true); footY = y; }
+    }, { capture: true, passive: true });
+
     let due = 0;
     let moved = -1e9, spent = 0;
-    const all = () => { const t = performance.now(); settle(); bare(); row(); maker(); divide(); shorts(); small(); keep(0); areas(); spent = performance.now() - t; };
+    const all = () => { const t = performance.now(); columns(); footing(); settle(); bare(); row(); maker(); divide(); shorts(); small(); keep(0); areas(); spent = performance.now() - t; };
     // Nothing of it while a finger moves the page, and less often where it takes longer.
     const soon = () => { due ||= setInterval(() => { if (performance.now() - moved < 200) return; clearInterval(due); due = 0; all(); }, Math.max(200, spent * 40)); };
     addEventListener('scroll', () => { moved = performance.now(); }, { capture: true, passive: true });

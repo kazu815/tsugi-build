@@ -84,7 +84,7 @@ final class Shield {
 
     /// Raised whenever Tsugi turns the lists into rules differently. Rules that an older Tsugi made
     /// from newer lists give way to those that came with this one.
-    nonisolated private static let form = 2
+    nonisolated static let form = 2
     nonisolated private static var fit: Bool { (try? String(contentsOf: own.appending(path: "form.txt"), encoding: .utf8)) == "\(form)" }
 
     nonisolated private static func stamp(_ folder: URL) -> Int {
@@ -238,7 +238,7 @@ private enum Renewal {
             for l in lists { try? files.removeItem(at: folder.appending(path: l.file)) }
         }.value
         try "\(Int(Date.now.timeIntervalSince1970))".write(to: folder.appending(path: "stamp.txt"), atomically: true, encoding: .utf8)
-        try "\(form)".write(to: folder.appending(path: "form.txt"), atomically: true, encoding: .utf8)
+        try "\(Shield.form)".write(to: folder.appending(path: "form.txt"), atomically: true, encoding: .utf8)
         return folder
     }
 

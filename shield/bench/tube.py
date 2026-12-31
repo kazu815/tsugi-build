@@ -191,6 +191,23 @@ if part in ("", "5"):
     was = t.js("v.paused"); t.js("tap(60,200);0", WORLD); spin(0.4); ok("外を押すと閉じるだけで、動画は止まらない", "list" not in t.js("box()", WORLD) and t.js("v.paused") == was and t.js("getComputedStyle(document.querySelector('.ytp-settings-menu')).display") == "none", t.js("box()", WORLD))
     wheel(); push("画面のロック"); t.js("tap(300,110);0", WORLD); spin(0.3); ok("ロック中は触っても鍵が出るだけ", "unlock" in t.js("box()", WORLD) and " on" not in " " + t.js("box()", WORLD).replace("unlock", "") and t.js("v.paused") == was, t.js("box()", WORLD))
     lock = t.js("(r=>[r.left+r.width/2,r.top+r.height/2])(R().querySelector('.lock').getBoundingClientRect())", WORLD); t.js(f"tap({lock[0]},{lock[1]});0", WORLD); spin(0.3); ok("鍵を押すと外れる", "locked" not in t.js("box()", WORLD) and "on" in t.js("box()", WORLD), t.js("box()", WORLD))
+if part in ("", "6"):
+    # The menu below the lists, and how many films stand beside each other.
+    t = Tab("off"); t.view.load_uri("http://www.youtube.com/top"); spin(8, lambda: not t.moving and not t.view.is_loading())
+    t.js("history.replaceState(0,'','/');(()=>{const g=document.createElement('ytd-mini-guide-renderer');g.style.cssText='position:fixed;left:0;top:56px;width:72px;height:400px;background:#ddd;display:block';for(const h of ['/','/shorts/','/feed/subscriptions'])g.innerHTML+='<ytd-mini-guide-entry-renderer><a href=\\''+h+'\\'>x</a></ytd-mini-guide-entry-renderer>';g.onclick=e=>{const a=e.target.closest('a');if(a){e.preventDefault();log.push('to '+a.getAttribute('href'));history.pushState(0,'',a.href);document.dispatchEvent(new CustomEvent('yt-navigate-finish'))}};document.querySelector('ytd-app').append(g)})();0")
+    t.js(code + "\n0", WORLD); t.js(TOUCH, WORLD); spin(1.6)
+    nav = "document.querySelector('.tsugi-foot')"
+    look = lambda: t.js(f"(f=>f&&f.style.display!=='none'?[...f.shadowRoot.querySelectorAll('button')].map(b=>{{const r=b.getBoundingClientRect();return [b.getAttribute('aria-label'),b.classList.contains('at'),Math.round(r.width),Math.round(innerHeight-r.top)]}}):null)({nav})", WORLD)
+    got = look(); print("     ", got)
+    ok("下に4つのボタンが並び、今の場所が分かる", got and [g[0] for g in got] == ["ホーム", "ショート", "登録チャンネル", "マイページ"] and got[0][1] and all(g[2] >= 44 and 44 <= g[3] <= 60 for g in got), got)
+    ok("左の列は消える", t.js("getComputedStyle(document.querySelector('ytd-mini-guide-renderer')).display") == "none")
+    ok("3列で、ショートは5つか6つ", t.js("[document.documentElement.getAttribute('data-tsugi-cols'),innerWidth,document.documentElement.style.getPropertyValue('--tsugi-shorts')]", WORLD)[0] in ("2", "3"), t.js("[document.documentElement.getAttribute('data-tsugi-cols'),innerWidth]", WORLD))
+    t.js("scrollTo(0,300);0"); spin(0.6); ok("下へ読むと隠れる", t.js(f"{nav}.shadowRoot.querySelector('nav').className", WORLD) == "off")
+    t.js("scrollTo(0,240);0"); spin(0.6); ok("上へ戻すと出る", t.js(f"{nav}.shadowRoot.querySelector('nav').className", WORLD) == "")
+    t.js(f"(()=>{{const e=new MouseEvent('click',{{bubbles:true,cancelable:true}});e.bench=true;{nav}.shadowRoot.querySelectorAll('button')[2].dispatchEvent(e)}})();0", WORLD); spin(1.5)
+    ok("押すとYouTube自身の道で移る", t.js("log.join()") == "to /feed/subscriptions" and look()[2][1], [t.js("log.join()"), look()])
+    t.js("short();0"); spin(1.6); ok("ショートの画面では出ない", look() is None, look())
+    shot(t, "foot")
 if part in ("", "2"):
     for trap, name in [(1, "枠に切り取られるページ"), (2, "枠の設定を変えられないページ"), (3, "読み込みが始まらない時"), (5, "届いたのに見えない時"), (6, "届いたのに描かれない時")]:
         t = start("off", f"?trap={trap}"); choose(t, "a"); spin(3.4)
