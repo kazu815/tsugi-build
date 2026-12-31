@@ -56,6 +56,7 @@ final class SplitTests: XCTestCase {
 
     /// Every width there can be, on real pages. A person reads the numbers.
     func testRatios() throws { try measured("ratio", 20, "ratio", 300) }
+    func testLate() throws { try measured("late", 10, "late", 110) }
     func testNarrow() throws { try measured("narrow", 20, "narrow", 180) }
     func testAwake() throws { try measured("awake", 3, "awake", 60) }
 
