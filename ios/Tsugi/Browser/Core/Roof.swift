@@ -6,6 +6,7 @@ import WebKit
 final class PageView: WKWebView {
     private(set) var lift = 0.0
     private var foot = 0.0
+    private var told = false
 
     /// Where a finger belongs to a film on the page, in parts of what is seen of the page. With
     /// `whole` the page stands still under it altogether; without, it only isn't pulled to be loaded anew.
@@ -34,14 +35,16 @@ final class PageView: WKWebView {
 
     /// What is on screen stays where it is.
     func lie(under new: Double, foot low: Double) {
-        guard new != lift || (new > 0 && low != foot) else { return }
+        guard new != lift || (new > 0 && (low != foot || !told)) else { return }
         let s = scrollView, y = s.contentOffset.y - (new - lift), i = UIEdgeInsets(top: new, left: 0, bottom: new > 0 ? low : 0, right: 0)
         (lift, foot) = (new, low)
         s.contentInsetAdjustmentBehavior = new > 0 ? .never : .always
         obscuredContentInsets = i
         // How high "the window" is for a page that asks: what can be seen of it, without the part
         // behind the bar. Otherwise what is as high as the window (a Short, a film) is cut off below.
-        if bounds.height > i.top + i.bottom + 40 { setMinimumViewportInset(i, maximumViewportInset: i) }
+        // A page that has no size yet is told once it has one.
+        told = bounds.height > i.top + i.bottom + 40
+        if told { setMinimumViewportInset(i, maximumViewportInset: i) }
         s.contentInset = i
         s.verticalScrollIndicatorInsets = i
         s.contentOffset.y = max(y, -new)
@@ -152,7 +155,7 @@ struct Crown: View {
 /// answer for the whole app, so the screen's own controller is asked to give this one.
 @MainActor
 enum ClockInk {
-    private static var style = UIStatusBarStyle.default
+    private(set) static var style = UIStatusBarStyle.default
     private static var taught: Set<ObjectIdentifier> = []
 
     static func follow(_ scheme: ColorScheme) {
