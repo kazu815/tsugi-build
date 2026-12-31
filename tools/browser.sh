@@ -35,6 +35,8 @@ if ! xcrun simctl list devices booted | grep -q "$udid"; then
   # The simulated iPad starts some hundred services at once, on three cores. What the Mac does
   # besides is put off, and services no test needs are ended, until things have calmed down.
   sudo mdutil -a -i off >/dev/null 2>&1; sudo launchctl bootout system/com.apple.softwareupdated 2>/dev/null
+  # What building leaves behind takes the memory the simulated iPad needs.
+  pkill -9 -x SWBBuildService; pkill -9 -x XCBBuildService; pkill -9 -f sourcekitd; pkill -9 -x swift-frontend
   say boot; t 30 xcrun simctl boot "$udid"
   for i in $(seq 30); do
     sleep 8
