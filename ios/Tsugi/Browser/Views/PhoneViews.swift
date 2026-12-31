@@ -64,7 +64,7 @@ struct PhoneBar: View {
                 if browser.secret { Color(hex: 0x3A1E66).opacity(0.35) }
             }
             .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom) }
-            .padding(.top, -10).padding(.bottom, -low)
+            .padding(.top, -10).padding(.bottom, -low).padding(.horizontal, -70)
             .allowsHitTesting(false).accessibilityHidden(true)
         }
     }

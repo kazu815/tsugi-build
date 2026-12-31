@@ -45,7 +45,8 @@ final class PageView: WKWebView {
     override var safeAreaInsets: UIEdgeInsets {
         var i = super.safeAreaInsets
         if lift > 0 || Phone.on { i.top = 0 }
-        if Phone.on, foot > 0 { i.bottom = 0 }
+        // What covers the lower edge there is said by `foot` alone; a film held sideways has all of it.
+        if Phone.on { i.bottom = 0 }
         return i
     }
 

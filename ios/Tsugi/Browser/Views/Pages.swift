@@ -193,6 +193,7 @@ struct Settings: View {
                 Toggle("いくつものタブの音を同時に鳴らす", isOn: $mix)
                 Toggle("音の出る自動再生を許す（新しいタブから）", isOn: $autoplay)
             }
+            if !Phone.on {
             section("寝ながらモード") {
                 Toggle("動画だけを合わせ、空いた所に関連動画を出す", isOn: $near).onChange(of: near) { Bed.shared.stop() }
                 Text(near ? "オフにすると、ページも検索もボタンも、ブラウザの画面全体が寝た向きに合います。" : "ブラウザの画面全体が寝た向きに合います。").font(.footnote).foregroundStyle(Theme.quiet)
@@ -201,9 +202,10 @@ struct Settings: View {
                 Stepper("傾きの強さ \(Bed.shared.strength)", value: Binding { Bed.shared.strength } set: { Bed.shared.strength = $0 }, in: 0...10)
                 Text("顔はこの\(Phone.word)の中だけで読みます。カメラの映像は、保存も送信もしません。").font(.footnote).foregroundStyle(Theme.quiet)
             }
+            }
             section("表示") {
                 Toggle("ダイナミックタブバー（サイトの色をバーの後ろまで広げる）", isOn: $dynamic)
-                Toggle("タブを左に縦に並べる", isOn: $side)
+                if !Phone.on { Toggle("タブを左に縦に並べる", isOn: $side) }
                 Toggle("どのサイトも暗くする", isOn: $dark)
                 Toggle("前に開いていたタブを戻す", isOn: $restore)
             }

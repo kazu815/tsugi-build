@@ -886,22 +886,43 @@ final class Tab: NSObject, Identifiable {
         // A Short fits into any width; with each new sheet it would be laid out once more.
         guard let web, narrow, !Self.elastic.contains(at), web.pageZoom <= 1.01, !(at.hasSuffix("youtube.com") && web.url?.path().hasPrefix("/shorts/") == true) else { return }
         let first = Self.needs[at]
-        var before = 0.0
-        for turn in 0..<6 {
+        var before = 0.0, late = 0, turn = -1
+        while turn < 5 {
+            turn += 1
             guard mine == sizing, !pinched, host == at, let m = await tool("fit()") as? [String: Any],
                   let have = (m["have"] as? NSNumber)?.doubleValue, let need = (m["need"] as? NSNumber)?.doubleValue, mine == sizing, host == at, have > 0 else { return }
             var over = max(need / have, whole())
             let was = Double(web.bounds.width), tight = over <= 1.02 && m["tight"] as? Bool == true
             if tight { over = 1.1 }
             guard over > 1.02 else { return }
+            // A busy page is laid out late, and until then it seems to need what it had before: YouTube
+            // kept the width of the whole screen that way, in every pane. So it is asked again.
+            if !tight {
+                for _ in 0..<(at.hasSuffix("youtube.com") ? 3 : 1) {
+                    try? await Task.sleep(for: .milliseconds(380))
+                    guard mine == sizing, !pinched, host == at, let m = await tool("fit()") as? [String: Any],
+                          let have = (m["have"] as? NSNumber)?.doubleValue, let need = (m["need"] as? NSNumber)?.doubleValue, mine == sizing, have > 0 else { return }
+                    over = min(over, max(need / have, whole()))
+                    guard over > 1.02 else { return }
+                }
+            }
+            // No better than before: the page may only not have been laid out yet, on its new sheet.
+            if turn > 0, !tight, over > before - 0.01, late < 3 {
+                (late, turn) = (late + 1, turn - 1)
+                try? await Task.sleep(for: .milliseconds(300))
+                continue
+            }
+            late = 0
             if turn > 0, !tight, over > before - 0.01 || turn == 5 {
                 Self.needs[at] = first
                 Self.elastic.insert(at)
                 return spread()
             }
-            guard was < Self.broadest - 1 else { return }
+            // YouTube's pages are given the shape of any pane (tube.js); more than this they never need.
+            let most = at.hasSuffix("youtube.com") ? max(560, room.width) : Self.broadest
+            guard was < most - 1 else { return }
             before = over
-            Self.needs[at] = min(Self.broadest, (was * over).rounded(.up))
+            Self.needs[at] = min(most, (was * over).rounded(.up))
             spread()
             try? await Task.sleep(for: .milliseconds(200))
         }

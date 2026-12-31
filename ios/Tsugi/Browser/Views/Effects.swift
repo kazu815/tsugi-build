@@ -238,7 +238,7 @@ struct Key: ButtonStyle {
         configuration.label
             .font(.system(size: 18, weight: .semibold))
             .foregroundStyle(lit || configuration.isPressed ? Theme.gold : Theme.text)
-            .frame(minWidth: 42, minHeight: 42)
+            .frame(minWidth: Phone.on ? 44 : 42, minHeight: Phone.on ? 44 : 42)
             .modifier(Face(lit: lit, pressed: configuration.isPressed))
             // Glass gives by itself.
             .scaleEffect(configuration.isPressed && Theme.skin != .liquid ? 0.92 : 1)

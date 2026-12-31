@@ -208,6 +208,25 @@ if part in ("", "6"):
     ok("押すとYouTube自身の道で移る", t.js("log.join()") == "to /feed/subscriptions" and look()[2][1], [t.js("log.join()"), look()])
     t.js("short();0"); spin(1.6); ok("ショートの画面では出ない", look() is None, look())
     shot(t, "foot")
+    # The list beside a film goes up behind the browser's bar; everything else stays where it was.
+    for hung in (False, True):
+        t = start(); 
+        if hung: t.js("(()=>{const a=document.createElement('ytd-app');a.style.cssText='display:block;position:absolute;left:0;top:0;width:100%';a.append(...document.body.childNodes);document.body.append(a)})();0")
+        choose(t, "a"); spin(3); was = [rect("#movie_player"), rect("#secondary")]
+        t.js("tsugiLift(88);0", WORLD); spin(1.4); now = [rect("#movie_player"), rect("#secondary")]
+        ok(f"右の一覧だけがバーの後ろまで伸びる（{'吊られた' if hung else 'ふつうの'}作り）", now[0] == was[0] and now[1][1] == was[1][1] - 88 and now[1][3] == was[1][3] and now[1][0] == was[1][0], [was, now])
+        first = t.js("(()=>{const s=document.querySelector('#secondary');const e=[...s.querySelectorAll('*')].find(e=>e.offsetHeight>20&&getComputedStyle(e).position!=='absolute');return Math.round(e.getBoundingClientRect().top)})()")
+        ok("一覧の最初の物はバーに隠れない", first >= 0, first)
+    # The next films at the end lie on the picture; Tsugi's buttons go below them.
+    for rows in (1, 2):
+        t = start(); choose(t, "a"); spin(3)
+        t.js("(()=>{const e=document.createElement('div');e.className='html5-endscreen';const p=P().getBoundingClientRect();for(let r=0;r<%d;r++)for(let i=0;i<3;i++){const a=document.createElement('a');a.className='ytp-modern-videowall-still x';a.style.cssText='position:absolute;background:#456;width:28%%;height:34%%;left:'+(4+i*32)+'%%;top:'+(18+r*40)+'%%';e.append(a)}P().append(e);v.currentTime=v.duration-.2;v.play()})();0" % rows, WORLD); spin(2.2)
+        t.js("ended=0;0", WORLD); t.js("tap(8,120);0", WORLD); spin(0.6)
+        got = t.js("""(()=>{const R1=e=>e.getBoundingClientRect(),tiles=[...document.querySelectorAll('.ytp-modern-videowall-still')].filter(e=>R1(e).height>1&&getComputedStyle(e).visibility!=='hidden').map(R1),
+            keys=[...R().querySelectorAll('.all button')].filter(b=>/再生|前の動画|次の動画|もう一度/.test(b.getAttribute('aria-label'))&&R1(b).width).map(R1);
+            return [v.ended,R().querySelector('.end')!==null,tiles.length,keys.length,keys.filter(k=>tiles.some(q=>k.left<q.right&&k.right>q.left&&k.top<q.bottom&&k.bottom>q.top)).length]})()""", WORLD)
+        ok(f"終わりの画面で、次の動画（{rows}段）とボタンが重ならない", got[0] and got[1] and got[2] >= 3 and got[3] >= 1 and got[4] == 0, got)
+        shot(t, f"end-{rows}")
 if part in ("", "2"):
     for trap, name in [(1, "枠に切り取られるページ"), (2, "枠の設定を変えられないページ"), (3, "読み込みが始まらない時"), (5, "届いたのに見えない時"), (6, "届いたのに描かれない時")]:
         t = start("off", f"?trap={trap}"); choose(t, "a"); spin(3.4)

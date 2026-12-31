@@ -504,6 +504,7 @@ extension Demo {
                 return "\(name): \(browser.tabs.count) tabs, \(on) awake, \(plays) really playing, \(signs) with a sign, \(browser.seen.count) on screen"
             }
             var said = [await count("one page seen")]
+            said.append("pictures " + browser.tabs.map { t in t.picture.map { "\(Int($0.size.width))x\(Int($0.size.height)) shine \(Int((UIColor(mean: $0)?.shine ?? -1) * 100))" } ?? "none" }.joined(separator: ", "))
             browser.overview = true; await wait(3); said.append(await count("all tabs")); browser.overview = false; await wait(2); said.append(await count("back"))
             try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/awake.txt", atomically: true, encoding: .utf8)
         case "glass":
@@ -518,6 +519,7 @@ extension Demo {
             open(stone); await wait(3)
             for s in [news, shop, film] { browser.open(URL(string: s)!); await wait(3) }
             await browser.tab?.snap(); browser.overview = true
+            try? browser.tabs.map { t in t.title + " " + (t.picture.map { "\(Int($0.size.width))x\(Int($0.size.height)) shine \(Int((UIColor(mean: $0)?.shine ?? -1) * 100))" } ?? "none") }.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/phonetabs.txt", atomically: true, encoding: .utf8)
         case "phonesplit": open(film); await wait(3); browser.beside(URL(string: stone)!)
         case "phonetube":
             // YouTube's own page for telephones, in numbers.

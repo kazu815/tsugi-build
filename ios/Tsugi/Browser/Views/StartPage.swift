@@ -142,7 +142,9 @@ struct StartPage: View {
                 .buttonStyle(.plain)
             }
         }
-        .padding(.horizontal, 26).padding(.vertical, 14)
+        .padding(.horizontal, Phone.on ? 12 : 26).padding(.vertical, 14)
+        // In very large letters the two would stand on top of each other word by word.
+        .dynamicTypeSize(...(Phone.on ? .xLarge : .accessibility5))
         .background { if Theme.skin == .obsidian || Theme.skin == .comb { Capsule().fill(.black.opacity(0.45)).blur(radius: 14) } }
         .arrive(12, shown)
     }
