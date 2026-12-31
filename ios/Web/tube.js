@@ -48,6 +48,8 @@
         [data-tsugi-film],[data-tsugi-film] ytd-app,[data-tsugi-film] ytd-watch-flexy,[data-tsugi-film] ytd-shorts{--ytd-toolbar-height:0px!important;--ytd-masthead-height:0px!important;--ytd-watch-flexy-masthead-height:0px!important}
         [data-tsugi-film] ytd-page-manager{margin-top:0!important}
         [data-tsugi-beside] ytd-shorts .navigation-container,[data-tsugi-beside] ytd-shorts #navigation-button-up,[data-tsugi-beside] ytd-shorts #navigation-button-down{display:none!important}
+        [data-tsugi-beside] ytd-shorts reel-action-bar-view-model,[data-tsugi-beside] ytd-shorts #actions:not(:has(reel-action-bar-view-model)),[data-tsugi-beside] ytd-shorts yt-reel-metapanel-view-model{zoom:var(--tsugi-zoom)!important}
+        [data-tsugi-beside] ytd-shorts yt-reel-metapanel-view-model{max-width:100%!important;box-sizing:border-box!important}
         [data-tsugi-pin]{scroll-snap-type:none!important;scroll-behavior:auto!important;overflow-y:hidden!important}
         [data-tsugi-fill]{min-height:var(--tsugi-fill)!important}
         [data-tsugi-film="short"],[data-tsugi-film="short"]>body{overflow:hidden!important}
@@ -77,7 +79,7 @@
         [data-tsugi-below]{flex:1 1 0!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain!important;padding:0 16px 28px!important;box-sizing:border-box!important}
         [data-tsugi-right]{height:var(--tsugi-high)!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain!important;padding:12px 16px 28px!important;margin-top:0!important;box-sizing:border-box!important}
         [data-tsugi-talk]{position:fixed!important;box-sizing:border-box!important;margin:0!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain!important;padding:0 12px 28px!important;background:var(--tsugi-bg)!important;z-index:2005!important}
-        [data-tsugi-talk="open"]{display:block!important;visibility:visible!important;opacity:1!important;max-height:none!important;max-width:none!important;min-height:0!important;transform:none!important;content-visibility:visible!important;border-radius:0!important}
+        [data-tsugi-talk="open"]{display:block!important;visibility:visible!important;opacity:1!important;max-height:none!important;max-width:none!important;min-width:0!important;min-height:0!important;transform:none!important;content-visibility:visible!important;border-radius:0!important}
         [data-tsugi-talk="shut"]{visibility:hidden!important;opacity:0!important;pointer-events:none!important}
         [data-tsugi-split="talk"] [data-tsugi-right]{visibility:hidden!important}
         [data-tsugi-going] ytd-miniplayer,[data-tsugi-going] ytd-miniplayer *{visibility:hidden!important}
@@ -497,7 +499,7 @@
         dress();
         if (short) pin(500);
         if (now === null) root.removeAttribute('data-tsugi-film'); else root.setAttribute('data-tsugi-film', now);
-        if (!short) { back?.remove(); back = null; const s = document.querySelector('ytd-shorts'); if (s) { s.style.scale = s.style.transformOrigin = s.style.zoom = ''; } reel = null; }
+        if (!short) { back?.remove(); back = null; const s = document.querySelector('ytd-shorts'); if (s) { s.style.scale = s.style.transformOrigin = ''; } reel = null; }
         setTimeout(() => { refit(); if (short) fit(); });
     };
     // A Short is as high as the window without anything lying over it. YouTube counts with a window
@@ -508,14 +510,15 @@
         if (scrollY) scrollTo(0, 0);
         // Beside other pages the app shows the whole page smaller, because YouTube's pages are wide.
         // A Short needs no such width: its buttons and words are made as large as they are elsewhere.
-        // The film itself goes by the window's height, which this leaves alone.
+        // Only those: were the whole Short made larger, YouTube would lay it out for a room it hasn't.
         const small = wide ? innerWidth / wide : 1;
         let z = small > 1.08 ? Math.min(3, small) : 1;
-        const has = parseFloat(s.style.zoom) || 1, acts = [...s.querySelectorAll('ytd-reel-video-renderer #actions,reel-action-bar-view-model')].find(e => e.offsetHeight > 40);
-        if (acts && z > 1) z = Math.max(1, Math.min(z, innerHeight * 0.78 / (acts.getBoundingClientRect().height / has)));
-        if (Math.abs(z - has) > 0.03) s.style.zoom = z === 1 ? '' : z.toFixed(3);
-        document.documentElement.toggleAttribute('data-tsugi-beside', z > 1);
-        const was = parseFloat(s.style.scale) || 1, high = Math.max(...[s, ...s.querySelectorAll('#shorts-container,ytd-reel-video-renderer,ytd-reel-video-renderer-cow,.reel-video-in-sequence-new')].map(e => e.offsetHeight ? e.getBoundingClientRect().height : 0)) / was;
+        const root = document.documentElement, was = parseFloat(s.style.scale) || 1, has = root.hasAttribute('data-tsugi-beside') && parseFloat(root.style.getPropertyValue('--tsugi-zoom')) || 1;
+        const acts = [...s.querySelectorAll('reel-action-bar-view-model,ytd-reel-video-renderer #actions')].find(e => e.offsetHeight > 40);
+        if (acts && z > 1) z = Math.max(1, Math.min(z, innerHeight * 0.78 / (acts.getBoundingClientRect().height / has / was)));
+        if (Math.abs(z - has) > 0.03) { if (z === 1) root.style.removeProperty('--tsugi-zoom'); else root.style.setProperty('--tsugi-zoom', z.toFixed(3)); }
+        root.toggleAttribute('data-tsugi-beside', z > 1);
+        const high = Math.max(...[s, ...s.querySelectorAll('#shorts-container,ytd-reel-video-renderer,ytd-reel-video-renderer-cow,.reel-video-in-sequence-new')].map(e => e.offsetHeight ? e.getBoundingClientRect().height : 0)) / was;
         const k = high > innerHeight + 1 ? Math.max(0.6, innerHeight / high) : 1;
         if (Math.abs(k - was) > 0.004) Object.assign(s.style, { scale: k === 1 ? '' : String(k), transformOrigin: '50% 0' });
         // The way back, beside the film and never on it.

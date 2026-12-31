@@ -435,7 +435,7 @@ extension Demo {
             await go("https://www.youtube.com/shorts", 6)
             for _ in 0..<12 { if await ask("return !!document.querySelector('ytd-shorts video,ytm-shorts-player video,#shorts-player video')") == "true" { break }; await wait(2) }
             tell("short built " + (await ask(built)))
-            let short = tools + "const all=[...D.querySelectorAll('ytd-shorts ytd-reel-video-renderer,ytd-shorts ytd-reel-video-renderer-cow,ytd-shorts .reel-video-in-sequence-new')].map(e=>[Math.round(e.getBoundingClientRect().top),Math.round(e.getBoundingClientRect().height)]).slice(0,5),v=[...D.querySelectorAll('ytd-shorts video')].find(v=>v.offsetHeight>100),b=Q('ytd-shorts #actions,ytd-shorts reel-action-bar-view-model');return {at:location.pathname,film:H.getAttribute('data-tsugi-film'),head:Q('ytd-masthead')&&getComputedStyle(Q('ytd-masthead')).display,size:[innerWidth,innerHeight],all,video:v&&R(v),time:v&&v.currentTime,paused:v&&v.paused,back:!!Q('.tsugi-back'),buttons:b&&R(b),zoom:Q('ytd-shorts')?.style.zoom,scale:Q('ytd-shorts')?.style.scale}"
+            let short = tools + "const all=[...D.querySelectorAll('ytd-shorts ytd-reel-video-renderer,ytd-shorts ytd-reel-video-renderer-cow,ytd-shorts .reel-video-in-sequence-new')].map(e=>[Math.round(e.getBoundingClientRect().top),Math.round(e.getBoundingClientRect().height)]).slice(0,5),v=[...D.querySelectorAll('ytd-shorts video')].find(v=>v.offsetHeight>100),b=Q('ytd-shorts #actions,ytd-shorts reel-action-bar-view-model');return {at:location.pathname,film:H.getAttribute('data-tsugi-film'),head:Q('ytd-masthead')&&getComputedStyle(Q('ytd-masthead')).display,size:[innerWidth,innerHeight],all,video:v&&R(v),time:v&&v.currentTime,paused:v&&v.paused,back:!!Q('.tsugi-back'),buttons:b&&R(b),meta:R([...D.querySelectorAll('ytd-shorts yt-reel-metapanel-view-model')].find(e=>e.offsetHeight>10)),zoom:H.style.getPropertyValue('--tsugi-zoom'),scale:Q('ytd-shorts')?.style.scale}"
             tell("short " + (await ask(short)))
             browser.beside(URL(string: stone)!); await wait(4)
             if let t = browser.tabs.first(where: { $0.host.contains("youtube") }) { browser.focus(t) }
@@ -443,6 +443,7 @@ extension Demo {
             let w = Tear.shared.window?.bounds.size ?? CGSize(width: 1180, height: 820)
             for i in 0..<14 { if var p = browser.panes { p.pull(.upright, to: CGPoint(x: w.width * (i % 2 == 0 ? 0.33 : 0.64), y: 300), in: w); browser.pull(p) }; await wait(i < 8 ? 0.4 : 1.2) }
             await wait(2); tell("short, pulled " + (await ask(short)))
+            for x in [0.3, 0.4, 0.5] { if var p = browser.panes { p.pull(.upright, to: CGPoint(x: w.width * x, y: 300), in: w); browser.pull(p) }; await wait(3); tell("short at \(x) " + (await ask(short))) }
             if let t = browser.tab { browser.alone(t) }; await wait(3); tell("short, alone " + (await ask(short)))
             // Without the shield: is a film missing because of it?
             if id.count == 11 {
