@@ -29,9 +29,11 @@ struct BrowserView: View {
         GeometryReader { space in
             let wide = space.size.width > 620, flat = space.size.flat, side = Side(on: column && !browser.bare && !Phone.on, open: columnOpen, in: space.size.width)
             let high = max(0, space.frame(in: .global).minY), alone = PhoneFilm.shared.tab != nil, low = space.safeAreaInsets.bottom
-            let foot = Phone.on && !browser.bare && !alone ? Phone.row + low : 0
+            let foot = !Phone.on || alone ? 0 : browser.bare ? low : Phone.row + low
             ZStack(alignment: .top) {
                 if Theme.skin == .liquid { Wall().ignoresSafeArea() } else { Theme.bottom.ignoresSafeArea() }
+                // Held sideways, the page's colour goes on beside it.
+                if Phone.on, !alone, let c = browser.tab.flatMap({ $0.empty ? nil : $0.roof?.color }) { Color(c).ignoresSafeArea() }
                 VStack(spacing: 0) {
                     if !browser.bare, !Phone.on {
                         Bar(panel: $panel, typing: $typing, text: $text, falling: $falling, width: space.size.width, tabs: side.width == 0)

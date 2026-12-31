@@ -17,7 +17,8 @@ final class PhoneTests: XCTestCase {
     func test1Row() throws {
         let app = start("phone")
         let row = any(app, "menu")
-        XCTAssert(row.waitForExistence(timeout: 40)); sleep(12)
+        // The very first start has the lists to prepare, before any page opens.
+        XCTAssert(row.waitForExistence(timeout: 40)); XCTAssert(app.webViews.firstMatch.waitForExistence(timeout: 100)); sleep(9)
         let all = app.windows.firstMatch.frame
         shot("page")
         for id in ["back", "place", "tabs", "menu"] {

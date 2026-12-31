@@ -106,6 +106,7 @@
         [data-tsugi-form="wide"]{--ytd-watch-flexy-sidebar-width:var(--tsugi-side)!important}
         [data-tsugi-form="wide"] [data-tsugi-side]{flex:none!important;width:calc(100vw - var(--tsugi-side))!important;min-width:0!important;max-width:none!important}
         [data-tsugi-right]{flex:none!important;width:var(--tsugi-side)!important;min-width:0!important;max-width:none!important;height:var(--tsugi-high)!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior:contain!important;padding:18px 24px 28px!important;margin:0!important;box-sizing:border-box!important}
+        [data-tsugi-glass][data-tsugi-split][data-tsugi-low] ytd-app{top:var(--tsugi-lift)!important}
         [data-tsugi-glass] [data-tsugi-right]{margin-top:calc(-1*var(--tsugi-lift))!important;height:calc(var(--tsugi-high) + var(--tsugi-lift))!important;padding-top:calc(18px + var(--tsugi-lift))!important}
         [data-tsugi-right]:not([data-tsugi-tags]) :is(yt-related-chip-cloud-renderer,yt-chip-cloud-renderer){display:none!important}
         [data-tsugi-split] ytd-watch-metadata{margin:0!important;padding:0!important}
@@ -1573,6 +1574,9 @@
         const mark = (e, n, v = '') => { if (e && e.getAttribute(`data-tsugi-${n}`) !== v) e.setAttribute(`data-tsugi-${n}`, v); };
         mark(document.documentElement, 'split', split.open ? 'talk' : 'on');
         mark(document.documentElement, 'form', right ? 'wide' : innerWidth > 500 ? 'tall' : 'slim');
+        // YouTube's outermost part may hang on the upper edge of the page, which goes up behind the bar now.
+        const app = document.querySelector('ytd-app');
+        if (app) document.documentElement.toggleAttribute('data-tsugi-low', getComputedStyle(app).position === 'absolute');
         mark(left, 'left'); mark(below, 'below'); mark(right, 'right'); mark(left.closest('#primary') ?? left, 'side'); mark(about, 'about');
         // The room for the words below the film is kept free, whatever the shape of the window.
         const ends = Math.max(0, left.getBoundingClientRect().top + scrollY), high = Math.max(200, innerHeight - ends);
