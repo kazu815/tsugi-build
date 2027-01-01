@@ -281,8 +281,6 @@ final class Tab: NSObject, Identifiable {
         web.scrollView.refreshControl = pull
         web.tab = self
         web.addGestureRecognizer(FilmPull(web))
-        web.addGestureRecognizer(Rest(web))
-        web.addGestureRecognizer(Twice(web))
         let ask = Selector(("_setInputDelegate:"))
         if web.responds(to: ask) { web.perform(ask, with: typist) }
         dress(web)
@@ -754,6 +752,18 @@ final class Tab: NSObject, Identifiable {
         if let web, let t = tapped, t.url == url, t.at > .now - 2 {
             // What is in the list of pages has come already; `web.url` says so before it has.
             if web.backForwardList.currentItem?.url == url, url != t.page, web.canGoBack { web.stopLoading(); web.goBack() } else if web.isLoading { web.stopLoading(); calm(); (underway, began) = (false, nil); equip(t.page) }
+            // A page that was let through just before shows up only now.
+            else if url != t.page {
+                let page = t.page
+                Task { [weak self] in
+                    for _ in 0..<4 {
+                        try? await Task.sleep(for: .milliseconds(200))
+                        guard let self, let web = self.web, self.tapped == nil, self.answered.url == url else { return }
+                        if web.backForwardList.currentItem?.url == url { if web.canGoBack { web.stopLoading(); web.goBack() }; return }
+                        if web.isLoading, web.url == url { web.stopLoading(); self.calm(); (self.underway, self.began) = (false, nil); self.equip(page); return }
+                    }
+                }
+            }
         }
         tapped = nil
         Buzz.hit(.light)
@@ -1366,7 +1376,7 @@ extension Tab: WKNavigationDelegate {
         }
         if let s = scouting, to.host() != s.page.host() { return (.cancel, preferences) }
         // The first of two taps, told of only after the second was answered.
-        if kind == "link", to == answered.url, answered.at > .now - 1 { return (.cancel, preferences) }
+        if kind == "link", to == answered.url, answered.at > .now - 1.6 { return (.cancel, preferences) }
         if kind != "typed" {
             // For addresses the app opens there is no source, whatever the type says.
             let source = action.value(forKey: "sourceFrame") as? WKFrameInfo
