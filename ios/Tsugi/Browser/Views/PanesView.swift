@@ -152,6 +152,7 @@ private struct Pane: View {
                     if Theme.skin != .plain { CodeKey(tab: tab) }
                 }
                 .padding(.bottom, foot)
+                if !tab.empty { HasteMark(tab: tab).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.bottom, foot) }
                 TurnLayer(tab: tab)
                 if let slow = tab.slow, tab.trouble == nil { SlowLine(slow: slow).transition(.opacity) }
             }

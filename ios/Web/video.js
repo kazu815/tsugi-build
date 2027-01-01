@@ -35,7 +35,7 @@
         main = pick();
         const v = main;
         const state = v && {
-            playing: !v.paused && !v.ended, rate: rush?.v === v ? rush.was : v.playbackRate, time: Math.round(v.currentTime), length: Number.isFinite(v.duration) ? Math.round(v.duration) : 0,
+            playing: !v.paused && !v.ended, rate: (rush?.v === v ? rush.was : v.playbackRate) / tempo(v), time: Math.round(v.currentTime), length: Number.isFinite(v.duration) ? Math.round(v.duration) : 0,
             small: v.webkitPresentationMode === 'picture-in-picture' || document.pictureInPictureElement === v,
             can: !!(v.webkitSupportsPresentationMode?.('picture-in-picture') ?? document.pictureInPictureEnabled),
             full: v.webkitPresentationMode === 'fullscreen',
@@ -49,7 +49,9 @@
     const live = v => globalThis.tsugiLive?.(v) ?? (v.duration > 1e8 || !!v.closest('.html5-video-player')?.querySelector('.ytp-time-display.ytp-live'));
     // While a finger rests on a film it goes faster. Nobody's choice of a speed is touched by that.
     let rush = null;
-    const want = v => rush?.v === v ? rush.r : live(v) ? own.get(v) ?? (wished ? 1 : 0) : wished;
+    // A whole site may go faster (speed.js): a film on it goes by both. A live one can't.
+    const tempo = v => live(v) ? 1 : globalThis.tsugiTempo || 1;
+    const want = v => { const k = tempo(v), r = rush?.v === v ? rush.r : live(v) ? own.get(v) ?? (wished ? 1 : 0) : wished; return k === 1 ? r : Math.min(16, (r || 1) * k); };
     const hold = v => {
         const r = want(v);
         // The small moving pictures in a list, and what a site puts before a film, go as they like.
@@ -112,11 +114,11 @@
         (on && on.localName !== 'video' ? on : document.documentElement).append(box);
     };
     const faster = (v, r) => {
-        if (rush || !v || v.paused || !(r >= 0.1 && r <= 16) || v.playbackRate === r || live(v) && r > 1 && behind(v) < 5) return false;
+        if (rush || !v || v.paused || !(r >= 0.1 && r <= 16) || v.playbackRate === r * tempo(v) || live(v) && r > 1 && behind(v) < 5) return false;
         rush = { v, r, was: v.playbackRate };
         mine = performance.now();
         v.preservesPitch = true;
-        v.playbackRate = r;
+        v.playbackRate = want(v);
         sign(v);
         native.postMessage({ t: 'press', on: true }).catch(() => {});
         return true;
@@ -309,7 +311,7 @@
             if (v.playbackRate !== (r || 1)) {
                 // The person chose another speed in the page's own player, or the page set its own
                 // back, as it does for each new film. A tap that led to one is no such choice.
-                if (now - tapped < 1500 && now - mine > 300 && now - (begun.get(v) ?? -1e9) > 4000 && !aimed?.closest?.('a[href]')) choose(v, v.playbackRate);
+                if (now - tapped < 1500 && now - mine > 300 && now - (begun.get(v) ?? -1e9) > 4000 && !aimed?.closest?.('a[href]')) choose(v, v.playbackRate / tempo(v));
                 else setTimeout(() => hold(v), 60);
             }
             say();
@@ -351,7 +353,9 @@
     };
 
     globalThis.tsugiVideo = {
-        rate(r) { choose(main ?? pick(), r); tapped = -1e9; for (const v of known) hold(v); say(); return main?.playbackRate ?? 0; },
+        rate(r) { choose(main ?? pick(), r); tapped = -1e9; for (const v of known) hold(v); say(); return main ? main.playbackRate / tempo(main) : 0; },
+        // How fast the whole site goes.
+        tempo(k) { globalThis.tsugiTempo = k; mine = performance.now(); for (const v of known) hold(v); say(); return k; },
         // Tsugi was left at `out` and is back since `back`. A film that stopped just then was stopped by iOS
         // and goes on; one that stopped at any other time was stopped by the person.
         resume(out, back) {

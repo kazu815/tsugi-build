@@ -23,6 +23,8 @@ struct SiteSettings: Codable, Equatable {
     /// How fast its films play.
     var pace: Double?
     var mobile: Bool?
+    /// How fast the whole site goes, clock and all.
+    var tempo: Double?
     /// Everything on it may be marked and copied.
     var copy: Bool?
     /// Selectors the person chose to hide.

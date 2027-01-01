@@ -476,6 +476,11 @@ final class Tab: NSObject, Identifiable {
         }
         let hands = ShieldCore.json(["twice": Wish.on(Wish.twice, true), "hover": Wish.on(Wish.hover, true), "copy": Wish.on(Wish.copy, true), "open": s.copy == true] as [String: Any])
         add("globalThis.tsugiHands = \(hands); globalThis.tsugiRush = \(Wish.rush); globalThis.tsugiTune = '\(tune)';", .tsugi)
+        hasted = tempo(of: site) != 1
+        if hasted {
+            add(Shield.shared.script("speed.js").replacingOccurrences(of: "/*TEMPO*/{}", with: ShieldCore.json(["key": tune, "rate": tempo(of: site)] as [String: Any])), .page)
+            add("globalThis.tsugiTempo = \(tempo(of: site));", .tsugi)
+        }
         add(Shield.shared.script("sound.js").replacingOccurrences(of: "/*TUNE*/''", with: "'\(tune)'"), .page)
         add(Shield.shared.script("video.js"), .tsugi)
         if Wish.songs > 0 || Wish.on(Wish.marked, true) {
@@ -791,6 +796,18 @@ final class Tab: NSObject, Identifiable {
     }
     /// There is more to compare with now.
     func songsAgain() async { for f in frames { await call("(globalThis.tsugiSkip?.again(), 0)", in: f) } }
+    /// How fast this whole site goes (speed.js). The plain look doesn't have that.
+    private func tempo(of site: String) -> Double { Panes.plain ? 1 : Memory.shared.site(site).tempo.map { min(5, max(0.5, $0)) } ?? 1 }
+    var tempo: Double { empty ? 1 : tempo(of: site) }
+    /// The page on screen was loaded with a clock of its own.
+    @ObservationIgnored private var hasted = false
+    func haste(_ r: Double) {
+        guard !empty, r != tempo else { return }
+        Memory.shared.change(site) { $0.tempo = r == 1 ? nil : r }
+        // It has to be there before the page is. From then on it follows at once.
+        guard hasted else { return reload() }
+        Task { for f in frames { await call("(globalThis.tsugiTempo = \(r), document.dispatchEvent(new CustomEvent('\(tune)t', { detail: \(r) })), globalThis.tsugiVideo?.tempo(\(r)), 0)", in: f) } }
+    }
     /// Everything on this site may be marked and copied.
     func unlock(_ on: Bool) {
         Memory.shared.change(site) { $0.copy = on ? true : nil }

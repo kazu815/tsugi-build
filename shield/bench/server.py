@@ -255,6 +255,19 @@ const fill=async()=>{for(;;){const t=v.currentTime,k=[...Array(parts.length-1).k
         elif path.startswith("/episode/"):
             f = os.path.join(os.environ.get("EPISODES", os.path.join(HERE, "episodes")), os.path.basename(path)); body, kind = (open(f, "rb").read(), "video/mp4") if os.path.exists(f) else (b"", "video/mp4")
         elif path == "/hum": body = page("<title>音の出るゲーム</title><h1>音の出るゲーム</h1><canvas id=c width=600 height=300 style='background:#135'></canvas><p id=o>押すと鳴る</p>", "<script>let ctx,osc,meter;const start=()=>{if(ctx)return;ctx=new AudioContext();osc=ctx.createOscillator();osc.frequency.value=330;const g=ctx.createGain();g.gain.value=.2;osc.connect(g);window.back=g.connect(ctx.destination)===ctx.destination;osc.start();setInterval(()=>{o.textContent='鳴っている '+ctx.state},300)};addEventListener('pointerdown',start)</script>").encode()
+        elif path == "/tempo": body = page("""<title>速さの見本</title><div id=c></div><div id=w></div><canvas id=g width=320 height=200></canvas><p id=o></p><iframe src='/tempo-in' width=10 height=10></iframe>""", """<style>@keyframes go{to{transform:translateX(1000px)}}#c,#w{width:10px;height:10px;background:#39f}#c{animation:go 100s linear}</style>
+<script>addEventListener('DOMContentLoaded',()=>{
+window.n={frames:0,idle:0,short:0,long:0,chain:0,worker:0,date0:Date.now(),perf0:performance.now(),back:0};let last=Date.now(),seen=performance.now();
+// One that counts by the clock, and one that counts by the frame.
+setInterval(()=>{const t=Date.now();n.idle+=(t-last)/1000;last=t},100);
+const g=document.getElementById('g').getContext('2d');const draw=t=>{n.frames++;if(t<seen)n.back++;seen=t;g.fillStyle='#123';g.fillRect(0,0,320,200);g.fillStyle='#fc4';g.fillRect(n.frames*2%320,90,20,20);requestAnimationFrame(draw)};requestAnimationFrame(draw);
+setInterval(()=>n.short++,10);setInterval(()=>n.long++,200);const chain=()=>{n.chain++;setTimeout(chain,50)};chain();
+window.a=document.getElementById('w').animate([{transform:'none'},{transform:'translateX(1000px)'}],{duration:100000});
+try{const k=new Worker('/tempo.js');k.onmessage=e=>n.worker=e.data;k.onerror=()=>n.worker=-1}catch{n.worker=-2}
+window.state=()=>JSON.stringify({...n,date:Date.now()-n.date0,perf:performance.now()-n.perf0,css:document.getAnimations().find(x=>x!==a)?.currentTime,waapi:a.currentTime,frame:document.querySelector('iframe').contentWindow.count??-1,ahead:new Date()-n.date0})})</script>""").replace("<head>", "").encode()
+        elif path == "/tempo-in": body = page("<p>中</p>", "<script>window.count=0;setInterval(()=>count++,100)</script>").encode()
+        elif path == "/tempo.js": body, kind = b"importScripts('/tempo-2.js');let k=0;setInterval(()=>postMessage(step(++k)),100)", "text/javascript"
+        elif path == "/tempo-2.js": body, kind = b"const step=k=>location.pathname==='/tempo.js'?k:-3", "text/javascript"
         elif path == "/drift": body = page("<title>流れるページ</title><video id=v src='/v.mp4' loop playsinline autoplay muted style='width:100%;max-height:50vh;position:sticky;top:0'></video><h1>流れるページ</h1>" + TEXT * 30, "<style>body{background:#fff;color:#222;margin:0;font:18px/1.9 sans-serif}</style><script>if(location.search)setInterval(()=>scrollBy(0,2),16)</script>").encode()
         elif path == "/film": body = page("<title>山の映像</title><video id=v src='/v.mp4' loop playsinline autoplay muted style='width:100%;border-radius:10px'></video><h1>山の朝</h1>" + TEXT, "<style>body{background:#101319;color:#eee}</style>").encode()
         elif path.startswith("/bench/"): body, kind = Proxy.bench.get(path[7:], "").encode(), "text/plain; charset=utf-8"
