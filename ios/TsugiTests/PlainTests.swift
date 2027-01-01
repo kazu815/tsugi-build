@@ -74,7 +74,7 @@ class PlainBase: XCTestCase {
     /// Side by side by pulling tabs, and out of it again in three ways.
     func split(_ phone: Bool) {
         let app = start("head", more: "stone,links,late", phone: phone), all = app.windows.firstMatch.frame
-        pull(app, tabs(app)[1], phone ? point(app, all, 0.5, 0.2) : point(app, all, 0.92, 0.5)); XCTAssert(wait("panes", "2")); sleep(10); XCTAssertEqual(now("still"), phone ? "59" : "136", "nothing empty above the page"); shot("two")
+        pull(app, tabs(app)[1], phone ? point(app, all, 0.5, 0.2) : point(app, all, 0.92, 0.5)); XCTAssert(wait("panes", "2")); sleep(10); XCTAssertEqual(Double(now("still")) ?? -1, Double(now("inset")) ?? 0, accuracy: 2, "nothing empty above the page"); shot("two")
         if !phone {
             pull(app, free(app)[0], point(app, all, 0.8, 0.9)); XCTAssert(wait("panes", "3")); sleep(1)
             pull(app, free(app)[0], point(app, all, 0.2, 0.9)); XCTAssert(wait("panes", "4")); sleep(1); shot("four")
