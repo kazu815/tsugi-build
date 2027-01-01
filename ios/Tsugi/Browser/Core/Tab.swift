@@ -748,7 +748,8 @@ final class Tab: NSObject, Identifiable {
         }
         guard url.scheme?.hasPrefix("http") == true else { return }
         if let web, let t = tapped, t.url == url, t.at > .now - 2 {
-            if underway, web.isLoading { web.stopLoading(); calm(); (underway, began) = (false, nil); equip(t.page) } else if web.url != t.page, web.canGoBack, web.url == url { web.goBack() }
+            // What is in the list of pages has come already; `web.url` says so before it has.
+            if web.backForwardList.currentItem?.url == url, url != t.page, web.canGoBack { web.stopLoading(); web.goBack() } else if web.isLoading { web.stopLoading(); calm(); (underway, began) = (false, nil); equip(t.page) }
         }
         tapped = nil
         Buzz.hit(.light)
@@ -1360,6 +1361,8 @@ extension Tab: WKNavigationDelegate {
         default: meant(to) ? "typed" : "script"
         }
         if let s = scouting, to.host() != s.page.host() { return (.cancel, preferences) }
+        // The first of two taps, told of only after the second was answered.
+        if kind == "link", to == answered.url, answered.at > .now - 1 { return (.cancel, preferences) }
         if kind != "typed" {
             // For addresses the app opens there is no source, whatever the type says.
             let source = action.value(forKey: "sourceFrame") as? WKFrameInfo

@@ -47,8 +47,9 @@ final class HandsTests: XCTestCase {
     }
 
     /// A code on the page is as good as a link.
-    func test2Code() {
-        let app = start(); XCTAssert(wait("at", "/links", 150)); let soft = app.webViews.links["中で変わるリンク"].firstMatch
+    func test2Code() { code(phone: false) }
+    func code(phone: Bool) {
+        let app = start(phone: phone); XCTAssert(wait("at", "/links", 150)); let soft = app.webViews.links["中で変わるリンク"].firstMatch
         XCTAssert(soft.waitForExistence(timeout: 30)); sleep(4)
         let p = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 120, dy: soft.frame.maxY + 170))
         shot("code")
@@ -81,8 +82,9 @@ final class HandsTests: XCTestCase {
     }
 
     /// The sound of a game, the menu with its volume, and the sheet that reads codes.
-    func test5Sound() {
-        let app = start("http://127.0.0.1:8099/hum"); XCTAssert(wait("at", "/hum", 150)); sleep(3)
+    func test5Sound() { sound(phone: false) }
+    func sound(phone: Bool) {
+        let app = start("http://127.0.0.1:8099/hum", phone: phone); XCTAssert(wait("at", "/hum", 150)); sleep(3)
         point(app, app.webViews.firstMatch.frame, 0.3, 0.3).tap(); XCTAssert(wait("noisy", "1", 10), "it is heard that it sounds")
         print("note sound", now("noisy")); shot("hum"); any(app, "menu").tap(); sleep(4); shot("hum-menu"); let loud = app.sliders["このタブの音量"].firstMatch; XCTAssert(loud.waitForExistence(timeout: 8)); sleep(1)
         loud.adjust(toNormalizedSliderPosition: 0.3); sleep(1); shot("loud")
@@ -90,19 +92,21 @@ final class HandsTests: XCTestCase {
     }
 
     /// Two pages beside each other, kept and opened again with one tap.
-    func test8Set() {
-        let app = start("http://127.0.0.1:8099/stone"); XCTAssert(wait("at", "/stone", 150)); sleep(3)
+    func test8Set() { set(phone: false) }
+    func set(phone: Bool) {
+        let app = start("http://127.0.0.1:8099/stone", phone: phone); XCTAssert(wait("at", "/stone", 150)); sleep(3)
         any(app, "menu").tap(); named(app, "画面を分ける").tap(); XCTAssert(wait("panes", "2", 15)); sleep(5)
         any(app, "menu").tap(); let keep = named(app, "いまの並びを保存"); XCTAssert(keep.waitForExistence(timeout: 8)); keep.tap(); sleep(2)
-        any(app, "plus").tap(); XCTAssert(wait("panes", "1", 10)); sleep(3); shot("sets")
+        if phone { any(app, "menu").tap(); named(app, "新しいタブ").tap() } else { any(app, "plus").tap() }; XCTAssert(wait("panes", "1", 10)); sleep(3); shot("sets")
         let set = any(app, "set"); XCTAssert(set.waitForExistence(timeout: 8)); set.tap()
         XCTAssert(wait("panes", "2", 15), "together again"); print("note sets", now("tabs")); sleep(2); shot("set-open")
     }
 
     /// The opening of an episode, from the first one on: what lies ahead is listened to in a page nobody sees.
-    func test9Song() {
-        let app = start("http://127.0.0.1:8099/series/ep/1"); XCTAssert(wait("at", "/series/ep/1", 150))
-        let end = Date.now + 130; while Date.now < end, ["", "0"].contains(now("parts")) { usleep(300_000) }; XCTAssertNotEqual(now("parts"), "0", "found while the first one plays"); print("note song", lines.last?.joined(separator: " ") ?? "")
+    func test9Song() { song(phone: false) }
+    func song(phone: Bool) {
+        let app = start("http://127.0.0.1:8099/series/ep/1", phone: phone); XCTAssert(wait("at", "/series/ep/1", 150))
+        let end = Date.now + 130; while Date.now < end, ["", "0"].contains(now("parts")) { usleep(300_000) }; XCTAssertNotEqual(now("parts"), "0", "found while the first one plays"); shot("song-ahead"); print("note song", lines.last?.joined(separator: " ") ?? "")
         XCTAssertEqual(now("tabs"), "1"); shot("song")
         // Its button comes with the song, over the lower part of the film.
         XCTAssert(wait("skip", "go", 90)); shot("song-button")
@@ -111,10 +115,11 @@ final class HandsTests: XCTestCase {
     }
 
     /// Real pages, only in numbers: how YouTube hands over its sound, and what SponsorBlock says of a film.
-    func testAReal() {
-        _ = start("https://www.youtube.com/watch?v=HeQX2HjkcNo"); sleep(50)
-        print("note real", now("heard"), now("heard", 2), now("heard", 3), "parts", now("parts"), "marks", now("marks"))
-        _ = start("https://hlsjs.video-dev.org/demo/"); sleep(45)
+    func testAReal() { real(phone: false) }
+    func real(phone: Bool) {
+        _ = start("https://www.youtube.com/watch?v=HeQX2HjkcNo", phone: phone); sleep(50)
+        print("note real", now("ahead"), now("heard"), now("heard", 2), now("heard", 3), "parts", now("parts"), "marks", now("marks"))
+        _ = start("https://hlsjs.video-dev.org/demo/", phone: phone); sleep(45)
         print("note hls", now("heard"), now("heard", 2), now("heard", 3))
     }
 
@@ -137,4 +142,9 @@ final class HandsTests: XCTestCase {
 @MainActor
 final class HandsPhoneTests: XCTestCase {
     func test1Links() { HandsTests().links(phone: true) }
+    func test2Code() { HandsTests().code(phone: true) }
+    func test5Sound() { HandsTests().sound(phone: true) }
+    func test8Set() { HandsTests().set(phone: true) }
+    func test9Song() { HandsTests().song(phone: true) }
+    func testAReal() { HandsTests().real(phone: true) }
 }

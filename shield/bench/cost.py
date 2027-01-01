@@ -25,7 +25,7 @@ def equipped(self, url):
     conf = {"key": self.key, "level": "strong", "allowed": [], "site": call("site", url)}
     at = (WebKit.UserContentInjectedFrames.TOP_FRAME, WebKit.UserScriptInjectionTime.START)
     if scene != "none":
-        for f in ("shield.js", "youtube.js", "tube.js", "video.js", "rapid.js", "hold.js", "chat.js", "sound.js", "watch.js"):
+        for f in ("shield.js", "youtube.js", "tube.js", "video.js", "rapid.js", "hold.js", "chat.js", "sound.js", "hear.js", "skip.js", "watch.js"):
             if not (scripts / f).exists(): continue
             text = wrap(f, (scripts / f).read_text()).replace("/*CONF*/{}", json.dumps(conf)).replace("/*DOUBLES*/[]", call("doubles", shield)).replace("e.isTrusted", "(e.isTrusted || e.bench)")
             self.ucm.add_script(WebKit.UserScript.new_for_world(text, *at, WORLD, None, None))
