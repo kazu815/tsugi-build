@@ -48,7 +48,7 @@ if ! xcrun simctl list devices booted | grep -q "$udid"; then
   t 60 xcrun simctl boot "$udid"
   # With [let] nothing is ended: what was ended came back at once, and that may have cost more.
   case "${WHAT:-}" in *'[let]'*) t 480 xcrun simctl bootstatus "$udid" >/dev/null; say "started";
-    for i in $(seq 36); do sleep 10; n=$(sysctl -n vm.loadavg | awk '{print int($2)}'); [ $((i % 3)) = 0 ] && say "load $n"; [ "$n" -lt 14 ] && break; done;; *)
+    for i in $(seq 66); do sleep 10; n=$(sysctl -n vm.loadavg | awk '{print int($2)}'); [ $((i % 3)) = 0 ] && say "load $n"; [ "$n" -lt 14 ] && break; done;; *)
   for i in $(seq 30); do
     sleep 5
     # One look at all processes for all names: a look for each took longer than what it ended.

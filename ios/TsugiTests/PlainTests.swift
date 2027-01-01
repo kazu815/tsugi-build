@@ -15,7 +15,10 @@ class PlainBase: XCTestCase {
         XCTAssert(wait("at", "/" + (open.split(separator: "?").first.map(String.init) ?? ""), 280)); sleep(more.isEmpty ? 2 : 5)
         return app
     }
-    func shot(_ name: String) { try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/tsugi-shots/plain-\(name).png")) }
+    /// On the slow simulated iPad a picture can take minutes, and then the test ends with it.
+    func shot(_ name: String) { if only.map({ $0 != name }) ?? false { return }; try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/tsugi-shots/plain-\(name).png")) }
+    nonisolated(unsafe) static var chosen: String?
+    var only: String? { Self.chosen }
     func any(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
     var lines: [[String]] { ((try? String(contentsOfFile: Self.file, encoding: .utf8)) ?? "").split(separator: "\n").map { $0.split(separator: " ").map(String.init) } }
     func now(_ k: String, _ n: Int = 1) -> String { lines.last.flatMap { l in l.firstIndex(of: k).flatMap { l.indices.contains($0 + n) ? l[$0 + n] : nil } } ?? "" }
@@ -143,7 +146,7 @@ extension PlainBase {
 final class PlainTests: PlainBase {
     func test1Rows() { rows(false) }
     func test2Taps() { taps(false, split: false) }
-    func test3Split() { split(false) }
+    func test3Split() { Self.chosen = "four"; defer { Self.chosen = nil }; split(false) }
     func test4Menu() { menu(false) }
     func test5SplitTaps() { taps(false, split: true) }
 }
