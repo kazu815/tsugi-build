@@ -31,7 +31,7 @@ final class Tear {
     /// Both halves are outside.
     var full: Double { zone.width * 1.12 }
 
-    func may(_ p: CGPoint) -> Bool { !browser.bare && !browser.typing && !browser.overview && !on && zone.contains(p) }
+    func may(_ p: CGPoint) -> Bool { Theme.skin != .plain && !browser.bare && !browser.typing && !browser.overview && !on && zone.contains(p) }
 
     func begin() {
         turn += 1
@@ -313,10 +313,13 @@ struct TearHands: UIViewRepresentable {
         private lazy var spread = Spread(target: self, action: #selector(spreading))
         private lazy var sweep = UIPanGestureRecognizer(target: self, action: #selector(sweeping))
         private var from = 1.0
+        private lazy var uproot = Uproot()
 
         override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { false }
         override func didMoveToWindow() {
             super.didMoveToWindow()
+            uproot.view?.removeGestureRecognizer(uproot)
+            window?.addGestureRecognizer(uproot)
             for g in [spread, sweep] as [UIGestureRecognizer] {
                 g.view?.removeGestureRecognizer(g)
                 g.delegate = self
@@ -354,7 +357,7 @@ struct TearHands: UIViewRepresentable {
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             let p = touch.location(in: nil)
             if g === spread { return spread.busy || Tear.shared.may(p) }
-            guard Browser.shared.bare, !Tear.shared.on, let window, Self.corner(p, window.bounds.width) else { return false }
+            guard Theme.skin != .plain, Browser.shared.bare, !Tear.shared.on, let window, Self.corner(p, window.bounds.width) else { return false }
             from = p.x < window.bounds.midX ? 1 : -1
             return true
         }

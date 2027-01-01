@@ -15,7 +15,13 @@ struct Panes: Codable, Equatable {
     /// The part of the width the left column has.
     private(set) var part = 0.5
 
-    static let gap = 12.0, narrow = 320.0, low = 240.0
+    /// In the plain look each has half, with only a thin line between them, and nothing pulls it. What was
+    /// pulled before stays known for the other looks.
+    nonisolated(unsafe) static var plain = false
+    /// What covers the lower border of the pages there: both halves have the same room above it.
+    nonisolated(unsafe) static var foot = 0.0
+    static var gap: Double { plain ? 1 : 12 }
+    static let narrow = 320.0, low = 240.0
 
     init(_ tab: UUID) { columns = [Column(tabs: [tab])] }
     /// As a set was kept.
@@ -86,9 +92,9 @@ struct Panes: Codable, Equatable {
 
     func frames(in size: CGSize) -> [UUID: CGRect] {
         var out: [UUID: CGRect] = [:]
-        let widths = Self.cut(size.width, columns.count, part, Self.narrow)
+        let widths = Self.cut(size.width, columns.count, Self.plain ? 0.5 : part, Self.narrow)
         for (c, col) in columns.enumerated() {
-            let heights = Self.cut(size.height, col.tabs.count, col.part, Self.low)
+            let heights = Self.cut(size.height, col.tabs.count, Self.plain ? (size.height - Self.foot - Self.gap) / 2 / max(1, size.height - Self.gap) : col.part, Self.low)
             for (r, t) in col.tabs.enumerated() { out[t] = CGRect(x: widths[c].0, y: heights[r].0, width: widths[c].1, height: heights[r].1) }
         }
         return out
@@ -154,18 +160,20 @@ struct Panes: Codable, Equatable {
     func landing(_ new: UUID, at p: CGPoint, in size: CGSize) -> Landing? {
         let f = frames(in: size)
         guard let (target, r) = f.first(where: { $0.value.insetBy(dx: -Self.gap / 2, dy: -Self.gap / 2).contains(p) }) else { return nil }
+        // Already among them: the two change places.
+        if Self.plain, split, has(new) { return new == target ? nil : dropped(new, on: target, .middle).map { Landing(target: target, side: .middle, after: $0, frame: r) } }
         let x = (p.x - r.minX) / max(1, r.width), y = (p.y - r.minY) / max(1, r.height)
         var ways: [(Side, Double)] = []
         let rest = columns.count - (columns.contains { $0.tabs == [new] } ? 1 : 0)
         if rest < 2 { ways += [(.left, x), (.right, 1 - x)] }
         if columns.count == 2 || size.height > size.width { ways += [(.top, y), (.bottom, 1 - y)] }
         ways.sort { $0.1 < $1.1 }
-        for (side, far) in ways where far < 0.36 {
+        for (side, far) in ways where far < 0.36 || Self.plain {
             // The page may be dragged onto itself: the same site twice.
             guard let after = new == target ? nil : dropped(new, on: target, side), after.fits(size) else { continue }
             return Landing(target: target, side: side, after: after, frame: after.frames(in: size)[new] ?? r)
         }
-        guard new != target, let after = dropped(new, on: target, .middle) else { return nil }
+        guard new != target, !Self.plain, let after = dropped(new, on: target, .middle) else { return nil }
         return Landing(target: target, side: .middle, after: after, frame: r)
     }
 

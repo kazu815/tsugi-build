@@ -23,6 +23,8 @@ struct SiteSettings: Codable, Equatable {
     /// How fast its films play.
     var pace: Double?
     var mobile: Bool?
+    /// How fast the whole site goes, clock and all.
+    var tempo: Double?
     /// Everything on it may be marked and copied.
     var copy: Bool?
     /// Selectors the person chose to hide.
@@ -243,6 +245,8 @@ enum Wish {
     static let lean = "browser.bedLean"
     /// Pages reach up behind the bar.
     static let roof = "browser.roof"
+    /// Put away in the plain look, by its own key.
+    static let away = "browser.away"
     /// The bar has been put away.
     static let bare = "browser.bare"
     /// A link held down floats over the page; two taps on one open it in a tab behind.
@@ -256,14 +260,16 @@ enum Wish {
     static let memo = "browser.memo"
     /// How much faster a film goes while a finger rests on it. 0: not at all.
     static let rushing = "browser.rush"
-    static var rush: Double { let r = UserDefaults.standard.object(forKey: rushing) as? Double ?? 2; return (0...5).contains(r) ? r : 2 }
+    static var rush: Double { if Panes.plain { return 2 }; let r = UserDefaults.standard.object(forKey: rushing) as? Double ?? 2; return (0...5).contains(r) ? r : 2 }
     /// A button where a YouTube film turns to advertising.
     static let marked = "browser.skipMarked"
     /// The songs of series. 0: nothing, 1: a button, 2: passed over by itself.
     static let skipSongs = "browser.skipSongs"
-    static var songs: Int { UserDefaults.standard.object(forKey: skipSongs) as? Int ?? 1 }
+    static var songs: Int { Panes.plain ? 1 : UserDefaults.standard.object(forKey: skipSongs) as? Int ?? 1 }
     /// The next episode may be listened to ahead.
     static let ahead = "browser.skipAhead"
-    static func on(_ key: String, _ otherwise: Bool) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? otherwise }
-    static var search: SearchEngine { SearchEngine(rawValue: UserDefaults.standard.string(forKey: engine) ?? "") ?? .google }
+    /// Kept on in the plain look, which doesn't show them; and off, what it leaves out.
+    private static let steady: Set = [mix, tube, roof, hover, twice, copy, marked, ahead], without: Set = [pip, side, memo, chat]
+    static func on(_ key: String, _ otherwise: Bool) -> Bool { Panes.plain && steady.contains(key) ? true : Panes.plain && without.contains(key) ? false : UserDefaults.standard.object(forKey: key) as? Bool ?? otherwise }
+    static var search: SearchEngine { Panes.plain ? .google : SearchEngine(rawValue: UserDefaults.standard.string(forKey: engine) ?? "") ?? .google }
 }

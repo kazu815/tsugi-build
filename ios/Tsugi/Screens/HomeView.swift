@@ -382,6 +382,7 @@ struct Emblem: View {
             case .comb: Hexagon().stroke(Theme.gold.opacity(0.7), lineWidth: 1.5)
             case .lumen: Circle().inset(by: size * 0.06).stroke(Theme.gold, lineWidth: size * 0.11)
             case .liquid: Color.clear.glassEffect(.regular, in: .circle)
+            case .plain: Circle().inset(by: size * 0.06).stroke(Theme.stone, lineWidth: size * 0.08)
             }
         }
         .frame(width: size, height: size)
