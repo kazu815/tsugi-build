@@ -439,6 +439,8 @@ struct PageHost: UIViewRepresentable {
         spy.delaysTouchesBegan = false
         v.addGestureRecognizer(spy)
         tab.turner.pan(on: v)
+        v.addGestureRecognizer(Rest(tab))
+        v.addGestureRecognizer(Twice(tab))
         v.tab = tab
         tab.stand = v
         return v
