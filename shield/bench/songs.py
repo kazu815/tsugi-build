@@ -1,12 +1,14 @@
 """Whether the opening and ending songs of series are found in what players hand over, and nothing else
 is taken for one. Like hands.py: python3 songs.py DATA_FOLDER KIND [KIND …], sounds from $EPISODES."""
-import sys
+import os, sys
 KINDS = sys.argv[2:]; sys.argv = sys.argv[:2] + ["\0"]
 exec(open(__file__.replace("songs.py", "run.py")).read().split("\ncases, failed")[0])
 bad = 0
 def ok(what, is_, shown=""):
     global bad; bad += not is_; print(f"  {'OK' if is_ else 'NG'}  {what} {'' if is_ else shown}", flush=True)
-def own(name): return (scripts / name).read_text().replace("e.isTrusted", "(e.isTrusted || e.bench)").replace("webkit.messageHandlers.tsugi", "globalThis.line")
+# TRIM=530: a decoder that swallows that many samples at the beginning of each piece and ends with silence, as others may.
+TRIM = int(os.environ.get("TRIM", "0"))
+def own(name): return (scripts / name).read_text().replace("const d = got.getChannelData(c);", f"const d = new Float32Array(got.length); d.set(got.getChannelData(c).subarray({TRIM}));" if TRIM else "const d = got.getChannelData(c);").replace("e.isTrusted", "(e.isTrusted || e.bench)").replace("webkit.messageHandlers.tsugi", "globalThis.line")
 # What the app keeps, here in the page.
 SHOP = """globalThis.sent=[];globalThis.shop=%s;globalThis.mine=%d;globalThis.line={postMessage(m){sent.push(m.t+(m.done?' done '+m.good:''));let r=null;if(m.t==='songs'){if(m.shut)shop.shut=true;else if(m.film){shop.films=shop.films.filter(f=>f.n!==mine);shop.films.push({n:mine,...m.film})}else if(m.song){shop.songs.push({id:'s'+shop.songs.length,seen:false,by:[mine,'x'],...m.song});r='s'}else if(m.again){const s=shop.songs.find(s=>s.id===m.again);if(!s.by.includes(mine))s.by.push(mine);r=s.seen=s.by.length>2}else if(!m.good)r={shut:shop.shut,songs:shop.songs,films:shop.films.map(f=>({...f,mine:f.n===mine}))}}return Promise.resolve(r===null?null:JSON.parse(JSON.stringify(r)))}};0"""
 def episode(kind, n, shop, scout=False, sec=40, host="ok-player.com"):
