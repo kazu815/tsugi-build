@@ -51,13 +51,13 @@ class PlainBase: XCTestCase {
             let y = now("still"); sleep(2); XCTAssertEqual(now("sheet"), sheet, "stays open"); XCTAssertNotEqual(now("still"), y, "the page went on")
             shot((split ? "split-" : "") + sheet)
             // A finger on the page shuts it.
-            point(app, all, 0.3, phone ? 0.2 : 0.8).tap(); XCTAssert(wait("sheet", "-", 6), "shut again")
+            point(app, all, phone ? 0.3 : 0.1, phone ? 0.2 : 0.42).tap(); XCTAssert(wait("sheet", "-", 6), "shut again")
         }
         // The same right after a hard push of the page.
         let k = any(app, "menu").frame
         for _ in 0..<2 { point(app, all, 0.4, phone ? 0.4 : 0.8).press(forDuration: 0.01, thenDragTo: point(app, all, 0.4, phone ? 0.1 : 0.3), withVelocity: 3000, thenHoldForDuration: 0) }
         point(app, k).tap(); XCTAssert(wait("sheet", "menu", 6), "while it coasts"); sleep(1); XCTAssertEqual(now("sheet"), "menu")
-        point(app, all, 0.3, phone ? 0.2 : 0.8).tap(); XCTAssert(wait("sheet", "-", 6))
+        point(app, all, phone ? 0.3 : 0.1, phone ? 0.2 : 0.42).tap(); XCTAssert(wait("sheet", "-", 6))
         let hide = any(app, "plainhide"); hide.tap(); XCTAssert(wait("away", "1", 6)); hide.tap(); XCTAssert(wait("away", "0", 6))
         tabs(app).last?.tap(); XCTAssert(wait("at", "/stone", 8), "a tab")
     }
@@ -74,7 +74,7 @@ class PlainBase: XCTestCase {
     /// Side by side by pulling tabs, and out of it again in three ways.
     func split(_ phone: Bool) {
         let app = start("head", more: "stone,links,late", phone: phone), all = app.windows.firstMatch.frame
-        pull(app, tabs(app)[1], phone ? point(app, all, 0.5, 0.2) : point(app, all, 0.92, 0.5)); XCTAssert(wait("panes", "2")); sleep(10); XCTAssertEqual(now("still"), phone ? "59" : "136", "nothing empty above the page"); shot("two")
+        pull(app, tabs(app)[1], phone ? point(app, all, 0.5, 0.2) : point(app, all, 0.92, 0.5)); XCTAssert(wait("panes", "2")); sleep(10); XCTAssertEqual(Double(now("still")) ?? -1, Double(now("inset")) ?? 0, accuracy: 2, "nothing empty above the page"); shot("two")
         if !phone {
             pull(app, free(app)[0], point(app, all, 0.8, 0.9)); XCTAssert(wait("panes", "3")); sleep(1)
             pull(app, free(app)[0], point(app, all, 0.2, 0.9)); XCTAssert(wait("panes", "4")); sleep(1); shot("four")

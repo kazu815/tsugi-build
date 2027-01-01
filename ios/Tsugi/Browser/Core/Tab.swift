@@ -658,7 +658,7 @@ final class Tab: NSObject, Identifiable {
         case "twice":
             guard Wish.on(Wish.twice, true), web?.window != nil else { return nil }
             let to = (m["href"] as? String).flatMap(URL.init(string:))
-            if to == nil || to != answered.url || answered.at < .now - 3 { twice(to) }
+            if to != answered.url || answered.at < .now - (to == nil ? 1 : 3) { twice(to) }
         case "sound":
             sounds = m["on"] as? Bool == true
             browser.conduct()
@@ -737,6 +737,8 @@ final class Tab: NSObject, Identifiable {
     var linked: Bool { tapped.map { $0.url != nil && $0.at > .now - 2 } ?? false }
     /// The screen has seen two taps, whether or not the page had time to.
     func doubled(_ p: CGPoint) {
+        // A code in a picture, which the page took too long over to count the taps itself.
+        if Wish.on(Wish.twice, true), !hovering, rapid == nil, let g = grip, g.url == nil, g.said != nil, answered.url != nil || answered.at < .now - 1 { return twice(nil) }
         guard Wish.on(Wish.twice, true), !hovering, rapid == nil, let t = tapped, t.at > .now - 2, hypot(t.spot.x - p.x, t.spot.y - p.y) < 34, t.url != answered.url || answered.at < .now - 1 else { return }
         twice(t.url)
     }

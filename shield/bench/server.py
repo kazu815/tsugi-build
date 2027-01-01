@@ -268,7 +268,7 @@ window.state=()=>JSON.stringify({...n,date:Date.now()-n.date0,perf:performance.n
         elif path == "/tempo-in": body = page("<p>中</p>", "<script>window.count=0;setInterval(()=>count++,100)</script>").encode()
         elif path == "/tempo.js": body, kind = b"importScripts('/tempo-2.js');let k=0;setInterval(()=>postMessage(step(++k)),100)", "text/javascript"
         elif path == "/tempo-2.js": body, kind = b"const step=k=>location.pathname==='/tempo.js'?k:-3", "text/javascript"
-        elif path == "/drift": body = page("<title>流れるページ</title><video id=v src='/v.mp4' loop playsinline autoplay muted style='width:100%;max-height:50vh;position:sticky;top:0'></video><h1>流れるページ</h1>" + TEXT * 30, "<style>body{background:#fff;color:#222;margin:0;font:18px/1.9 sans-serif}</style><script>if(location.search)setInterval(()=>scrollBy(0,2),16)</script>").encode()
+        elif path == "/drift": body = page("<title>流れるページ</title><video id=v src='/v.mp4' loop playsinline autoplay muted style='width:100%;max-height:50vh;position:sticky;top:0'></video><h1>流れるページ</h1>" + TEXT * 120, "<style>body{background:#fff;color:#222;margin:0;font:18px/1.9 sans-serif}</style><script>if(location.search)setInterval(()=>scrollBy(0,2),16)</script>").encode()
         elif path == "/film": body = page("<title>山の映像</title><video id=v src='/v.mp4' loop playsinline autoplay muted style='width:100%;border-radius:10px'></video><h1>山の朝</h1>" + TEXT, "<style>body{background:#101319;color:#eee}</style>").encode()
         elif path.startswith("/bench/"): body, kind = Proxy.bench.get(path[7:], "").encode(), "text/plain; charset=utf-8"
         elif path == "/log": body, kind = json.dumps(Proxy.log).encode(), "application/json"

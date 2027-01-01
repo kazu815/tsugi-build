@@ -152,6 +152,9 @@ private struct PlainBar: View {
     /// The colour of the page goes on behind the rows on top; words and keys follow it.
     private var roof: Roof? { Phone.on || browser.start || browser.panes?.split == true ? nil : browser.tab?.roof }
 
+    /// On the colour of a page a fixed grey could not be read.
+    private var quiet: Color { roof == nil ? Theme.quiet : Theme.text.opacity(0.68) }
+
     var body: some View {
         let _ = browser.beat
         let start = browser.start, line = Theme.text.opacity(0.14)
@@ -195,7 +198,7 @@ private struct PlainBar: View {
             }
             // No wider than the tabs are, so that the key for a new one stands right behind them.
             .frame(maxWidth: Phone.on && !browser.lying ? .infinity : max(44, wide))
-            Button { sheet = nil; browser.fresh(secret: false) } label: { Image(systemName: "plus").font(.system(size: 17, weight: .medium)).foregroundStyle(Theme.quiet).frame(width: 44, height: 44) }
+            Button { sheet = nil; browser.fresh(secret: false) } label: { Image(systemName: "plus").font(.system(size: 17, weight: .medium)).foregroundStyle(quiet).frame(width: 44, height: 44) }
                 .accessibilityLabel("タブを足す").accessibilityIdentifier("plus")
             if !Phone.on || !browser.lying { if !Phone.on { Spacer(minLength: 0) } }
             Button { press(.menu) } label: { Image(systemName: "ellipsis").font(.system(size: 18, weight: .bold)).foregroundStyle(Theme.text).frame(width: 44, height: 44) }
@@ -223,14 +226,14 @@ private struct PlainBar: View {
             Button { sheet = nil; browser.show(t) } label: {
                 if t.pinned {
                     SiteIcon(tab: t, size: 20).frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .overlay(alignment: .topTrailing) { Image(systemName: "pin.fill").font(.system(size: 8)).foregroundStyle(Theme.quiet).padding(4) }
+                        .overlay(alignment: .topTrailing) { Image(systemName: "pin.fill").font(.system(size: 8)).foregroundStyle(quiet).padding(4) }
                         .contentShape(.rect)
                 } else {
                     HStack(spacing: 6) {
                         if t.secret { Image(systemName: "eye.slash").font(.system(size: 12, weight: .medium)) }
                         Text(name(t)).font(.system(size: phone ? 14 : 15, weight: on ? .semibold : .regular)).lineLimit(1)
                     }
-                    .foregroundStyle(on ? Theme.text : Theme.quiet)
+                    .foregroundStyle(on ? Theme.text : quiet)
                     .padding(.leading, on ? phone ? 12 : 14 : 8).padding(.trailing, on ? 0 : 8)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: on ? .leading : .center).contentShape(.rect)
                 }
@@ -261,7 +264,7 @@ private struct PlainBar: View {
                 Button {
                     if on { sheet = sheet == .group(t.id) ? nil : .group(t.id) } else { sheet = nil; if browser.panes?.has(t.id) == true { browser.focus(t) } else { browser.show(t) } }
                 } label: {
-                    Text(name(t)).font(.system(size: 14, weight: on ? .bold : .regular)).foregroundStyle(on ? Theme.text : Theme.quiet).lineLimit(1)
+                    Text(name(t)).font(.system(size: 14, weight: on ? .bold : .regular)).foregroundStyle(on ? Theme.text : quiet).lineLimit(1)
                         .frame(maxWidth: Phone.on ? 92 : all.count > 2 ? 110 : 150).fixedSize(horizontal: true, vertical: false).padding(.horizontal, 14).frame(height: 38).contentShape(.rect)
                 }
                 .buttonStyle(Soft())
@@ -298,8 +301,8 @@ private struct PlainBar: View {
             .frame(maxWidth: phone ? nil : .infinity, alignment: .leading)
             Button { press(.address) } label: {
                 HStack(spacing: 9) {
-                    if !phone { Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .medium)).foregroundStyle(Theme.quiet) }
-                    Text(t?.empty != false ? "検索またはアドレス" : t!.host).font(.system(size: phone ? 14 : 15)).foregroundStyle(t?.empty != false ? Theme.quiet : Theme.text).lineLimit(1)
+                    if !phone { Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .medium)).foregroundStyle(quiet) }
+                    Text(t?.empty != false ? "検索またはアドレス" : t!.host).font(.system(size: phone ? 14 : 15)).foregroundStyle(t?.empty != false ? quiet : Theme.text).lineLimit(1)
                 }
                 .padding(.horizontal, phone ? 8 : 18).frame(maxWidth: .infinity).frame(height: phone ? 44 : 42)
                 .plainFill(Theme.text.opacity(0.055), 21)
