@@ -142,6 +142,21 @@ final class Rest: UILongPressGestureRecognizer, UIGestureRecognizerDelegate {
     }
 }
 
+/// Two quick taps, by the clock of the screen: a page that is busy, or gone already, can't count them.
+final class Twice: UITapGestureRecognizer, UIGestureRecognizerDelegate {
+    private weak var page: PageView?
+    init(_ page: PageView) {
+        self.page = page
+        super.init(target: nil, action: nil)
+        numberOfTapsRequired = 2
+        (cancelsTouchesInView, delaysTouchesEnded) = (false, false)
+        delegate = self
+        addTarget(self, action: #selector(two))
+    }
+    @objc private func two() { if state == .ended, let tab = page?.tab, let stand = tab.stand { tab.doubled(location(in: stand)) } }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+}
+
 /// What the finger carries, and where it would go.
 struct GrabView: View {
     var body: some View {
