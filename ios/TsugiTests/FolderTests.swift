@@ -67,4 +67,17 @@ final class FolderTests: XCTestCase {
         XCTAssertFalse(inner.exists, "what is in a shut folder is not to be seen")
         shot("folders-shut")
     }
+
+    /// The cross on a card closes that page and nothing else: all pages stay in sight.
+    func test5Cross() {
+        let app = start("shelf"); sleep(20)
+        app.descendants(matching: .any)["tabs"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["完了"].waitForExistence(timeout: 20)); sleep(5)
+        let crosses = app.buttons.matching(NSPredicate(format: "label == '閉じる'"))
+        let n = crosses.count
+        print("note cross", n, crosses.firstMatch.frame)
+        crosses.firstMatch.tap(); sleep(4); shot("cross")
+        print("note cross after", crosses.count, app.buttons["完了"].exists)
+        XCTAssertTrue(app.buttons["完了"].exists); XCTAssertEqual(crosses.count, n - 1)
+    }
 }
