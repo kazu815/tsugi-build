@@ -84,8 +84,8 @@ class PlainBase: XCTestCase {
         XCTAssertEqual(now("panes"), "\(n)"); let one = tabs(app)[0].frame
         point(app, one).press(forDuration: 0.03, thenDragTo: point(app, all, 0.5, phone ? 0.55 : 0.4), withVelocity: 500, thenHoldForDuration: 0.2); sleep(1)
         print("note swapped", now("panes"))
-        let group = any(app, "plaingroup").frame
-        point(app, tabs(app)[0].frame).press(forDuration: 0.6, thenDragTo: point(app, CGRect(x: group.maxX + 60, y: one.midY, width: 1, height: 1)), withVelocity: 200, thenHoldForDuration: 0.3)
+        let group = any(app, "plaingroup").frame, name = tabs(app).map(\.frame).filter { group.contains(CGPoint(x: $0.midX, y: $0.midY)) }.min { $0.minX < $1.minX } ?? one
+        point(app, name).press(forDuration: 0.03, thenDragTo: point(app, CGRect(x: group.maxX + 60, y: one.midY, width: 1, height: 1)), withVelocity: 200, thenHoldForDuration: 0.3)
         sleep(1); print("note out", now("panes"), row); shot("out"); XCTAssertEqual(now("panes"), "\(n - 1)", "out of the group")
         if now("panes") == "1" { pull(app, tabs(app)[1], phone ? point(app, all, 0.5, 0.2) : point(app, all, 0.92, 0.5)); XCTAssert(wait("panes", "2")) }
         any(app, "plainend").tap(); XCTAssert(wait("panes", "1")); XCTAssertEqual(now("tabs"), "4", "all of them are still there"); sleep(1); shot("end")
@@ -126,7 +126,7 @@ extension PlainBase {
         print("note tempo 1", real(8))
         for r in ["5", "2"] {
             any(app, "menu").tap(); let k = app.buttons["サイトの速さ、×" + r].firstMatch; XCTAssert(k.waitForExistence(timeout: 10)); sleep(1); if r == "5", !game { shot("haste-menu") }; k.tap(); sleep(1)
-            if any(app, "menupanel").exists || k.exists { point(app, app.windows.firstMatch.frame, 0.03, 0.1).tap() }; sleep(4)
+            if any(app, "menupanel").exists || k.exists { any(app, "menu").tap() }; sleep(4)
             let v = real(10); print("note tempo", r, v); if !game { XCTAssertEqual(v[1], Double(r)!, accuracy: Double(r)! * 0.15, "by the clock") }; if r == "5", !game { shot("haste") }
         }
         any(app, "hastemark").tap(); sleep(3); let v = real(8); print("note tempo back", v); if !game { XCTAssertEqual(v[1], 1, accuracy: 0.15) }
