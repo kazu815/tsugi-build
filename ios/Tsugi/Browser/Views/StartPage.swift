@@ -35,6 +35,7 @@ struct StartPage: View {
                         VStack(spacing: 30) {
                             slab
                             marks(space.size.width * 0.5 - 102, true)
+                            sets
                             preparing
                         }
                         .frame(maxWidth: .infinity)
@@ -46,6 +47,7 @@ struct StartPage: View {
                         clock(wide ? 96 : 62).padding(.top, wide ? max(30, high * 0.1) : 36)
                         slab
                         marks(space.size.width - 48, wide)
+                        sets
                         stats
                         preparing
                     }
@@ -121,6 +123,8 @@ struct StartPage: View {
             }
         }
     }
+
+    @ViewBuilder private var sets: some View { if !Memory.shared.sets.isEmpty, !calm { SetRow().frame(maxWidth: 620).arrive(6, shown) } }
 
     private var stats: some View {
         let memory = Memory.shared

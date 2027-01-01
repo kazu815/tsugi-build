@@ -158,6 +158,10 @@ struct Settings: View {
     @AppStorage(Wish.side) private var side = false
     @AppStorage(Wish.roof) private var dynamic = true
     @AppStorage(Wish.hover) private var hover = true
+    @AppStorage(Wish.marked) private var marked = true
+    @AppStorage(Wish.skipSongs) private var songs = 1
+    @AppStorage(Wish.ahead) private var ahead = true
+    @State private var wiped = false
     @AppStorage(Wish.twice) private var twice = true
     @AppStorage(Wish.copy) private var copy = true
     @AppStorage(Wish.chat) private var chat = true
@@ -202,8 +206,19 @@ struct Settings: View {
                     .onChange(of: rush) { browser.tabs.forEach { $0.follow() } }
                 Toggle("YouTubeのライブの全画面に、チャットの窓を出す（次に開いたページから）", isOn: $chat)
             }
+            section("動画を飛ばす") {
+                Toggle("YouTubeの案件の間、スキップボタンを出す", isOn: $marked)
+                Text("みんなが登録した区間を使います（[SponsorBlock](https://sponsor.ajay.app)のデータ、CC BY-NC-SA 4.0）。問い合わせには、動画の番号を変換した物の頭4文字だけを送り、どの動画かは送りません。登録のない動画では出ません。").font(.footnote).foregroundStyle(Theme.quiet)
+                Picker("アニメなどのOPとED", selection: $songs) { Text("ボタンを出す").tag(1); Text("自動で飛ばす").tag(2); Text("使わない").tag(0) }.pickerStyle(.menu)
+                if songs > 0 {
+                    Text("2つの話に共通する、60秒から115秒の曲を音で見つけます。保護された動画では使えません。YouTubeでは、3つの話で約90秒の同じ曲が流れた時だけ出します。音は保存せず、比べるための特徴だけをこの\(Phone.word)の中に置きます。").font(.footnote).foregroundStyle(Theme.quiet)
+                    Toggle("1話目から出せるように、次の話を裏で調べる（Wi-Fiの時だけ、YouTube以外）", isOn: $ahead)
+                    Button(wiped ? "消しました" : "覚えた曲と、出さないサイトを忘れる") { Songs.shared.wipe(); wiped = true }.buttonStyle(StoneButton()).disabled(wiped)
+                }
+                Text("次に開いたページから変わります。").font(.footnote).foregroundStyle(Theme.quiet)
+            }
             section("リンクとメモ") {
-                Toggle("リンクの長押しで、ページを浮かせて見る", isOn: $hover)
+                Toggle("リンクの長押しで、ページを浮かせて見る", isOn: $hover).onChange(of: hover) { browser.tabs.forEach { $0.follow() } }
                 Text(hover ? "長押ししたままタブバーへ運ぶと、別のタブで開きます。QRコードの絵も、リンクと同じに扱えます。" : "長押しすると、前と同じメニューが出ます。タブバーへは運べません。").font(.footnote).foregroundStyle(Theme.quiet)
                 Toggle("リンクを2回押すと、別のタブで裏に開く", isOn: $twice).onChange(of: twice) { browser.tabs.forEach { $0.follow() } }
                 Toggle("コピーを止めているページでも、文章を選べるようにする（次に開いたページから）", isOn: $copy)

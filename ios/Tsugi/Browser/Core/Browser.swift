@@ -255,6 +255,7 @@ final class Browser {
     enum Carried: Equatable {
         case tab(UUID), link(URL, secret: Bool), folder(UUID)
     }
+    @ObservationIgnored private var bands: [UUID: [UUID]] = [:]
     @ObservationIgnored private var carrier = UUID()
     @ObservationIgnored private var since = Date.distantPast
 
@@ -391,6 +392,51 @@ final class Browser {
         let t = Tab(self, secret: secret ?? tab.secret, url: url == nil ? tab.url : nil, title: url == nil ? tab.title : "", state: url == nil ? tab.state : nil)
         if let url { t.load(url) }
         place(t, from: tab, p)
+    }
+
+    // MARK: Sets
+
+    /// The pages on screen, their places and how much room each has. False: there is only one, or one of them is empty.
+    @discardableResult
+    func keepSet() -> Bool {
+        guard let p = panes, p.split else { return false }
+        let pages = Dictionary(uniqueKeysWithValues: seen.compactMap { t in t.url.flatMap { $0.scheme?.hasPrefix("http") == true ? (t.id, $0) : nil } })
+        guard p.all.allSatisfy({ pages[$0] != nil }) else { say(Notice(kind: .word, words: "空のページがある並びは保存できません")); return false }
+        let name = seen.map { $0.host.replacing(#/^(www|m)\./#, with: "").components(separatedBy: ".")[0] }.joined(separator: "＋")
+        let set = Band(name: name, columns: p.columns.map { Band.Column(pages: $0.tabs.compactMap { pages[$0] }, part: $0.part) }, part: p.part)
+        // The same pages in the same places: only the room they have is new.
+        if let i = Memory.shared.sets.firstIndex(where: { $0.columns.map(\.pages) == set.columns.map(\.pages) }) {
+            (Memory.shared.sets[i].columns, Memory.shared.sets[i].part) = (set.columns, set.part)
+            bands[Memory.shared.sets[i].id] = p.all
+        } else {
+            Memory.shared.sets.append(set)
+            bands[set.id] = p.all
+        }
+        say(Notice(kind: .word, words: "並びを保存しました。新しいタブのページか、メニューから開けます"))
+        return true
+    }
+    /// What was opened from a set and is still together comes back as it is.
+    func open(_ s: Band) {
+        if let ids = bands[s.id], let t = tabs.first(where: { $0.id == ids.first }), let b = band(t.id), Set(b.all) == Set(ids) { return show(t) }
+        let blank = panes?.split != true && tab?.empty == true ? tab : nil
+        var all: [Tab] = []
+        let columns = s.columns.map { c in
+            Panes.Column(tabs: c.pages.map { url in
+                let t = Tab(self, secret: false)
+                tabs.append(t)
+                t.load(url)
+                all.append(t)
+                return t.id
+            }, part: c.part)
+        }
+        guard let first = all.first, let p = Panes(columns, part: s.part) else { return }
+        bands[s.id] = p.all
+        if p.split { kept.append(p) }
+        withAnimation(.spring(duration: 0.5, bounce: 0.2)) { show(first) }
+        all.dropFirst().forEach { $0.wake() }
+        // The empty page it was asked for on has done its work.
+        if let blank, !blank.pinned { close(blank) }
+        keepSoon()
     }
 
     func beside(_ t: Tab) { if let tab, let p = panes, t !== tab { place(t, from: tab, p) } }

@@ -45,6 +45,16 @@ struct Visit: Codable, Identifiable, Equatable {
     var count = 1
 }
 
+/// A way the screen was shared out, with its pages.
+struct Band: Codable, Identifiable, Equatable {
+    struct Column: Codable, Equatable { var pages: [URL]; var part: Double }
+    var id = UUID()
+    var name: String
+    var columns: [Column]
+    var part: Double
+    var pages: [URL] { columns.flatMap(\.pages) }
+}
+
 struct SavedTab: Codable {
     var id: UUID
     var url: URL?
@@ -94,6 +104,8 @@ final class Memory {
     }()
 
     var marks: [Mark] = [] { didSet { save("marks", marks) } }
+    /// Pages that are opened together, each in its place.
+    var sets: [Band] = [] { didSet { save("sets", sets) } }
     private(set) var visits: [Visit] = [] { didSet { save("visits", visits) } }
     private(set) var sites: [String: SiteSettings] = [:] { didSet { save("sites", sites) } }
     /// How many ads were stopped, altogether and today.
@@ -110,6 +122,7 @@ final class Memory {
             Mark(title: "Google", url: URL(string: "https://www.google.com/")!),
             Mark(title: "Wikipedia", url: URL(string: "https://ja.wikipedia.org/")!),
         ]
+        sets = load("sets") ?? []
         visits = load("visits") ?? []
         sites = load("sites") ?? [:]
         let n: [Int] = load("stopped") ?? [0, 0, 0]
@@ -178,7 +191,7 @@ final class Memory {
     }
 
     func forget(_ v: Visit) { visits.removeAll { $0.id == v.id }; tidy() }
-    func forgetVisits(since date: Date?) { if let date { visits.removeAll { $0.date >= date } } else { visits = [] }; tidy() }
+    func forgetVisits(since date: Date?) { if let date { visits.removeAll { $0.date >= date } } else { visits = []; Songs.shared.wipe() }; tidy() }
     /// The icons of sites nobody remembers go too.
     private func tidy() {
         let open = Browser.shared.tabs.filter { !$0.secret }.map(\.host)
@@ -244,6 +257,13 @@ enum Wish {
     /// How much faster a film goes while a finger rests on it. 0: not at all.
     static let rushing = "browser.rush"
     static var rush: Double { let r = UserDefaults.standard.object(forKey: rushing) as? Double ?? 2; return (0...5).contains(r) ? r : 2 }
+    /// A button where a YouTube film turns to advertising.
+    static let marked = "browser.skipMarked"
+    /// The songs of series. 0: nothing, 1: a button, 2: passed over by itself.
+    static let skipSongs = "browser.skipSongs"
+    static var songs: Int { UserDefaults.standard.object(forKey: skipSongs) as? Int ?? 1 }
+    /// The next episode may be listened to ahead.
+    static let ahead = "browser.skipAhead"
     static func on(_ key: String, _ otherwise: Bool) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? otherwise }
     static var search: SearchEngine { SearchEngine(rawValue: UserDefaults.standard.string(forKey: engine) ?? "") ?? .google }
 }

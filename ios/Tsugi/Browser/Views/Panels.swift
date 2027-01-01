@@ -321,7 +321,7 @@ private struct Loudness: View {
 enum Small { static let size = CGSize(width: 330, height: 206) }
 
 struct MenuPanel: View {
-    enum Act: CaseIterable { case mark, find, read, translate, dark, pick, mobile, bare, bed, rapid, copy, memo, scan, beside, library, settings, signer }
+    enum Act: CaseIterable { case mark, find, read, translate, dark, pick, mobile, bare, bed, rapid, copy, memo, scan, band, beside, library, settings, signer }
     @Environment(Browser.self) private var browser
     @Environment(Model.self) private var model
     var tab: Tab
@@ -361,6 +361,7 @@ struct MenuPanel: View {
                 tile("ブックマーク", Memory.shared.marked(tab.url) ? "star.fill" : "star", lit: Memory.shared.marked(tab.url), on: here) { act(.mark) }
                 tile("検索", "text.magnifyingglass", on: here) { act(.find) }
                 tile("画面を分ける", "rectangle.split.2x1") { act(.beside) }
+                if browser.panes?.split == true { tile("並びを保存", "square.grid.2x2") { act(.band) } }
                 tile("メモ", "note.text", lit: Memo.shared.open) { act(.memo) }
                 tile("QRコード", "qrcode.viewfinder") { act(.scan) }
                 tile("コピー可に", "doc.on.doc", lit: s.copy == true, on: here) { act(.copy) }
@@ -436,6 +437,8 @@ struct MenuPanel: View {
                     if !tab.empty { line(11, "いま止まってる", "exclamationmark.arrow.circlepath", note: "記録して立て直す") { close(); tab.stuck() } }
                     if !Phone.on { line(11, Bed.shared.on ? "寝ながらモードを終わる" : "寝ながらモード", "bed.double.fill", note: Bed.shared.on ? nil : "顔の向きに合わせる") { act(.bed) } }
                     line(11, "画面を分ける", "rectangle.split.2x1", note: Phone.on ? "2つまで" : "最大4つ") { act(.beside) }
+                    if browser.panes?.split == true { line(11, "いまの並びを保存", "square.grid.2x2", note: "1回で開き直せる") { act(.band) } }
+                    if !Memory.shared.sets.isEmpty { SetRow(done: close).padding(.horizontal, 8).padding(.vertical, 4).arrive(11, shown) }
                     line(11, "ブックマーク・履歴・ダウンロード", "books.vertical") { act(.library) }
                     line(12, "ブラウザの設定", "gearshape") { act(.settings) }
                     line(13, "アプリの期限（署名）", "signature", note: model.status.soonest.map { $0.left > 0 ? "残り\($0.days)日" : "期限切れ" }) { act(.signer) }

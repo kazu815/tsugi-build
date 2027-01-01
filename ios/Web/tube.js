@@ -564,7 +564,7 @@
         if (!player || !ui?.host.isConnected || !e.composedPath().includes(player)) return false;
         const t = e.composedPath()[0];
         // chat.js: the window over the film.
-        if (e.composedPath().some(x => x instanceof Element && x.hasAttribute('data-tsugi-chat'))) return false;
+        if (e.composedPath().some(x => x instanceof Element && (x.hasAttribute('data-tsugi-chat') || x.hasAttribute('data-tsugi-skip')))) return false;
         return e.composedPath().includes(ui.host) ? 'ours' : !(t instanceof Element && t.closest(THEIRS));
     };
     // Around the red line, further up than it looks. It is meant once the finger goes sideways.

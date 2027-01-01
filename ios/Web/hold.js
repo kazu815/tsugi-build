@@ -145,5 +145,19 @@
         }, true);
     }
 
-    globalThis.tsugiHold = { open(on) { conf.open = on; wide(on); }, twice(on) { conf.twice = on; } };
+    // ---- The long press ----
+    // Tsugi has an answer of its own to a finger that rests on a link, so WebKit's doesn't come as well.
+    const bare = new CSSStyleSheet();
+    bare.replaceSync('a[href],a[href] *,area[href]{-webkit-touch-callout:none!important}');
+    const calm = on => {
+        const has = document.adoptedStyleSheets.includes(bare);
+        if (on && !has) document.adoptedStyleSheets = [...document.adoptedStyleSheets, bare];
+        else if (!on && has) document.adoptedStyleSheets = document.adoptedStyleSheets.filter(s => s !== bare);
+    };
+    calm(!!conf.hover);
+    // A page that sets its own list of sheets drops this one.
+    addEventListener('load', () => calm(!!conf.hover));
+    addEventListener('touchstart', () => { if (conf.hover) calm(true); }, { capture: true, passive: true });
+
+    globalThis.tsugiHold = { hover(on) { conf.hover = on; calm(on); }, open(on) { conf.open = on; wide(on); }, twice(on) { conf.twice = on; } };
 })();

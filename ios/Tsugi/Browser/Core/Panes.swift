@@ -18,6 +18,12 @@ struct Panes: Codable, Equatable {
     static let gap = 12.0, narrow = 320.0, low = 240.0
 
     init(_ tab: UUID) { columns = [Column(tabs: [tab])] }
+    /// As a set was kept.
+    init?(_ columns: [Column], part: Double) {
+        guard (1...2).contains(columns.count), columns.allSatisfy({ (1...2).contains($0.tabs.count) }) else { return nil }
+        self.columns = columns.map { Column(tabs: $0.tabs, part: Self.fair($0.part)) }
+        self.part = Self.fair(part)
+    }
 
     /// What was kept may be old or damaged.
     init?(_ kept: Panes, among open: Set<UUID>) {
