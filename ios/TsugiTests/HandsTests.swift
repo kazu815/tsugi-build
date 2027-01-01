@@ -51,7 +51,7 @@ final class HandsTests: XCTestCase {
         XCTAssert(soft.waitForExistence(timeout: 30)); sleep(4)
         let p = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 120, dy: soft.frame.maxY + 170))
         shot("code")
-        p.press(forDuration: 1.3); XCTAssert(wait("hover", "/head", 20), "a code floats"); sleep(1)
+        p.press(forDuration: 3); XCTAssert(wait("hover", "/head", 20), "a code floats"); sleep(1)
         any(app, "hovershut").tap(); XCTAssert(wait("hover", "-", 10))
         p.doubleTap(); XCTAssert(wait("tabs", "2", 15), "two taps on a code")
     }
