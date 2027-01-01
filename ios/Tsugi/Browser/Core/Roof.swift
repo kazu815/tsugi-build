@@ -71,6 +71,23 @@ final class PageView: WKWebView {
         s.verticalScrollIndicatorInsets = i
         s.contentOffset.y = max(y, -new)
     }
+
+    /// A page that only learns its width after it is shown grows, and WebKit lets the room above it grow
+    /// along. Once nothing moves any more, it stands right below the bar again.
+    private var calming = false
+    func rest() {
+        func high() -> Bool { scrollView.contentOffset.y < -scrollView.adjustedContentInset.top - 2 }
+        guard !calming, high() else { return }
+        calming = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard let self else { return }
+            calming = false
+            let s = scrollView
+            guard high(), !s.isTracking, !s.isDragging, !s.isDecelerating, !s.isZooming, s.refreshControl?.isRefreshing != true else { return }
+            s.contentOffset.y = -s.adjustedContentInset.top
+        }
+    }
 }
 
 /// The colour that goes on upwards from a page, behind everything that stands above it.

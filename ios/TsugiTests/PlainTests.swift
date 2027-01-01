@@ -75,7 +75,7 @@ class PlainBase: XCTestCase {
             pull(app, tabs(app).last!, point(app, all, 0.8, 0.9)); XCTAssert(wait("panes", "3")); sleep(1)
             pull(app, tabs(app).last!, point(app, all, 0.2, 0.9)); XCTAssert(wait("panes", "4")); sleep(1); shot("four")
         }
-        print("note group", any(app, "plaingroup").frame, tabs(app).map { Int($0.frame.minX) })
+        sleep(1); XCTAssertEqual(now("still"), phone ? "59" : now("still"), "nothing empty above the page"); print("note group", any(app, "plaingroup").frame, tabs(app).map { Int($0.frame.minX) })
         // The name in use once more: out with it.
         let on = tabs(app).first { $0.isSelected }; on?.tap(); XCTAssert(wait("sheet", "group", 6)); shot("name")
         if !phone { any(app, "plainleave").tap(); XCTAssert(wait("panes", "3")) } else { point(app, all, 0.3, 0.3).tap(); sleep(1) }
