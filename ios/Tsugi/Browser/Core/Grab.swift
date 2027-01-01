@@ -142,7 +142,7 @@ final class Rest: UIGestureRecognizer, UIGestureRecognizerDelegate {
             guard let self, !Task.isCancelled, self.up || self.one != nil, let page = self.page, let tab = self.tab, !tab.hovering, tab.rapid == nil, Grab.shared.load == nil else { return }
             if let url = g.url ?? said.flatMap(Codes.link) {
                 // Up again before the page had said anything: that was a long press all the same.
-                guard let one = self.one else { return Browser.shared.float(url, secret: tab.secret) }
+                guard let one = self.one else { if !tab.twiced { Browser.shared.float(url, secret: tab.secret) }; return }
                 self.lifted = true
                 self.hush(page)
                 page.scrollView.isScrollEnabled = false
