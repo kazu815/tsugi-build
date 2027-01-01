@@ -18,7 +18,9 @@ enum Stuck {
             while looks < 12 {
                 Thread.sleep(forTimeInterval: 3)
                 DispatchQueue.main.async { lock.withLock { beat = .now() } }
-                let late = Double(DispatchTime.now().uptimeNanoseconds - lock.withLock { beat.uptimeNanoseconds }) / 1e9
+                // What was told last is read first: told in between, it would be later than now.
+                let heard = lock.withLock { beat.uptimeNanoseconds }
+                let late = Double(DispatchTime.now().uptimeNanoseconds - heard) / 1e9
                 guard late > 9 else { continue }
                 looks += 1
                 let said = "== \(Date.now) main thread late \(Int(late))\n" + frames().joined(separator: "\n") + "\n"
