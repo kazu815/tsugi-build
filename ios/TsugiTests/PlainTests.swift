@@ -9,8 +9,9 @@ class PlainBase: XCTestCase {
         try? FileManager.default.createDirectory(atPath: "/tmp/tsugi-shots", withIntermediateDirectories: true)
         try? FileManager.default.removeItem(atPath: Self.file)
         let app = XCUIApplication()
-        app.launchArguments = ["-demo", "browser", "-show", "watch", "-steady", "YES", "-browser.bare", "NO", "-browser.away", "NO", "-browser.side", "NO", "-skin", skin, "-more", more, "-open", "http://127.0.0.1:8099/" + open]
+        app.launchArguments = ["-demo", "browser", "-show", "watch", "-steady", "YES", "-browser.bare", "NO", "-browser.away", "NO", "-browser.side", "NO", "-skin", skin, "-more", more, "-open", open.hasPrefix("http") ? open : "http://127.0.0.1:8099/" + open]
         app.launch()
+        if open.hasPrefix("http") { sleep(40); return app }
         XCTAssert(wait("at", "/" + (open.split(separator: "?").first.map(String.init) ?? ""), 150)); sleep(more.isEmpty ? 2 : 5)
         return app
     }
@@ -113,6 +114,24 @@ class PlainBase: XCTestCase {
     }
 }
 
+extension PlainBase {
+    /// How fast a game really goes, one that counts by the clock and one that counts its frames, and back at once.
+    func tempo(_ phone: Bool, _ page: String = "tempo") {
+        let app = start(page, skin: "obsidian", phone: phone), game = page != "tempo"; sleep(2)
+        func real(_ s: UInt32) -> [Double] {
+            func at() -> [Double] { guard let l = lines.last(where: { $0.contains("n") }), let i = l.firstIndex(of: "n"), l.count > i + 3 else { return [0, 0, 0, 0] }; return [Double(l[0]) ?? 0, Double(l[i + 1]) ?? 0, Double(l[i + 2]) ?? 0, Double(l[i + 3]) ?? 0] }
+            let a = at(); sleep(s); let b = at(), t = max(1, b[0] - a[0]); return [(b[1] - a[1]) / t * 10, (b[2] - a[2]) / t, (b[3] - a[3]) / t]
+        }
+        print("note tempo 1", real(8))
+        for r in ["5", "2"] {
+            any(app, "menu").tap(); let k = app.buttons["サイトの速さ、×" + r].firstMatch; XCTAssert(k.waitForExistence(timeout: 10)); sleep(1); if r == "5", !game { shot("haste-menu") }; k.tap(); sleep(1)
+            if any(app, "menupanel").exists || k.exists { point(app, app.windows.firstMatch.frame, 0.03, 0.1).tap() }; sleep(4)
+            let v = real(10); print("note tempo", r, v); if !game { XCTAssertEqual(v[1], Double(r)!, accuracy: Double(r)! * 0.15, "by the clock") }; if r == "5", !game { shot("haste") }
+        }
+        any(app, "hastemark").tap(); sleep(3); let v = real(8); print("note tempo back", v); if !game { XCTAssertEqual(v[1], 1, accuracy: 0.15) }
+    }
+}
+
 final class PlainTests: PlainBase {
     func test1Rows() { rows(false) }
     func test2Taps() { taps(false, split: false) }
@@ -128,4 +147,7 @@ final class PlainPhoneTests: PlainBase {
     func test5SplitTaps() { taps(true, split: true) }
     func test6Old() { old("obsidian") }
     func test7Old() { old("liquid") }
+    func test8Tempo() { tempo(true) }
+    /// A real one, only its numbers: it counts 30 times a second.
+    func test9Real() { tempo(true, "https://orteil.dashnet.org/cookieclicker/") }
 }

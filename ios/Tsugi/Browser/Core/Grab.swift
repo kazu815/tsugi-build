@@ -223,6 +223,8 @@ final class Uproot: UIGestureRecognizer, UIGestureRecognizerDelegate {
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { if let one, touches.contains(one) { state = state == .began || state == .changed ? .ended : .failed } }
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { if let one, touches.contains(one) { state = state == .began || state == .changed ? .cancelled : .failed } }
     override func reset() { super.reset(); (one, tab) = (nil, nil) }
+    /// The key below has the finger from the first touch on, and would keep this one from ever beginning.
+    override func canBePrevented(by g: UIGestureRecognizer) -> Bool { false }
 }
 
 /// Two quick taps, by the clock of the screen: a page that is busy, or gone already, can't count them.
@@ -236,6 +238,12 @@ final class Twice: UITapGestureRecognizer, UIGestureRecognizerDelegate {
         delegate = self
         addTarget(self, action: #selector(two))
     }
+    /// On a link it is ours, and WebKit doesn't move the page or make it larger for it. Anywhere else it is WebKit's.
+    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        guard let tab = page?.tab else { return false }
+        return tab.linked || tab.grip.map { $0.at < .now - 2 || $0.url != nil || $0.said != nil } ?? true
+    }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { (other as? UITapGestureRecognizer)?.numberOfTapsRequired == 2 && !(other is Twice) && Wish.on(Wish.twice, true) && page?.tab?.hovering == false }
     @objc private func two() { if state == .ended, let tab = page?.tab, let stand = tab.stand { tab.doubled(location(in: stand)) } }
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 }

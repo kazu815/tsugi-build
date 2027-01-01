@@ -735,6 +735,8 @@ final class Tab: NSObject, Identifiable {
 
     // MARK: Links and pictures under a finger
 
+    /// The first of two taps was on a link.
+    var linked: Bool { tapped.map { $0.url != nil && $0.at > .now - 2 } ?? false }
     /// The screen has seen two taps, whether or not the page had time to.
     func doubled(_ p: CGPoint) {
         guard Wish.on(Wish.twice, true), !hovering, rapid == nil, let t = tapped, t.at > .now - 2, hypot(t.spot.x - p.x, t.spot.y - p.y) < 34, t.url != answered.url || answered.at < .now - 1 else { return }
