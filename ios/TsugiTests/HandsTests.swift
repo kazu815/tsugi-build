@@ -88,6 +88,35 @@ final class HandsTests: XCTestCase {
         app.buttons["QRコード"].firstMatch.tap(); XCTAssert(any(app, "scanphoto").waitForExistence(timeout: 15)); sleep(2); shot("scan"); any(app, "scanshut").tap()
     }
 
+    /// Two pages beside each other, kept and opened again with one tap.
+    func test8Set() {
+        let app = start("http://127.0.0.1:8099/stone"); XCTAssert(wait("at", "/stone", 150)); sleep(3)
+        any(app, "menu").tap(); app.buttons["画面を分ける"].firstMatch.tap(); XCTAssert(wait("panes", "2", 15)); sleep(5)
+        any(app, "menu").tap(); let keep = app.buttons["いまの並びを保存"].firstMatch; XCTAssert(keep.waitForExistence(timeout: 8)); keep.tap(); sleep(2)
+        any(app, "plus").tap(); XCTAssert(wait("panes", "1", 10)); sleep(3); shot("sets")
+        let set = any(app, "set"); XCTAssert(set.waitForExistence(timeout: 8)); set.tap()
+        XCTAssert(wait("panes", "2", 15), "together again"); print("note sets", now("tabs")); sleep(2); shot("set-open")
+    }
+
+    /// The opening of an episode, from the first one on: what lies ahead is listened to in a page nobody sees.
+    func test9Song() {
+        let app = start("http://127.0.0.1:8099/series/ep/1"); XCTAssert(wait("at", "/series/ep/1", 150))
+        let end = Date.now + 130; while Date.now < end, ["", "0"].contains(now("parts")) { usleep(300_000) }; XCTAssertNotEqual(now("parts"), "0", "found while the first one plays"); print("note song", lines.last?.joined(separator: " ") ?? "")
+        XCTAssertEqual(now("tabs"), "1"); shot("song")
+        // Its button comes with the song, over the lower part of the film.
+        XCTAssert(wait("skip", "go", 90)); shot("song-button")
+        let go = app.webViews.buttons["OPを飛ばす"].firstMatch; XCTAssert(go.waitForExistence(timeout: 5)); go.tap(); sleep(2)
+        print("note after", now("time")); XCTAssertGreaterThan(Double(now("time")) ?? 0, 136); XCTAssertEqual(now("skip"), "back")
+    }
+
+    /// Real pages, only in numbers: how YouTube hands over its sound, and what SponsorBlock says of a film.
+    func testAReal() {
+        _ = start("https://www.youtube.com/watch?v=dQw4w9WgXcQ"); sleep(40)
+        print("note real", now("heard"), now("heard", 2), now("heard", 3), "parts", now("parts"), "marks", now("marks"))
+        _ = start("https://hlsjs.video-dev.org/demo/"); sleep(45)
+        print("note hls", now("heard"), now("heard", 2), now("heard", 3))
+    }
+
     /// A real live film: its chat over the full screen. Only numbers, no pictures.
     func test7Live() {
         let app = start("https://www.youtube.com/results?search_query=live+news&sp=EgJAAQ%253D%253D"); sleep(45)

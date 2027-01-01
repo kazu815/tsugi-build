@@ -38,6 +38,8 @@ final class Tab: NSObject, Identifiable {
     let secret: Bool
     /// Shown over the page it was opened from, and not yet a tab.
     @ObservationIgnored var hovering = false
+    /// Never seen: it only listens ahead for the songs of a series (Songs.swift).
+    @ObservationIgnored var scouting: Songs.Scouting?
     @ObservationIgnored unowned let browser: Browser
 
     var title = ""
@@ -254,7 +256,8 @@ final class Tab: NSObject, Identifiable {
         Pulse.shared.at("ページを起こす")
         let c = settings ?? Self.settings(secret: secret)
         // What is only looked at doesn't begin to sound by itself.
-        if hovering { c.mediaTypesRequiringUserActionForPlayback = .audio }
+        if scouting != nil { c.websiteDataStore = .nonPersistent() }
+        if hovering || scouting != nil { c.mediaTypesRequiringUserActionForPlayback = .audio }
         // A window's settings come with its opener's line to the app. Each tab gets its own.
         c.userContentController = WKUserContentController()
         c.userContentController.addScriptMessageHandler(Ear(tab: self), contentWorld: .tsugi, name: "tsugi")
@@ -466,10 +469,15 @@ final class Tab: NSObject, Identifiable {
         func add(_ code: String, _ world: WKContentWorld, all: Bool = true) {
             c.addUserScript(WKUserScript(source: code, injectionTime: .atDocumentStart, forMainFrameOnly: !all, in: world))
         }
-        let hands = ShieldCore.json(["twice": Wish.on(Wish.twice, true), "copy": Wish.on(Wish.copy, true), "open": s.copy == true] as [String: Any])
+        let hands = ShieldCore.json(["twice": Wish.on(Wish.twice, true), "hover": Wish.on(Wish.hover, true), "copy": Wish.on(Wish.copy, true), "open": s.copy == true] as [String: Any])
         add("globalThis.tsugiHands = \(hands); globalThis.tsugiRush = \(Wish.rush); globalThis.tsugiTune = '\(tune)';", .tsugi)
         add(Shield.shared.script("sound.js").replacingOccurrences(of: "/*TUNE*/''", with: "'\(tune)'"), .page)
         add(Shield.shared.script("video.js"), .tsugi)
+        if Wish.songs > 0 || Wish.on(Wish.marked, true) {
+            if Wish.songs > 0 { add(Shield.shared.script("hear.js").replacingOccurrences(of: "/*TUNE*/''", with: "'\(tune)'"), .page) }
+            add("globalThis.tsugiSkips = " + ShieldCore.json(["key": tune, "songs": Wish.songs > 0, "auto": Wish.songs == 2, "parts": Wish.on(Wish.marked, true), "scout": scouting != nil] as [String: Any]), .tsugi)
+            add(Shield.shared.script("skip.js"), .tsugi)
+        }
         add(Shield.shared.script("rapid.js"), .tsugi)
         // Before all that hears of taps: it may hold one back for a moment.
         add(Shield.shared.script("hold.js"), .tsugi)
@@ -518,6 +526,7 @@ final class Tab: NSObject, Identifiable {
     /// Says that something was stopped, with a way to go there after all.
     private func stopped(_ to: URL, _ why: String) {
         count(["moves": 1])
+        guard scouting == nil else { return }
         browser.say(Notice(kind: why == "ad" ? .ad : why == "app" ? .app : .move, place: to.host() ?? to.scheme ?? "", url: to, tab: id))
     }
 
@@ -644,6 +653,13 @@ final class Tab: NSObject, Identifiable {
         case "sound":
             sounds = m["on"] as? Bool == true
             browser.conduct()
+        case "songs":
+            return Songs.shared.heard(m, self)
+        case "scout":
+            if m["done"] as? Bool == true { scouting?.done = m["good"] as? Bool == true } else if web?.window != nil { Songs.shared.ahead(of: self) }
+        case "parts":
+            guard frame.isMainFrame, !secret, ShieldCore.site(web?.url) == "youtube.com", let id = m["id"] as? String, id.wholeMatch(of: #/[\w-]{11}/#) != nil else { return nil }
+            return await Songs.shared.parts(id)
         case "chat":
             // chat.js: where its window lies over the film, and where it is to come back.
             guard frame.isMainFrame, ShieldCore.site(web?.url) == "youtube.com" else { return nil }
@@ -756,9 +772,11 @@ final class Tab: NSObject, Identifiable {
 
     /// Settings that open pages follow at once.
     func follow() {
-        let (rush, two) = (Wish.rush, Wish.on(Wish.twice, true))
-        Task { for f in frames { await call("(globalThis.tsugiRush = \(rush), globalThis.tsugiHold?.twice(\(two)), 0)", in: f) } }
+        let (rush, two, hover) = (Wish.rush, Wish.on(Wish.twice, true), Wish.on(Wish.hover, true))
+        Task { for f in frames { await call("(globalThis.tsugiRush = \(rush), globalThis.tsugiHold?.twice(\(two)), globalThis.tsugiHold?.hover(\(hover)), 0)", in: f) } }
     }
+    /// There is more to compare with now.
+    func songsAgain() async { for f in frames { await call("(globalThis.tsugiSkip?.again(), 0)", in: f) } }
     /// Everything on this site may be marked and copied.
     func unlock(_ on: Bool) {
         Memory.shared.change(site) { $0.copy = on ? true : nil }
@@ -1330,6 +1348,7 @@ extension Tab: WKNavigationDelegate {
         case .reload: "reload"
         default: meant(to) ? "typed" : "script"
         }
+        if let s = scouting, to.host() != s.page.host() { return (.cancel, preferences) }
         if kind != "typed" {
             // For addresses the app opens there is no source, whatever the type says.
             let source = action.value(forKey: "sourceFrame") as? WKFrameInfo
@@ -1382,8 +1401,8 @@ extension Tab: WKNavigationDelegate {
         return response.canShowMIMEType ? .allow : .download
     }
 
-    func webView(_ web: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { browser.loads.take(download) }
-    func webView(_ web: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { browser.loads.take(download) }
+    func webView(_ web: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { if scouting != nil { download.cancel(); return }; browser.loads.take(download) }
+    func webView(_ web: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { if scouting != nil { download.cancel(); return }; browser.loads.take(download) }
 
     func webView(_ web: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         underway = true
@@ -1799,6 +1818,7 @@ extension Tab: WKNavigationDelegate {
 extension Tab: WKUIDelegate {
     func webView(_ web: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         let to = action.request.url ?? URL(string: "about:blank")!
+        guard scouting == nil else { return nil }
         // A form sent into a new window is a window like any other: ads use that, too.
         let kind = action.navigationType == .linkActivated ? "tab" : "window"
         switch judge(to, kind, fromFrame: false, redirect: false) {
@@ -1839,12 +1859,8 @@ extension Tab: WKUIDelegate {
 
     func webView(_ web: WKWebView, contextMenuConfigurationForElement element: WKContextMenuElementInfo, completionHandler: @escaping (UIContextMenuConfiguration?) -> Void) {
         guard let to = element.linkURL, to.scheme?.hasPrefix("http") == true else { return completionHandler(nil) }
-        if Wish.on(Wish.hover, true) {
-            completionHandler(nil)
-            // The page was too busy to say in time what the finger is on.
-            if Grab.shared.load == nil, !hovering { browser.float(to, secret: secret) }
-            return
-        }
+        // Tsugi has the link in hand already: nothing of WebKit's beside that.
+        if Grab.shared.load != nil { return completionHandler(UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { _ in nil }) }
         // The same long press lifts the link, to be dropped beside the page.
         browser.carry(.link(to, secret: secret))
         completionHandler(UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in

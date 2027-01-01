@@ -96,13 +96,23 @@ final class Rest: UILongPressGestureRecognizer, UIGestureRecognizerDelegate {
     @objc private func held() {
         let p = location(in: nil)
         switch state {
-        case .began: if let l = load { Grab.shared.began(l, p) } else { isEnabled = false; isEnabled = true }
+        case .began:
+            guard let l = load else { isEnabled = false; isEnabled = true; return }
+            Grab.shared.began(l, p)
+            // WebKit's own menu for a picture, where the code in it is meant.
+            if let page { quiet(page) }
         case .changed: Grab.shared.moved(p)
         case .ended: Grab.shared.ended(true)
         case .cancelled, .failed: Grab.shared.ended(false)
         default: break
         }
     }
+    private func quiet(_ v: UIView) {
+        for i in v.interactions { (i as? UIContextMenuInteraction)?.dismissMenu() }
+        v.subviews.forEach(quiet)
+    }
+    /// WebKit has a dozen of its own on the same finger. Only what moves the page has to yield.
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { !(other is UIPanGestureRecognizer) }
     private var load: Grab.Load? {
         guard let tab = page?.tab, !tab.hovering, let g = tab.grip, g.at > .now - 1.6, tab.rapid == nil, let url = g.url ?? g.said.flatMap(Codes.link) else { return nil }
         return Grab.Load(url: url, words: g.words, secret: tab.secret)

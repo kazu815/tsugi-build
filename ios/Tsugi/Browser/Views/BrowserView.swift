@@ -278,6 +278,7 @@ struct BrowserView: View {
             browser.say(Notice(kind: .word, words: on ? "このサイトでは、どこでも選んでコピーできます" : "コピーの扱いを元に戻しました"))
         case .memo: Memo.shared.show(!Memo.shared.open)
         case .scan: browser.scanning = true
+        case .band: browser.keepSet()
         case .library: page = .library
         case .settings: page = .settings
         case .signer: browser.signer = true

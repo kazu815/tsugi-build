@@ -374,6 +374,7 @@
         },
         // How the film is that doesn't go on, for the notes, when the person says so.
         how() { const v = main ?? pick(); return v ? how(v, stand ?? { built: 0 }) : null; },
+        film() { return main ?? pick(); },
         drawn() { const v = main ?? pick(); return v ? [v.getVideoPlaybackQuality?.().totalVideoFrames ?? 0, Math.round(v.currentTime)] : null; },
         mode() { return main?.webkitPresentationMode ?? 'inline'; },
         // The film fills the page and nothing else is to be seen: for watching while lying down.
