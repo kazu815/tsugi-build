@@ -1060,6 +1060,16 @@ final class Tab: NSObject, Identifiable {
         if lift > 0 { c.rect = CGRect(x: 0, y: lift, width: web.bounds.width, height: web.bounds.height - lift) }
         c.afterScreenUpdates = false
         guard var image = try? await web.takeSnapshot(configuration: c) else { return }
+        // Asked for before the page was painted it is one even colour: then once more, and rather the
+        // picture from before than none.
+        if image.blank {
+            if web.window != nil {
+                try? await Task.sleep(for: .milliseconds(250))
+                c.afterScreenUpdates = true
+                if self.web === web, let again = await within(1.5, { try? await web.takeSnapshot(configuration: c) }) { image = again }
+            }
+            if image.blank, picture != nil { return }
+        }
         // The film itself isn't in such a picture: it is put into its place.
         if playing != nil, let f = await within(0.5, { await self.film(web) }) {
             let size = image.size, r = CGRect(x: f.at[0] * size.width, y: f.at[1] * size.width, width: f.at[2] * size.width, height: f.at[3] * size.width)
@@ -1718,4 +1728,14 @@ final class Typist: NSObject {
     var till = Date.distantPast
     /// 0 leaves it to WebKit, 1 lets the keyboard come.
     @objc(_webView:decidePolicyForFocusedElement:) func decide(_ web: WKWebView, _ element: AnyObject) -> Int { MainActor.assumeIsolated { Date.now < till ? 1 : 0 } }
+}
+
+private extension UIImage {
+    /// One even colour all over.
+    var blank: Bool {
+        guard let image = cgImage, let c = CGContext(data: nil, width: 24, height: 24, bitsPerComponent: 8, bytesPerRow: 96, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        c.draw(image, in: CGRect(x: 0, y: 0, width: 24, height: 24))
+        guard let d = c.data?.assumingMemoryBound(to: UInt8.self) else { return false }
+        return (0..<576).allSatisfy { i in (0..<3).allSatisfy { abs(Int(d[i * 4 + $0]) - Int(d[$0])) < 4 } }
+    }
 }

@@ -160,7 +160,9 @@ private struct Sideways: UIGestureRecognizerRepresentable {
     final class Judge: NSObject, UIGestureRecognizerDelegate {
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard let p = g as? UIPanGestureRecognizer else { return true }
-            let v = p.velocity(in: p.view)
+            // A quick flick has no speed yet when it is asked about: then the way it went counts.
+            var v = p.velocity(in: p.view)
+            if abs(v.x) + abs(v.y) < 30 { v = p.translation(in: p.view) }
             return abs(v.x) > abs(v.y) * 1.3
         }
     }
