@@ -292,7 +292,7 @@ final class Tab: NSObject, Identifiable {
             web.observe(\.hasOnlySecureContent) { [weak self] w, _ in MainActor.assumeIsolated { self?.secure = w.hasOnlySecureContent && w.url?.scheme == "https" } },
             web.observe(\.fullscreenState) { w, _ in MainActor.assumeIsolated { if let w = w as? PageView { Cinema.shared.screen(w) } } },
             web.observe(\.title) { [weak self] w, _ in MainActor.assumeIsolated { self?.named(w) } },
-            web.scrollView.observe(\.contentOffset) { [weak self] _, _ in MainActor.assumeIsolated { self?.tasteSoon(); if Phone.on { self?.flow() } } },
+            web.scrollView.observe(\.contentOffset) { [weak self] _, _ in MainActor.assumeIsolated { self?.tasteSoon(); (self?.web as? PageView)?.rest(); if Phone.on { self?.flow() } } },
             web.observe(\.url) { [weak self] w, _ in MainActor.assumeIsolated { self?.moved(w) } },
         ]
         self.web = web
