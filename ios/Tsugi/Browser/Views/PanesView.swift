@@ -21,6 +21,7 @@ struct PanesView: View {
     var body: some View {
         GeometryReader { space in
             let _ = browser.beat
+            let _ = (Panes.foot = Theme.skin == .plain && Phone.on ? foot : 0)
             let size = space.size, aim = CGSize(width: room ?? size.width, height: size.height)
             if let kept = Phone.on ? browser.panes?.folded(size.width > size.height) : browser.panes {
                 // In a window too small for all, the one in use has it to itself.
@@ -30,7 +31,7 @@ struct PanesView: View {
                 let now = (pulled ?? shrunk(set)).frames(in: size)
                 let shown = browser.tabs.filter { set.has($0.id) }
                 ZStack(alignment: .topLeading) {
-                    if roof > 0, set.split { between(shown, now, size.width) }
+                    if roof > 0, set.split, Theme.skin != .plain { between(shown, now, size.width) }
                     ForEach(shown) { t in
                         let f = now[t.id] ?? still[t.id] ?? .zero, whole = still[t.id]?.size ?? f.size
                         let high = (still[t.id] ?? f).minY < 1
@@ -43,7 +44,7 @@ struct PanesView: View {
                             .offset(x: f.minX, y: f.minY)
                             .transition(.asymmetric(insertion: .scale(scale: 0.86).combined(with: .opacity), removal: .opacity))
                     }
-                    if fits, browser.landing == nil {
+                    if fits, browser.landing == nil, Theme.skin != .plain {
                         ForEach((pulled ?? kept).lines(in: size), id: \.line) { l in
                             Grip(line: l.line, frame: l.frame, held: line == l.line) { at, done in pull(l.line, at, done, size) } even: {
                                 var p = kept; p.even(l.line)
@@ -60,7 +61,7 @@ struct PanesView: View {
                 .onChange(of: kept, initial: true) { if Phone.on { browser.fold(size.width > size.height) } }
             }
         }
-        .background(Theme.skin == .liquid ? Color.clear : Theme.skin == .lumen ? Theme.stone : .black)
+        .background(Theme.skin == .plain ? Theme.stone : Theme.skin == .liquid ? Color.clear : Theme.skin == .lumen ? Theme.stone : .black)
         .ignoresSafeArea(edges: .bottom)
     }
 
@@ -125,14 +126,15 @@ private struct Pane: View {
     var right: UIColor?
     var search: () -> Void
 
-    static let head = 34.0
+    /// The plain look has nothing over the single pages.
+    @MainActor static var head: Double { Theme.skin == .plain ? 0 : 34 }
 
     var body: some View {
         let on = browser.current == tab.id, lift = crowned ? roof + (split ? Self.head : 0) : 0
         VStack(spacing: 0) {
-            if split { head(on).zIndex(1) }
+            if split, Theme.skin != .plain { head(on).zIndex(1) }
             ZStack {
-                if tab.empty { StartPage(calm: split, search: search) } else {
+                if tab.empty, Theme.skin == .plain { PlainStart(tab: tab) } else if tab.empty { StartPage(calm: split, search: search) } else {
                     PageHost(tab: tab, size: CGSize(width: size.width, height: max(0, size.height - (split ? Self.head : 0)) + lift), lift: lift, foot: foot, narrow: split || tight)
                         .padding(.top, -lift)
                     if lift > 0 {
@@ -147,9 +149,10 @@ private struct Pane: View {
                     Spacer()
                     if tab.wall { WallBanner(tab: tab) }
                     if tab.picking { PickBar(tab: tab) }
-                    CodeKey(tab: tab)
+                    if Theme.skin != .plain { CodeKey(tab: tab) }
                 }
                 .padding(.bottom, foot)
+                if !tab.empty { HasteMark(tab: tab).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(.bottom, foot) }
                 TurnLayer(tab: tab)
                 if let slow = tab.slow, tab.trouble == nil { SlowLine(slow: slow).transition(.opacity) }
             }
@@ -158,8 +161,8 @@ private struct Pane: View {
             .animation(.spring(duration: 0.38, bounce: 0.18), value: tab.empty)
             .animation(.easeOut(duration: 0.2), value: tab.waiting == nil)
         }
-        .clipShape(Raised(corner: split ? 14 : 0, up: roof))
-        .overlay { if split, roof == 0 { Cut(corner: 14).stroke(Theme.edge.opacity(0.5), lineWidth: 1).allowsHitTesting(false) } }
+        .clipShape(Raised(corner: split && Theme.skin != .plain ? 14 : 0, up: roof))
+        .overlay { if split, roof == 0, Theme.skin != .plain { Cut(corner: 14).stroke(Theme.edge.opacity(0.5), lineWidth: 1).allowsHitTesting(false) } }
         .simultaneousGesture(TapGesture().onEnded { browser.focus(tab) }, isEnabled: tab.empty)
         .onChange(of: split, initial: true) { tab.paned = split }
         .accessibilityElement(children: .contain)
@@ -309,7 +312,7 @@ private struct Landing: View {
         let _ = (Bench.mark = l != nil)
         #endif
         ZStack {
-            if let l { TimelineView(.animation) { time in glow(l.side, 0.5 + 0.5 * sin(time.date.timeIntervalSinceReferenceDate * 4.5)) }.transition(.identity) }
+            if let l, Theme.skin == .plain { even(l.side).transition(.identity) } else if let l { TimelineView(.animation) { time in glow(l.side, 0.5 + 0.5 * sin(time.date.timeIntervalSinceReferenceDate * 4.5)) }.transition(.identity) }
         }
         .frame(width: max(0, f.width - 8), height: max(0, f.height - 8))
         .position(x: f.midX, y: f.midY)
@@ -320,6 +323,14 @@ private struct Landing: View {
         .accessibilityElement(children: .ignore)
         .accessibilityHidden(l == nil)
         .accessibilityIdentifier(l == nil ? "" : "landing")
+    }
+    private func even(_ side: Panes.Side) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.text.opacity(0.2))
+            RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Theme.text, lineWidth: 3)
+            Text(side == .middle ? "入れ替える" : "ここに並べる").font(.system(size: 19, weight: .semibold)).foregroundStyle(Theme.text)
+                .padding(.horizontal, 20).padding(.vertical, 10).background { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.panel) }
+        }
     }
     private func glow(_ side: Panes.Side, _ warm: Double) -> some View {
         ZStack {

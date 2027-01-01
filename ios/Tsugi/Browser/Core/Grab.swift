@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import UIKit.UIGestureRecognizerSubclass
 
 /// A link under a finger that stays down. Let go where it is, its page floats over this one; carried
 /// to the tabs it opens there, and beside a page it stands beside it.
@@ -7,7 +8,7 @@ import WebKit
 final class Grab {
     static let shared = Grab()
 
-    struct Load: Equatable { var url: URL; var words: String; var secret: Bool }
+    struct Load: Equatable { var url: URL; var words: String; var secret: Bool; var tab: UUID? }
     enum Goal: Equatable { case tabs(before: UUID?, mark: CGRect?, zone: CGRect), page }
 
     private(set) var load: Load?
@@ -23,6 +24,8 @@ final class Grab {
         Buzz.hit(.medium)
         (at, start, carrying, goal) = (p, p, false, nil)
         withAnimation(.spring(duration: 0.28, bounce: 0.3)) { load = l }
+        // A tab pulled out of its row is on its way already.
+        if let t = l.tab { carrying = true; Browser.shared.carry(.tab(t)); moved(p) }
     }
 
     func moved(_ p: CGPoint) {
@@ -48,6 +51,10 @@ final class Grab {
         let b = Browser.shared, (moved, to) = (carrying, goal)
         withAnimation(.easeOut(duration: 0.16)) { (load, carrying, goal) = (nil, false, nil) }
         guard done else { return b.letGo() }
+        if let t = l.tab {
+            if case .tabs(let before, _, _) = to { b.letGo(); return b.set(t, before: before) }
+            return b.landing != nil ? b.land() : b.letGo()
+        }
         if !moved { b.letGo(); return b.float(l.url, secret: l.secret) }
         if case .tabs(let before, _, _) = to { b.letGo(); return b.drop(l.url, secret: l.secret, before: before) }
         if b.landing != nil { b.land() } else { b.letGo() }
@@ -57,6 +64,19 @@ final class Grab {
     /// put away, the border it would come from.
     private func aim(_ p: CGPoint) -> Goal? {
         let b = Browser.shared, all = net?.window?.bounds ?? .zero
+        if !b.bare, b.strand.width > 10 {
+            // The row of tabs, and on an iPhone what stands below it.
+            let s = b.strand, zone = CGRect(x: 0, y: Phone.on ? s.minY - 6 : 0, width: all.width, height: Phone.on ? all.maxY - s.minY + 6 : s.maxY + 6)
+            guard zone.contains(p) else { return nil }
+            let mine = load?.tab, there = b.tabs.filter { !$0.pinned || mine != nil }.compactMap { t -> (UUID, CGRect)? in
+                guard t.id != mine, let r = b.spots[t.id], r.width > 4, s.contains(CGPoint(x: r.midX, y: r.midY)) else { return nil }
+                return (t.id, r)
+            }.sorted { $0.1.minX < $1.1.minX }
+            func line(_ r: CGRect, _ after: Bool) -> CGRect { CGRect(x: (after ? r.maxX + 3 : r.minX - 3) - 1.5, y: r.minY, width: 3, height: r.height) }
+            let frame = CGRect(x: 4, y: s.minY + 1, width: all.width - 8, height: s.height - 2)
+            if let next = there.first(where: { p.x < $0.1.midX }) { return .tabs(before: next.0, mark: line(next.1, false), zone: frame) }
+            return .tabs(before: nil, mark: there.last.map { line($0.1, true) }, zone: frame)
+        }
         if Phone.on {
             let zone = b.bare || b.row.width < 10 ? CGRect(x: 0, y: all.maxY - 84, width: all.width, height: 84) : CGRect(x: 0, y: b.row.minY - 10, width: all.width, height: all.maxY - b.row.minY + 10)
             return zone.contains(p) ? .tabs(before: nil, mark: nil, zone: zone.insetBy(dx: 8, dy: 8)) : nil
@@ -162,6 +182,63 @@ final class Rest: UIGestureRecognizer, UIGestureRecognizerDelegate {
     }
 }
 
+/// A tab pulled out of its row, towards the page. Along the row it only moves the row, as long as there is
+/// more of it than fits. It hangs on the window, so that it gets on with the keys below it.
+final class Uproot: UIGestureRecognizer, UIGestureRecognizerDelegate {
+    private var one: UITouch?
+    private var from = CGPoint.zero
+    private var since = 0.0
+    private var tab: UUID?
+
+    init() {
+        super.init(target: nil, action: nil)
+        delegate = self
+        addTarget(self, action: #selector(pulled))
+    }
+    @objc private func pulled() {
+        let g = Grab.shared
+        switch state {
+        case .began:
+            guard let t = Browser.shared.tabs.first(where: { $0.id == tab }) else { return }
+            g.began(Grab.Load(url: t.url ?? URL(string: "about:blank")!, words: t.title.isEmpty ? t.empty ? "新しいタブ" : t.host : t.title, secret: t.secret, tab: t.id), location(in: nil))
+        case .changed: g.moved(location(in: nil))
+        case .ended: if g.load?.tab != nil { g.ended(true) }
+        case .cancelled: if g.load?.tab != nil { g.ended(false) }
+        default: break
+        }
+    }
+
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        let b = Browser.shared, p = touch.location(in: nil)
+        guard b.strand.width > 10, !b.bare, !b.typing, !b.overview, b.floated == nil, Grab.shared.load == nil, b.strand.contains(p), (view as? UIWindow)?.rootViewController?.presentedViewController == nil else { return false }
+        return b.spots.contains { s in s.value.contains(p) && b.tabs.contains { $0.id == s.key } }
+    }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy o: UIGestureRecognizer) -> Bool { o is UIPanGestureRecognizer && (o.view as? UIScrollView).map { $0.convert($0.bounds, to: nil).intersects(Browser.shared.strand) && $0.bounds.height < 60 } == true }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard one == nil, touches.count == 1, let t = touches.first else { for t in touches where t !== one { ignore(t, for: event) }; return }
+        let p = t.location(in: nil), b = Browser.shared
+        (one, from, since) = (t, p, t.timestamp)
+        tab = b.spots.first { s in s.value.contains(p) && b.tabs.contains { $0.id == s.key } }?.key
+        if tab == nil { state = .failed }
+    }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let one, touches.contains(one) else { return }
+        if state == .began || state == .changed { state = .changed; return }
+        let p = one.location(in: nil), x = p.x - from.x, y = p.y - from.y
+        guard hypot(x, y) > 10 else { return }
+        // One that rested first comes along in any direction, and a name out of a split: along the row is
+        // the way out of it.
+        let b = Browser.shared, split = b.panes?.split == true && tab.map { t in b.seen.contains { $0.id == t } } == true
+        state = (Phone.on ? -y : y) > abs(x) || !b.flowing || split || one.timestamp - since > 0.35 ? .began : .failed
+    }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { if let one, touches.contains(one) { state = state == .began || state == .changed ? .ended : .failed } }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { if let one, touches.contains(one) { state = state == .began || state == .changed ? .cancelled : .failed } }
+    override func reset() { super.reset(); (one, tab) = (nil, nil) }
+    /// The key below has the finger from the first touch on, and would keep this one from ever beginning.
+    override func canBePrevented(by g: UIGestureRecognizer) -> Bool { false }
+}
+
 /// Two quick taps, by the clock of the screen: a page that is busy, or gone already, can't count them.
 final class Twice: UITapGestureRecognizer, UIGestureRecognizerDelegate {
     private weak var tab: Tab?
@@ -191,17 +268,17 @@ struct GrabView: View {
             let o = space.frame(in: .global).origin
             ZStack(alignment: .topLeading) {
                 if g.carrying, case .tabs(_, let mark, let zone)? = g.goal {
-                    Cut(corner: 14).fill(Theme.gold.opacity(0.12)).overlay { Cut(corner: 14).stroke(Theme.goldFill, lineWidth: 2) }
+                    if g.load?.tab == nil { Cut(corner: 14).fill(Theme.gold.opacity(0.12)).overlay { Cut(corner: 14).stroke(Theme.goldFill, lineWidth: 2) }
                         .frame(width: zone.width, height: zone.height).position(x: zone.midX - o.x, y: zone.midY - o.y)
-                        .transition(.opacity).accessibilityIdentifier("dropzone")
+                        .transition(.opacity).accessibilityIdentifier("dropzone") }
                     if let mark { Capsule().fill(Theme.goldFill).frame(width: mark.width, height: mark.height).shadow(color: Theme.aura(0.9), radius: 6).position(x: mark.midX - o.x, y: mark.midY - o.y) }
                 }
                 if let l = g.load {
                     HStack(spacing: 9) {
-                        Image(systemName: "link").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.goldFill)
+                        Image(systemName: l.tab == nil ? "link" : "square.on.square").font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.goldFill)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(String((l.words.isEmpty ? l.url.host() ?? "" : l.words).prefix(22))).font(.footnote.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                            Text(say(g.goal, g.carrying)).font(.caption2).foregroundStyle(Theme.quiet).lineLimit(1)
+                            Text(l.tab.map { tell($0, g.goal) } ?? say(g.goal, g.carrying)).font(.caption2).foregroundStyle(Theme.quiet).lineLimit(1)
                         }
                     }
                     .padding(.horizontal, 14).padding(.vertical, 9).fixedSize()
@@ -213,6 +290,12 @@ struct GrabView: View {
             }
         }
         .allowsHitTesting(false)
+    }
+    private func tell(_ tab: UUID, _ goal: Grab.Goal?) -> String {
+        let b = Browser.shared
+        if case .tabs? = goal { return b.band(tab) != nil ? "離すと、分割から外れます" : "離すと、ここに移ります" }
+        if let l = b.landing { return l.side == .middle ? "離すと、入れ替わります" : "離すと、ここに並びます" }
+        return "ページの端へ運ぶと、並べられます"
     }
     private func say(_ goal: Grab.Goal?, _ carrying: Bool) -> String {
         if case .tabs? = goal { return "離すと、別のタブで開きます" }

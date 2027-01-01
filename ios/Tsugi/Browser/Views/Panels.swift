@@ -317,6 +317,38 @@ private struct Loudness: View {
     }
 }
 
+/// The whole site faster or slower: its clock, its games, its films.
+private struct Haste: View {
+    var tab: Tab
+    static let stops = [0.5, 1, 1.5, 2, 3, 5]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Image(systemName: "hare.fill").font(.system(size: 14, weight: .semibold)).foregroundStyle(tab.tempo == 1 ? Theme.text : Theme.gold).frame(width: 30).accessibilityHidden(true)
+                ForEach(Self.stops, id: \.self) { r in
+                    Button { tab.haste(r) } label: { Text(speed(r)).font(.footnote.weight(.bold).monospacedDigit()).foregroundStyle(tab.tempo == r ? Theme.gold : Theme.text).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity, minHeight: 42) }
+                        .buttonStyle(Slab(lit: tab.tempo == r, corner: 10)).accessibilityLabel("サイトの速さ、\(speed(r))").accessibilityAddTraits(tab.tempo == r ? .isSelected : []).accessibilityIdentifier("haste-\(r.formatted())")
+                }
+            }
+            Text("サイトの速さ。ゲームも動画も、中の時計ごと変わります。対戦ゲームでは、利用停止になる恐れがあります。").font(.caption).foregroundStyle(Theme.quiet).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// Says that the site goes at a speed of its own; a tap sets it right.
+struct HasteMark: View {
+    var tab: Tab
+    var body: some View {
+        if tab.tempo != 1 {
+            Button { tab.haste(1) } label: {
+                HStack(spacing: 6) { Image(systemName: "hare.fill").font(.system(size: 11, weight: .bold)); Text(speed(tab.tempo)).font(.footnote.weight(.bold).monospacedDigit()); Image(systemName: "xmark").font(.system(size: 9, weight: .black)).opacity(0.7) }
+                    .foregroundStyle(.white).padding(.horizontal, 12).frame(height: 30).background(.black.opacity(0.6), in: .capsule).padding(8).contentShape(.rect)
+            }
+            .buttonStyle(.plain).accessibilityLabel("サイトの速さ\(speed(tab.tempo))。×1に戻す").accessibilityIdentifier("hastemark")
+        }
+    }
+}
+
 /// About as large as one of YouTube's preview pictures.
 enum Small { static let size = CGSize(width: 330, height: 206) }
 
@@ -365,6 +397,7 @@ struct MenuPanel: View {
                 tile("メモ", "note.text", lit: Memo.shared.open) { act(.memo) }
                 tile("QRコード", "qrcode.viewfinder") { act(.scan) }
                 tile("コピー可に", "doc.on.doc", lit: s.copy == true, on: here) { act(.copy) }
+                tile("速さ \(speed(tab.tempo))", "hare.fill", lit: tab.tempo != 1, on: here) { tab.haste(tab.tempo == 1 ? 2 : tab.tempo == 2 ? 3 : tab.tempo == 3 ? 5 : 1) }
                 tile("連打", "bolt.fill", lit: tab.rapid != nil, on: here) { act(.rapid) }
                 if !Phone.on { tile("寝ながら", "bed.double.fill", lit: Bed.shared.on) { act(.bed) } }
                 tile(tab.translated ? "原文" : "日本語に", "character.bubble", lit: tab.translated, on: here) { act(.translate) }
@@ -418,7 +451,7 @@ struct MenuPanel: View {
                     item(8, .scan, "QRコード", "qrcode.viewfinder", on: true)
                     item(8, .rapid, tab.rapid == nil ? "連打" : "連打をやめる", "bolt.fill", lit: tab.rapid != nil, on: here)
                 }
-                if here { Loudness(tab: tab).arrive(8, shown) }
+                if here { Loudness(tab: tab).arrive(8, shown); Haste(tab: tab).arrive(8, shown) }
                 HStack(spacing: 10) {
                     Button("小さく", systemImage: "textformat.size.smaller") { tab.zoom(-0.1) }
                     Button("\(Int((s.zoom ?? 1) * 100))%") { tab.zoom(0) }.font(.subheadline.weight(.heavy).monospacedDigit()).frame(minWidth: 60)

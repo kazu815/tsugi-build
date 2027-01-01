@@ -18,6 +18,7 @@ struct Backdrop: View {
                      heat: Double(wheel?.warmth ?? 0) / 20, bursts: wheel?.bursts ?? 0, still: still)
         case .comb: Comb(live: wheel != nil, still: still)
         case .lumen: LinearGradient(colors: [Theme.top, Theme.bottom], startPoint: .top, endPoint: .bottom)
+        case .plain: Theme.bottom
         case .liquid: if walled { Color.clear } else { Wall() }
         }
     }

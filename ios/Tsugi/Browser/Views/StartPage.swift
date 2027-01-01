@@ -232,6 +232,8 @@ struct Tile: View {
                 Hexagon().stroke(Theme.gold.opacity(0.42), lineWidth: 1)
                 Text(letter).font(Theme.digits(size * 0.36)).foregroundStyle(Theme.light)
             }
+        case .plain:
+            Text(letter).font(Theme.digits(size * 0.36)).foregroundStyle(Theme.text).frame(width: size, height: size).background { Circle().fill(Theme.well) }
         case .liquid:
             Text(letter).font(Theme.digits(size * 0.42)).foregroundStyle(Theme.text).frame(width: size, height: size).glassEffect(.regular.interactive(), in: .circle)
         }

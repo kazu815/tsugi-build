@@ -1,16 +1,16 @@
 import ImageIO
 import SwiftUI
 
-/// The four looks. Signing, browser and icon change together.
+/// The five looks. Signing, browser and icon change together.
 enum Skin: String, CaseIterable, Identifiable {
-    case obsidian, lumen, comb, liquid
+    case obsidian, lumen, comb, liquid, plain
     var id: String { rawValue }
     var name: String {
-        switch self { case .obsidian: "黒曜石"; case .lumen: "LUMEN"; case .comb: "ハニカム"; case .liquid: "液体" }
+        switch self { case .obsidian: "黒曜石"; case .lumen: "LUMEN"; case .comb: "ハニカム"; case .liquid: "液体"; case .plain: "シンプル" }
     }
     /// The icon's name among the app's pictures; none for the one it was made with.
     var icon: String? {
-        switch self { case .obsidian: nil; case .lumen: "IconLumen"; case .comb: "IconComb"; case .liquid: "IconLiquid" }
+        switch self { case .obsidian: nil; case .lumen: "IconLumen"; case .comb: "IconComb"; case .liquid: "IconLiquid"; case .plain: nil }
     }
     /// Whether pages change with Tsugi's own drawing instead of the system's slide.
     var turns: Bool { self == .comb || self == .liquid }
@@ -79,6 +79,18 @@ struct Paint {
     }
     /// The look's own strength of light stays.
     private func shining(_ s: Double) -> Paint { var p = self; p.shine = s; return p }
+    /// The plain look has no colour: paper by day, slate by night, as the device is set.
+    private static let day = Paint(
+        top: .white, bottom: .white, stone: Color(hex: 0xE6E6EA), edge: Color(hex: 0xC4C4CB),
+        gold: Color(hex: 0x1B1B1E), light: Color(hex: 0x1B1B1E), ember: Color(hex: 0x1B1B1E),
+        text: Color(hex: 0x1B1B1E), quiet: Color(hex: 0x6B6B72), warning: Color(hex: 0xC0272D), ink: .white,
+        well: Color(hex: 0xF2F2F4), bar: [.white, .white], strip: .white, panel: .white, shine: 0)
+    private static let night = Paint(
+        top: Color(hex: 0x111113), bottom: Color(hex: 0x111113), stone: Color(hex: 0x3A3A42), edge: Color(hex: 0x55555F),
+        gold: Color(hex: 0xF1F1F3), light: Color(hex: 0xF1F1F3), ember: Color(hex: 0xF1F1F3),
+        text: Color(hex: 0xF1F1F3), quiet: Color(hex: 0x9B9BA3), warning: Color(hex: 0xFF8A86), ink: Color(hex: 0x111113),
+        well: Color(hex: 0x1F1F23), bar: [Color(hex: 0x111113), Color(hex: 0x111113)], strip: Color(hex: 0x111113), panel: Color(hex: 0x2C2C32), shine: 0)
+    static let plain = either(day, night)
     static let stone = either(obsidianDay, obsidian).shining(1)
     static let paper = either(lumen, lumenNight)
     static let cells = either(combDay, comb).shining(0.45)
@@ -111,6 +123,7 @@ final class Look {
     private init() {
         let kept = UserDefaults.standard
         skin = kept.string(forKey: Self.key).flatMap(Skin.init) ?? .obsidian
+        Panes.plain = skin == .plain
         if let image = UIImage(contentsOfFile: Self.file.path) {
             photo = image
             day = kept.bool(forKey: Self.tone)
@@ -119,7 +132,7 @@ final class Look {
     }
 
     var paint: Paint {
-        switch skin { case .obsidian: .stone; case .lumen: .paper; case .comb: .cells; case .liquid: Self.glass[day ? 1 : 0] }
+        switch skin { case .obsidian: .stone; case .lumen: .paper; case .comb: .cells; case .liquid: Self.glass[day ? 1 : 0]; case .plain: .plain }
     }
     /// Dark glass and bright glass. What stands out on them goes by what they lie on.
     private static let glass: [Paint] = {
@@ -133,11 +146,25 @@ final class Look {
             return p
         }
     }()
-    var scheme: ColorScheme { skin == .lumen || (skin == .liquid && day) ? .light : .dark }
+    var scheme: ColorScheme { skin == .plain ? system : skin == .lumen || (skin == .liquid && day) ? .light : .dark }
+    /// What the looks ask for; the plain one leaves it to the device.
+    var wanted: ColorScheme? { skin == .plain ? nil : scheme }
+    /// How the device is set. Followed while the plain look is on (TsugiApp.swift).
+    private(set) var system: ColorScheme = UIScreen.main.traitCollection.userInterfaceStyle == .light ? .light : .dark
+    func device(_ now: ColorScheme) {
+        guard skin == .plain, now != system else { return }
+        system = now
+        for t in Browser.shared.tabs { t.dress() }
+    }
 
     func wear(_ new: Skin) {
         guard new != skin else { return }
+        // Halves only in the plain look; how the pages shared the screen before is kept and comes back with it.
+        Panes.plain = new == .plain
+        if new == .plain { system = UIScreen.main.traitCollection.userInterfaceStyle == .light ? .light : .dark }
+        let feet = (skin == .plain) != (new == .plain)
         withAnimation(.easeInOut(duration: 0.35)) { skin = new }
+        if feet { Browser.shared.reshape() }
         UserDefaults.standard.set(new.rawValue, forKey: Self.key)
         for t in Browser.shared.tabs { t.dress() }
         icon()
