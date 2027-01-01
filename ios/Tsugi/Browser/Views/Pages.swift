@@ -237,7 +237,6 @@ struct Settings: View {
                 }
                 if let p = shield.problem { Text(p).font(.footnote).foregroundStyle(Theme.warning) }
             }
-            section("VPN（ブラウザの中だけ）") { VpnCard() }
             section("パスキー") { PasskeyList() }
             section("メールのコード") { MailBoxes() }
             section("記録") {
@@ -271,7 +270,7 @@ struct Settings: View {
     }
 }
 
-struct Article { var title: String; var by: String; var site: String; var body: String; var url: URL?; var vpn = false }
+struct Article { var title: String; var by: String; var site: String; var body: String; var url: URL? }
 
 /// An article by itself. The page's text is shown with scripts switched off.
 struct Reader: View {
@@ -282,7 +281,7 @@ struct Reader: View {
 
     var body: some View {
         NavigationStack {
-            Text_(article: article, size: size) { url in dismiss(); browser.open(url, vpn: article.vpn) }
+            Text_(article: article, size: size) { url in dismiss(); browser.open(url) }
                 .ignoresSafeArea(edges: .bottom)
                 .background(Theme.bottom)
                 .navigationTitle(article.site)
@@ -319,7 +318,7 @@ struct Reader: View {
 
         func makeUIView(context: Context) -> WKWebView {
             let c = WKWebViewConfiguration()
-            c.websiteDataStore = article.vpn ? Vpn.shared.store : .nonPersistent()
+            c.websiteDataStore = .nonPersistent()
             c.defaultWebpagePreferences.allowsContentJavaScript = false
             for r in Shield.shared.rules { c.userContentController.add(r) }
             let web = WKWebView(frame: .zero, configuration: c)

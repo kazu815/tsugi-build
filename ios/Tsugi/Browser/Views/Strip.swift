@@ -70,7 +70,6 @@ struct Strip: View {
         return HStack(spacing: 0) {
             Button { browser.show(t) } label: {
                 HStack(spacing: 7) {
-                    if t.vpn { VpnMark(size: 11) }
                     if t.noisy { Image(systemName: "speaker.wave.2.fill").font(.caption2).foregroundStyle(Theme.gold) }
                     Text(t.title.isEmpty ? (t.empty ? "新しいタブ" : t.host) : t.title).font(.footnote.weight(on ? .bold : .medium)).foregroundStyle(on ? Theme.text : Theme.quiet).lineLimit(1)
                     Spacer(minLength: 0)

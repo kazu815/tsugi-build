@@ -248,7 +248,7 @@ struct BrowserView: View {
             Task {
                 let a = await tab.tool("read()") as? [String: Any]
                 guard let body = a?["body"] as? String else { return browser.say(Notice(kind: .word, words: "このページは読みやすい形にできませんでした")) }
-                article = Article(title: a?["title"] as? String ?? tab.title, by: a?["by"] as? String ?? "", site: tab.host, body: body, url: tab.url, vpn: tab.vpn)
+                article = Article(title: a?["title"] as? String ?? tab.title, by: a?["by"] as? String ?? "", site: tab.host, body: body, url: tab.url)
                 page = .reader
             }
         case .translate:
@@ -276,7 +276,6 @@ struct BrowserView: View {
             let on = Memory.shared.site(tab.site).copy != true
             tab.unlock(on)
             browser.say(Notice(kind: .word, words: on ? "このサイトでは、どこでも選んでコピーできます" : "コピーの扱いを元に戻しました"))
-        case .vpn: if !browser.veiled() { page = .settings }
         case .memo: Memo.shared.show(!Memo.shared.open)
         case .scan: browser.scanning = true
         case .library: page = .library

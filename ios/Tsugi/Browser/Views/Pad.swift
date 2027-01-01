@@ -102,7 +102,6 @@ struct HoverView: View {
         HStack(spacing: 2) {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 5) {
-                    if tab.vpn { VpnMark(size: 11) }
                     Text(tab.title.isEmpty ? tab.host : tab.title).font(.footnote.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(1)
                 }
                 Text(tab.host).font(.caption2).foregroundStyle(Theme.quiet).lineLimit(1)
@@ -118,8 +117,8 @@ struct HoverView: View {
             }
             Menu {
                 if let to = tab.url {
-                    Button("並べて開く", systemImage: "rectangle.split.2x1") { browser.unfloat(); browser.beside(to, secret: tab.secret, vpn: tab.vpn) }
-                    Button("裏で開く", systemImage: "square.stack.3d.down.right") { browser.unfloat(); browser.open(to, secret: tab.secret, vpn: tab.vpn, behind: true) }
+                    Button("並べて開く", systemImage: "rectangle.split.2x1") { browser.unfloat(); browser.beside(to, secret: tab.secret) }
+                    Button("裏で開く", systemImage: "square.stack.3d.down.right") { browser.unfloat(); browser.open(to, secret: tab.secret, behind: true) }
                     Button("プライベートタブで開く", systemImage: "eyeglasses") { browser.unfloat(); browser.open(to, secret: true) }
                     Button("リンクをコピー", systemImage: "doc.on.doc") { UIPasteboard.general.url = to }
                     ShareLink(item: to) { Label("共有", systemImage: "square.and.arrow.up") }
@@ -131,10 +130,4 @@ struct HoverView: View {
         }
         .labelStyle(.iconOnly).buttonStyle(Key()).padding(.trailing, 6).padding(.top, 4)
     }
-}
-
-/// What stands beside everything that comes through the VPN.
-struct VpnMark: View {
-    var size = 12.0
-    var body: some View { Image(systemName: "lock.shield.fill").font(.system(size: size, weight: .bold)).foregroundStyle(Theme.goldFill).accessibilityLabel("VPN") }
 }

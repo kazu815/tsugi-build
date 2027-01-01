@@ -85,7 +85,7 @@ struct Said: View {
                 .accessibilityIdentifier("said")
             if to == nil { Text("リンクではないので、開かずに見せています。").font(.footnote).foregroundStyle(Theme.quiet) }
             HStack {
-                if let to { Button("開く") { done(); browser.open(to, vpn: browser.tab?.vpn == true) }.buttonStyle(GoldButton()).accessibilityIdentifier("saidopen") }
+                if let to { Button("開く") { done(); browser.open(to) }.buttonStyle(GoldButton()).accessibilityIdentifier("saidopen") }
                 Button("コピー") { UIPasteboard.general.string = text; done(); browser.say(Notice(kind: .word, words: "コピーしました")) }.buttonStyle(StoneButton())
                 Spacer(minLength: 0)
                 if let again { Button("読み直す", action: again).buttonStyle(StoneButton()) } else { Button("閉じる", action: done).buttonStyle(StoneButton()) }

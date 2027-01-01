@@ -7,7 +7,7 @@ import WebKit
 final class Grab {
     static let shared = Grab()
 
-    struct Load: Equatable { var url: URL; var words: String; var secret: Bool; var vpn: Bool }
+    struct Load: Equatable { var url: URL; var words: String; var secret: Bool }
     enum Goal: Equatable { case tabs(before: UUID?, mark: CGRect?, zone: CGRect), page }
 
     private(set) var load: Load?
@@ -33,7 +33,7 @@ final class Grab {
             guard hypot(p.x - start.x, p.y - start.y) > 16 else { return }
             withAnimation(.easeOut(duration: 0.15)) { carrying = true }
             if b.slim { b.slim = false }
-            b.carry(.link(load.url, secret: load.secret, vpn: load.vpn))
+            b.carry(.link(load.url, secret: load.secret))
         }
         let new = aim(p)
         if new != goal {
@@ -48,8 +48,8 @@ final class Grab {
         let b = Browser.shared, (moved, to) = (carrying, goal)
         withAnimation(.easeOut(duration: 0.16)) { (load, carrying, goal) = (nil, false, nil) }
         guard done else { return b.letGo() }
-        if !moved { b.letGo(); return b.float(l.url, secret: l.secret, vpn: l.vpn) }
-        if case .tabs(let before, _, _) = to { b.letGo(); return b.drop(l.url, secret: l.secret, vpn: l.vpn, before: before) }
+        if !moved { b.letGo(); return b.float(l.url, secret: l.secret) }
+        if case .tabs(let before, _, _) = to { b.letGo(); return b.drop(l.url, secret: l.secret, before: before) }
         if b.landing != nil { b.land() } else { b.letGo() }
     }
 
@@ -105,7 +105,7 @@ final class Rest: UILongPressGestureRecognizer, UIGestureRecognizerDelegate {
     }
     private var load: Grab.Load? {
         guard let tab = page?.tab, !tab.hovering, let g = tab.grip, g.at > .now - 1.6, tab.rapid == nil, let url = g.url ?? g.said.flatMap(Codes.link) else { return nil }
-        return Grab.Load(url: url, words: g.words, secret: tab.secret, vpn: tab.vpn)
+        return Grab.Load(url: url, words: g.words, secret: tab.secret)
     }
     func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
         guard Wish.on(Wish.hover, true), Grab.shared.load == nil, let tab = page?.tab else { return false }

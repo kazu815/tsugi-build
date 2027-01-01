@@ -136,7 +136,7 @@ struct PhoneBar: View {
                     .opacity(typing ? 1 : 0)
                     .accessibilityIdentifier("address")
                 if !typing {
-                    (Text(tab?.vpn == true ? "\(Image(systemName: Vpn.shared.stand == .down ? "exclamationmark.shield.fill" : "lock.shield.fill")) " : "") + Text(tab?.empty != false ? "検索" : tab!.host)).font(.system(size: 15, weight: .semibold)).foregroundStyle(tab?.empty != false ? Theme.quiet : Theme.text)
+                    Text(tab?.empty != false ? "検索" : tab!.host).font(.system(size: 15, weight: .semibold)).foregroundStyle(tab?.empty != false ? Theme.quiet : Theme.text)
                         .lineLimit(1).minimumScaleFactor(0.75)
                         .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
                         .onTapGesture {

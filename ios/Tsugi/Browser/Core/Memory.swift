@@ -52,7 +52,6 @@ struct SavedTab: Codable {
     var state: Data?
     /// Missing in what older versions kept.
     var pinned: Bool?
-    var vpn: Bool?
 }
 struct Session: Codable {
     var tabs: [SavedTab] = []

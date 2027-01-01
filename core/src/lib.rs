@@ -17,5 +17,3 @@ pub mod wireguard;
 
 /// The browser's side of the library. Only its C functions are used, and none of ours use it.
 pub use tsugi_shield;
-/// And its VPN.
-pub use tsugi_veil;

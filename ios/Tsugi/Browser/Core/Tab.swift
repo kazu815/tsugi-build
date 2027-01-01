@@ -36,8 +36,6 @@ struct Playing: Equatable {
 final class Tab: NSObject, Identifiable {
     let id: UUID
     let secret: Bool
-    /// Its page comes through the VPN and through nothing else.
-    let vpn: Bool
     /// Shown over the page it was opened from, and not yet a tab.
     @ObservationIgnored var hovering = false
     @ObservationIgnored unowned let browser: Browser
@@ -188,11 +186,10 @@ final class Tab: NSObject, Identifiable {
     var level: Level { Memory.shared.level(site) }
     var empty: Bool { url == nil }
 
-    init(_ browser: Browser, id: UUID = UUID(), secret: Bool = false, vpn: Bool = false, url: URL? = nil, title: String = "", state: Data? = nil, pinned: Bool = false) {
+    init(_ browser: Browser, id: UUID = UUID(), secret: Bool = false, url: URL? = nil, title: String = "", state: Data? = nil, pinned: Bool = false) {
         self.browser = browser
         self.id = id
         self.secret = secret
-        self.vpn = vpn
         self.url = url
         self.title = title
         self.pinned = pinned
@@ -226,9 +223,9 @@ final class Tab: NSObject, Identifiable {
 
     // MARK: The page's view
 
-    static func settings(secret: Bool, vpn: Bool = false) -> WKWebViewConfiguration {
+    static func settings(secret: Bool) -> WKWebViewConfiguration {
         let c = WKWebViewConfiguration()
-        c.websiteDataStore = vpn ? Vpn.shared.store : secret ? hidden : .default()
+        c.websiteDataStore = secret ? hidden : .default()
         c.allowsInlineMediaPlayback = true
         c.allowsPictureInPictureMediaPlayback = true
         c.mediaTypesRequiringUserActionForPlayback = Wish.on(Wish.autoplay, false) ? [] : .audio
@@ -240,7 +237,7 @@ final class Tab: NSObject, Identifiable {
         let system = UIDevice.current.systemVersion.split(separator: ".").prefix(2).joined(separator: ".")
         c.applicationNameForUserAgent = Phone.on ? "Version/\(system) Mobile/15E148 Safari/604.1" : "Version/\(system) Safari/605.1.15"
         #if targetEnvironment(simulator)
-        if !vpn { Bench.adjust(c) }
+        Bench.adjust(c)
         #endif
         return c
     }
@@ -255,7 +252,7 @@ final class Tab: NSObject, Identifiable {
         used = .now
         if let web { if ended { revive() }; return web }
         Pulse.shared.at("ページを起こす")
-        let c = settings ?? Self.settings(secret: secret, vpn: vpn)
+        let c = settings ?? Self.settings(secret: secret)
         // What is only looked at doesn't begin to sound by itself.
         if hovering { c.mediaTypesRequiringUserActionForPlayback = .audio }
         // A window's settings come with its opener's line to the app. Each tab gets its own.
@@ -300,7 +297,7 @@ final class Tab: NSObject, Identifiable {
                 self.asleep = nil
                 Task {
                     await Shield.shared.prepare()
-                    guard await way(), self.web === web else { return }
+                    guard self.web === web else { return }
                     equip(url)
                     (own, asked) = (url, true)
                     web.interactionState = asleep
@@ -374,21 +371,12 @@ final class Tab: NSObject, Identifiable {
         let web = wakeQuiet()
         Task {
             await Shield.shared.prepare()
-            guard await way(), self.own == url, self.web === web else { return }
+            guard self.own == url, self.web === web else { return }
             if web.url == nil { waiting = waiting ?? .now }
             asked = true
             web.load(URLRequest(url: url))
         }
     }
-
-    /// In a VPN tab nothing sets off before the tunnel stands.
-    private func way() async -> Bool {
-        guard vpn else { return true }
-        if await Vpn.shared.ready() { return true }
-        (waiting, trouble, settled) = (nil, Vpn.shared.set ? Self.cut : "VPNの設定ファイルがまだありません。ブラウザの設定の「VPN」で選んでください。", true)
-        return false
-    }
-    private static let cut = "VPNがつながっていません。ふつうの回線には切り替えず、ここで止めています。"
 
     private func wakeQuiet() -> WKWebView {
         if let web { return web }
@@ -488,7 +476,6 @@ final class Tab: NSObject, Identifiable {
         if site == "youtube.com", Wish.on(Wish.chat, true) { add(Shield.shared.script("chat.js"), .tsugi) }
         add(Shield.shared.script("watch.js"), .tsugi, all: false)
         // WebKit makes only the words larger where it finds a page small. Then they no longer fit.
-        if vpn { add(Vpn.guardian, .page); if let r = Vpn.shared.rule { c.add(r) } }
         add("document.documentElement?.style.setProperty('-webkit-text-size-adjust','100%','important')", .tsugi)
         if s.dark ?? UserDefaults.standard.bool(forKey: "browser.dark") {
             add(Shield.shared.script("third/darkreader.js") + "\n;" + Shield.shared.script("dark.js"), .tsugi)
@@ -542,7 +529,7 @@ final class Tab: NSObject, Identifiable {
     /// The person wants to go there. From now on this site may, if they say so.
     func go(_ to: URL, always: Bool) {
         if always { Memory.shared.change(site) { $0.allowed.append(ShieldCore.site(to)) } }
-        if to.scheme?.hasPrefix("http") == true { browser.open(to, secret: secret, vpn: vpn) } else { UIApplication.shared.open(to) }
+        if to.scheme?.hasPrefix("http") == true { browser.open(to, secret: secret) } else { UIApplication.shared.open(to) }
     }
 
     func set(_ level: Level) {
@@ -728,7 +715,7 @@ final class Tab: NSObject, Identifiable {
             guard let code = grip?.code else { return }
             Task {
                 guard let said = await code.value else { return }
-                if let to = Codes.link(said) { browser.open(to, secret: secret, vpn: vpn, behind: true) } else { browser.read = said }
+                if let to = Codes.link(said) { browser.open(to, secret: secret, behind: true) } else { browser.read = said }
             }
             return
         }
@@ -738,7 +725,7 @@ final class Tab: NSObject, Identifiable {
         }
         tapped = nil
         Buzz.hit(.light)
-        browser.open(url, secret: secret, vpn: vpn, behind: true)
+        browser.open(url, secret: secret, behind: true)
     }
 
     /// Only a picture that a finger rests on or has just tapped is looked through for a code.
@@ -831,7 +818,7 @@ final class Tab: NSObject, Identifiable {
 
     /// What YouTube shows beside the film.
     func near() async -> [Bed.Near] {
-        guard site == "youtube.com", !vpn, let got = try? await web?.callAsyncJavaScript("return globalThis.tsugiNear ? tsugiNear.list() : []", arguments: [:], in: nil, contentWorld: .tsugi) as? [[String: Any]] else { return [] }
+        guard site == "youtube.com", let got = try? await web?.callAsyncJavaScript("return globalThis.tsugiNear ? tsugiNear.list() : []", arguments: [:], in: nil, contentWorld: .tsugi) as? [[String: Any]] else { return [] }
         return got.compactMap { d in
             guard let id = d["id"] as? String, id.wholeMatch(of: #/[\w-]{6,20}/#) != nil, let title = d["title"] as? String else { return nil }
             return Bed.Near(id: id, title: String(title.prefix(200)), by: "", length: d["length"] as? String ?? "", picture: URL(string: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg"))
@@ -1116,7 +1103,7 @@ final class Tab: NSObject, Identifiable {
     /// Gets the site's picture where there is none yet.
     private func look() async {
         let host = host
-        guard icon == nil, !vpn, !host.isEmpty, let offers = await tool("icons()") as? [String], self.host == host else { return }
+        guard icon == nil, !host.isEmpty, let offers = await tool("icons()") as? [String], self.host == host else { return }
         let found = await Icons.shared.find(host, offers, keep: !secret)
         if self.host == host, let found { icon = found }
     }
@@ -1453,7 +1440,6 @@ extension Tab: WKNavigationDelegate {
         // Stopped by the person, by the shield or because it became a download.
         if e.domain == NSURLErrorDomain && e.code == NSURLErrorCancelled { return }
         waiting = nil
-        if vpn, Vpn.shared.stand != .up { trouble = Self.cut; return }
         if e.domain == "WebKitErrorDomain", [102, 204, 104].contains(e.code) { settled = true; return }
         trouble = switch e.code {
         case NSURLErrorNotConnectedToInternet, NSURLErrorNetworkConnectionLost, NSURLErrorDataNotAllowed: "インターネットにつながっていません。"
@@ -1620,7 +1606,7 @@ extension Tab: WKNavigationDelegate {
 
     /// Two very small questions, one to Apple and one to the site: how long do they take?
     private func weigh(what: String = "ページ", film full: Bool? = nil) {
-        guard !vpn, weighing == nil, let host = (web?.url ?? url)?.host(), let door = URL(string: "https://\(host)/favicon.ico") else { return }
+        guard weighing == nil, let host = (web?.url ?? url)?.host(), let door = URL(string: "https://\(host)/favicon.ico") else { return }
         if slow == nil { slow = .looking }
         weighing = Task {
             defer { weighing = nil }
@@ -1645,7 +1631,6 @@ extension Tab: WKNavigationDelegate {
 
     /// The page has been awaited for long. If its server answers the iPad, the fault is in here.
     private func fetchAnew(_ aim: URL, _ since: Date) {
-        guard !vpn else { return }
         Task {
             guard let host = aim.host(), let door = URL(string: "https://\(host)/favicon.ico"), await Wire.answers(door), let web, underway, began == since else { return }
             _ = await Wire.anew(web.configuration.websiteDataStore)
@@ -1782,7 +1767,7 @@ extension Tab: WKNavigationDelegate {
         let page = web?.url.map(Self.film) ?? ""
         if n == 0 { Diary.shared.note(.picturesCame, nil, how); cure.step = 0; return }
         if cure.page != page || cure.at < .now - 300 { cure = (0, .distantPast, page) }
-        guard !vpn, curing == nil, sized < .now - 8, let web, cure.step < 3 else { return }
+        guard curing == nil, sized < .now - 8, let web, cure.step < 3 else { return }
         if let one {
             // Refused by the shield, or broken at the site: nothing is wrong with the line.
             guard one.scheme == "https", let page = web.url, Shield.shared.core?.check(one.absoluteString, on: page.absoluteString, as: "image").blocked != true else { return }
@@ -1857,17 +1842,17 @@ extension Tab: WKUIDelegate {
         if Wish.on(Wish.hover, true) {
             completionHandler(nil)
             // The page was too busy to say in time what the finger is on.
-            if Grab.shared.load == nil, !hovering { browser.float(to, secret: secret, vpn: vpn) }
+            if Grab.shared.load == nil, !hovering { browser.float(to, secret: secret) }
             return
         }
         // The same long press lifts the link, to be dropped beside the page.
-        browser.carry(.link(to, secret: secret, vpn: vpn))
+        browser.carry(.link(to, secret: secret))
         completionHandler(UIContextMenuConfiguration(identifier: nil, previewProvider: nil) { [weak self] _ in
             guard let self else { return nil }
             return UIMenu(title: to.host() ?? "", children: [
-                UIAction(title: "新しいタブで開く", image: UIImage(systemName: "plus.square.on.square")) { _ in self.browser.open(to, secret: self.secret, vpn: self.vpn) },
-                UIAction(title: "並べて開く", image: UIImage(systemName: "rectangle.split.2x1")) { _ in self.browser.beside(to, secret: self.secret, vpn: self.vpn) },
-                UIAction(title: "裏で開く", image: UIImage(systemName: "square.stack.3d.down.right")) { _ in self.browser.open(to, secret: self.secret, vpn: self.vpn, behind: true) },
+                UIAction(title: "新しいタブで開く", image: UIImage(systemName: "plus.square.on.square")) { _ in self.browser.open(to, secret: self.secret) },
+                UIAction(title: "並べて開く", image: UIImage(systemName: "rectangle.split.2x1")) { _ in self.browser.beside(to, secret: self.secret) },
+                UIAction(title: "裏で開く", image: UIImage(systemName: "square.stack.3d.down.right")) { _ in self.browser.open(to, secret: self.secret, behind: true) },
                 UIAction(title: "プライベートタブで開く", image: UIImage(systemName: "eyeglasses")) { _ in self.browser.open(to, secret: true) },
                 UIAction(title: "リンクをコピー", image: UIImage(systemName: "doc.on.doc")) { _ in UIPasteboard.general.url = to },
                 UIAction(title: "ブックマークに追加", image: UIImage(systemName: "star")) { _ in if !Memory.shared.marked(to) { Memory.shared.mark(to, "") } },

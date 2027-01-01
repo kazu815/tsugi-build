@@ -321,7 +321,7 @@ private struct Loudness: View {
 enum Small { static let size = CGSize(width: 330, height: 206) }
 
 struct MenuPanel: View {
-    enum Act: CaseIterable { case mark, find, read, translate, dark, pick, mobile, bare, bed, rapid, copy, memo, scan, vpn, beside, library, settings, signer }
+    enum Act: CaseIterable { case mark, find, read, translate, dark, pick, mobile, bare, bed, rapid, copy, memo, scan, beside, library, settings, signer }
     @Environment(Browser.self) private var browser
     @Environment(Model.self) private var model
     var tab: Tab
@@ -374,7 +374,6 @@ struct MenuPanel: View {
                 tile("選んで消す", "scissors", on: here) { act(.pick) }
                 if Phone.on { tile("PC版", "desktopcomputer", lit: s.mobile == false, on: here) { act(.mobile) } } else { tile("モバイル", "iphone", lit: s.mobile == true, on: here) { act(.mobile) } }
                 tile("プライベート", "eyeglasses") { close(); browser.open(nil, secret: true) }
-                tile("VPNのタブ", "lock.shield") { act(.vpn) }
                 tile("履歴など", "books.vertical") { act(.library) }
                 tile("設定", "gearshape") { act(.settings) }
                 tile("署名", "signature") { act(.signer) }
@@ -434,7 +433,6 @@ struct MenuPanel: View {
                 VStack(spacing: 2) {
                     line(9, "新しいタブ", "plus") { close(); browser.open(nil) }
                     line(10, "プライベートタブ", "eyeglasses") { close(); browser.open(nil, secret: true) }
-                    line(10, "VPNのタブ", "lock.shield", note: Vpn.shared.set ? nil : "設定がまだ") { act(.vpn) }
                     if !tab.empty { line(11, "いま止まってる", "exclamationmark.arrow.circlepath", note: "記録して立て直す") { close(); tab.stuck() } }
                     if !Phone.on { line(11, Bed.shared.on ? "寝ながらモードを終わる" : "寝ながらモード", "bed.double.fill", note: Bed.shared.on ? nil : "顔の向きに合わせる") { act(.bed) } }
                     line(11, "画面を分ける", "rectangle.split.2x1", note: Phone.on ? "2つまで" : "最大4つ") { act(.beside) }

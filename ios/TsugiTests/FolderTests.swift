@@ -50,7 +50,7 @@ final class FolderTests: XCTestCase {
         let tab = CGRect(x: 40, y: folder.frame.maxY + 6, width: 120, height: 40)
         print("note out", before, rail, folder.frame)
         let zero = app.coordinate(withNormalizedOffset: .zero)
-        zero.withOffset(CGVector(dx: tab.midX - 20, dy: tab.midY)).press(forDuration: 1.3, thenDragTo: zero.withOffset(CGVector(dx: rail.midX, dy: rail.maxY - 170)), withVelocity: 300, thenHoldForDuration: 1)
+        zero.withOffset(CGVector(dx: tab.midX - 20, dy: tab.midY)).press(forDuration: 0.65, thenDragTo: zero.withOffset(CGVector(dx: rail.maxX - 30, dy: rail.maxY - 170)), withVelocity: 500, thenHoldForDuration: 1)
         sleep(3); shot("folders-out")
         print("note out after", folder.label)
         XCTAssertNotEqual(before, folder.label, "one less in the folder")

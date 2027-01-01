@@ -1,6 +1,5 @@
 #pragma once
 #include <stdint.h>
-#include <TargetConditionals.h>
 
 /// Called from any thread; `json` is valid only during the call.
 typedef void (*tsugi_callback)(void *context, const char *json);
@@ -22,16 +21,6 @@ char *tsugi_shield_check(const tsugi_shield *shield, const char *url, const char
 char *tsugi_shield_move(const tsugi_shield *shield, const char *request);
 char *tsugi_shield_site(const char *url);
 void tsugi_shield_free(char *text);
-
-/// The browser's own VPN. `conf` holds a secret key: it is never kept or written on that side.
-int32_t tsugi_veil_check(const char *conf);
-int32_t tsugi_veil_start(const char *conf, const char *user, const char *pass, uint16_t port);
-int32_t tsugi_veil_state(void);
-_Bool tsugi_veil_open(void);
-void tsugi_veil_stop(void);
-#if TARGET_OS_SIMULATOR
-_Bool tsugi_veil_peer(uint16_t target, char *out, uintptr_t size);
-#endif
 
 /// Finds a face and where its eyes are. `out` has room for eleven numbers.
 typedef struct tsugi_faces tsugi_faces;
