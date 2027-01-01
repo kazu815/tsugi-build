@@ -667,7 +667,7 @@ struct PlainStart: View {
                         ForEach(memory.marks.prefix(24)) { m in
                             Button { browser.focus(tab); tab.load(m.url) } label: {
                                 VStack(spacing: 9) {
-                                    Text(String(Tab.name(m.url).replacing(#/^(www|m)\./#, with: "").first ?? "?").uppercased()).font(.system(size: 21, weight: .medium)).frame(width: 60, height: 60).background { Circle().fill(Theme.well) }
+                                    Text(String((m.title.first { !$0.isWhitespace } ?? Tab.name(m.url).replacing(#/^(www|m)\./#, with: "").first) ?? "?").uppercased()).font(.system(size: 21, weight: .medium)).frame(width: 60, height: 60).background { Circle().fill(Theme.well) }
                                     Text(m.title).font(.system(size: 13)).foregroundStyle(Theme.quiet).lineLimit(1)
                                 }
                                 .frame(width: each).contentShape(.rect)
