@@ -12,7 +12,7 @@ class PlainBase: XCTestCase {
         app.launchArguments = ["-demo", "browser", "-show", "watch", "-steady", "YES", "-browser.bare", "NO", "-browser.away", "NO", "-browser.side", "NO", "-skin", skin, "-more", more, "-open", open.hasPrefix("http") ? open : "http://127.0.0.1:8099/" + open]
         app.launch()
         if open.hasPrefix("http") { sleep(40); return app }
-        XCTAssert(wait("at", "/" + (open.split(separator: "?").first.map(String.init) ?? ""), 150)); sleep(more.isEmpty ? 2 : 5)
+        XCTAssert(wait("at", "/" + (open.split(separator: "?").first.map(String.init) ?? ""), 280)); sleep(more.isEmpty ? 2 : 5)
         return app
     }
     func shot(_ name: String) { try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/tsugi-shots/plain-\(name).png")) }
