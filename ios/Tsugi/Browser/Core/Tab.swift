@@ -490,7 +490,7 @@ final class Tab: NSObject, Identifiable {
         add(Shield.shared.script("watch.js"), .tsugi, all: false)
         // WebKit makes only the words larger where it finds a page small. Then they no longer fit.
         add("document.documentElement?.style.setProperty('-webkit-text-size-adjust','100%','important')", .tsugi)
-        if s.dark ?? UserDefaults.standard.bool(forKey: "browser.dark") {
+        if !Panes.plain, s.dark ?? UserDefaults.standard.bool(forKey: "browser.dark") {
             add(Shield.shared.script("third/darkreader.js") + "\n;" + Shield.shared.script("dark.js"), .tsugi)
         }
         if site == "youtube.com", Wish.on(Wish.tube, true) { add("globalThis.tsugiStage = true; globalThis.tsugiPip = \(Wish.on(Wish.pip, true));", .tsugi, all: false); add(Shield.shared.script("tube.js"), .tsugi, all: false) }
@@ -865,7 +865,7 @@ final class Tab: NSObject, Identifiable {
     /// Read downwards the row below becomes small, and with the first move up it is back.
     private func flow() {
         let browser = Browser.shared
-        guard let s = web?.scrollView, browser.current == id else { return }
+        guard let s = web?.scrollView, browser.current == id, !Panes.plain else { return }
         let y = Double(s.contentOffset.y), top = -Double(s.contentInset.top)
         if y <= top + 8 { stream = y; if browser.slim { browser.slim = false }; return }
         guard s.isTracking || s.isDecelerating, y < s.contentSize.height - s.bounds.height + s.contentInset.bottom - 4 else { stream = y; return }

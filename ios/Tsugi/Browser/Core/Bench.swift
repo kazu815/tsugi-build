@@ -192,6 +192,8 @@ extension Demo {
             // Opens what the test names and writes down ten times a second how things stand.
             Memo.shared.wipe()
             open(UserDefaults.standard.string(forKey: "open") ?? own + "/links")
+            // More tabs behind the first.
+            for p in (UserDefaults.standard.string(forKey: "more") ?? "").split(separator: ",") { await wait(0.3); browser.open(URL(string: own + "/" + p)!, behind: true) }
             let begun = Date.now
             var lines: [String] = []
             while begun > .now - 400 {
@@ -200,7 +202,7 @@ extension Demo {
                 let page = (try? await t.web?.callAsyncJavaScript("const v=document.querySelector('video');return [v?.playbackRate??0,v&&!v.paused?1:0,document.fullscreenElement?1:0,window.turns??0].join(' ')", arguments: [:], in: nil, contentWorld: .page)) as? String ?? "- - - -"
                 let chat = (try? await t.web?.callAsyncJavaScript("const h=document.querySelector('[data-tsugi-chat]')?.shadowRoot,b=h?.querySelector('.b'),f=h?.querySelector('iframe');let n=-1;try{n=f?.contentDocument?.querySelectorAll('yt-live-chat-text-message-renderer').length??-1}catch{};return b?[b.hidden?0:1,Math.round(b.offsetWidth),Math.round(b.offsetHeight),n].join(' '):''", arguments: [:], in: nil, contentWorld: .tsugi)) as? String ?? ""
                 let song = (try? await t.web?.callAsyncJavaScript("const s=globalThis.tsugiSkip?.state(),v=tsugiVideo.film?.();return 'parts '+(s?.now?.parts.length??0)+' skip '+(s?.mode||'-')+' time '+Math.round(v?.currentTime??0)+' marks '+(s?.marked.parts.length??0)+' heard '+Math.round(s?.now?.long??0)+' '+(s?.now?.count??0)+' '+Math.round(v?.duration||0)", arguments: [:], in: nil, contentWorld: .tsugi)) as? String ?? ""
-                lines.append("\(Int(Date.now.timeIntervalSince(begun) * 10)) tabs \(browser.tabs.count) at \(t.url?.path() ?? "") hover \(browser.floated?.web?.url?.path() ?? "-") film \(page) grab \(Grab.shared.load == nil ? 0 : Grab.shared.carrying ? 2 : 1) memo \(Memo.shared.pieces.count) noisy \(t.noisy ? 1 : 0) panes \(browser.seen.count) \(song) ahead \(Songs.shared.stage) chat \(chat)")
+                lines.append("\(Int(Date.now.timeIntervalSince(begun) * 10)) tabs \(browser.tabs.count) at \(t.url?.path() ?? "") hover \(browser.floated?.web?.url?.path() ?? "-") film \(page) grab \(Grab.shared.load == nil ? 0 : Grab.shared.carrying ? 2 : 1) memo \(Memo.shared.pieces.count) noisy \(t.noisy ? 1 : 0) panes \(browser.seen.count) \(song) ahead \(Songs.shared.stage) away \(browser.away ? 1 : 0) sheet \(browser.opened) still \(t.stand.map { Int(($0.convert(CGPoint.zero, to: nil).y - (t.web?.scrollView.contentOffset.y ?? 0)).rounded()) } ?? 0) skin \(Look.shared.skin.rawValue) chat \(chat)")
                 try? lines.suffix(900).joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/watch.txt", atomically: true, encoding: .utf8)
             }
         case "stuck":

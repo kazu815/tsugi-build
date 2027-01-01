@@ -48,5 +48,10 @@ struct TsugiApp: App {
 
 /// A view of its own, so that it follows when the look changes.
 private struct Dressed: ViewModifier {
-    func body(content: Content) -> some View { content.preferredColorScheme(Look.shared.scheme).tint(Theme.gold) }
+    func body(content: Content) -> some View { content.preferredColorScheme(Look.shared.wanted).tint(Theme.gold).background { Follow() } }
+    /// The plain look goes by day and night as the device does.
+    private struct Follow: View {
+        @Environment(\.colorScheme) private var now
+        var body: some View { Color.clear.onChange(of: now, initial: true) { Look.shared.device(now) } }
+    }
 }

@@ -39,6 +39,7 @@ enum Theme {
         case .lumen: .system(size: size, weight: .bold)
         case .comb: .custom("Tomorrow-Medium", fixedSize: size)
         case .liquid: .system(size: size, weight: weight, design: .rounded)
+        case .plain: .system(size: size, weight: .bold)
         }
     }
 
@@ -72,7 +73,7 @@ struct Cut: Shape {
 
     func path(in r: CGRect) -> Path {
         if corner <= 0 { return Path(r) }
-        if skin == .lumen || skin == .liquid {
+        if skin == .lumen || skin == .liquid || skin == .plain {
             return Path(roundedRect: r, cornerRadius: min(corner * (skin == .liquid ? 1.35 : 1), r.width / 2, r.height / 2), style: .continuous)
         }
         let c = min(corner, r.width / 3, r.height / 3), s: CGFloat = skin == .comb ? 0 : 6
@@ -143,6 +144,7 @@ struct Ground<S: Shape>: ViewModifier {
     private var face: LinearGradient {
         let colors: [Color]
         switch (Theme.skin, kind) {
+        case (.plain, _): colors = [Theme.well, Theme.well]
         case (.obsidian, .plate): colors = [Color(hex: 0x272C38).opacity(0.96), Color(hex: 0x14171F).opacity(0.9)]
         case (.obsidian, _): colors = [Color(hex: 0x272C38), Color(hex: 0x12151C)]
         case (.comb, .plate): colors = [Color(hex: 0x0C121C).opacity(0.94), Color(hex: 0x070B12).opacity(0.94)]
@@ -169,6 +171,7 @@ struct Ground<S: Shape>: ViewModifier {
 
     @ViewBuilder private func solid(_ content: Content) -> some View {
         let paper = Theme.skin == .lumen
+        if Theme.skin == .plain { plain(content) } else {
         switch kind {
         case .plate:
             content
@@ -194,6 +197,19 @@ struct Ground<S: Shape>: ViewModifier {
             content
                 .background { shape.fill(Theme.goldFill) }
                 .shadow(color: Theme.aura(0.45), radius: pressed ? 4 : 14)
+        }
+        }
+    }
+
+    /// One even tone, and only what floats has an edge and a shadow.
+    @ViewBuilder private func plain(_ content: Content) -> some View {
+        switch kind {
+        case .panel:
+            content.background { shape.fill(Theme.panel).shadow(color: .black.opacity(0.22), radius: 22, y: 10) }.overlay { shape.stroke(Theme.edge, lineWidth: 1).allowsHitTesting(false) }
+        case .plate: content.background { shape.fill(Theme.well) }
+        case .key: content.background { shape.fill(Theme.stone.opacity(pressed ? 1 : lit ? 0.7 : 0)) }
+        case .slab: content.background { shape.fill(pressed ? Theme.stone : Theme.well) }.overlay { shape.stroke(Theme.text, lineWidth: lit ? 1.5 : 0) }
+        case .main: content.background { shape.fill(Theme.text.opacity(pressed ? 0.8 : 1)) }
         }
     }
 }
@@ -236,7 +252,7 @@ private struct Quiet: ViewModifier {
         if Theme.skin == .liquid { content.modifier(Ground(kind: .slab, shape: Capsule(), pressed: pressed)) } else {
             content
                 .background { Cut(corner: 12).fill(Theme.stone.opacity(pressed ? 1 : 0.75)) }
-                .overlay { Cut(corner: 12).stroke(Theme.gold.opacity(Theme.skin == .lumen ? 0 : 0.45), lineWidth: 1) }
+                .overlay { Cut(corner: 12).stroke(Theme.gold.opacity(Theme.skin == .lumen || Theme.skin == .plain ? 0 : 0.45), lineWidth: 1) }
         }
     }
 }

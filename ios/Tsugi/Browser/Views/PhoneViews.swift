@@ -10,6 +10,9 @@ enum Phone {
     }()
     /// The height of the row, without what the home line takes.
     static let row = 54.0
+    /// The row of tabs above it. Held sideways they stand in the same row.
+    static let tabs = 42.0
+    static func height(_ lying: Bool) -> Double { lying ? row : row + tabs }
     static let word = on ? "iPhone" : "iPad"
 }
 
@@ -38,9 +41,10 @@ struct PhoneBar: View {
                     .overlay(alignment: .bottom) { Suggestions(text: text) { typing = false }.padding(.bottom, 8).padding(.top, 60) }
                     .transition(.opacity)
             } else { Spacer(minLength: 0).allowsHitTesting(false) }
+            if !slim, !typing, !browser.lying { PhoneTabs().frame(height: Phone.tabs).padding(.horizontal, 8).background(alignment: .bottom) { veil(false).padding(.bottom, -Phone.row) }.environment(\.colorScheme, tint).transition(.opacity.combined(with: .offset(y: 20))) }
             Group { if slim { mark } else if Theme.skin == .liquid { GlassEffectContainer(spacing: 4) { row } } else { row } }
-                .background(alignment: .bottom) { veil(slim) }
-                .environment(\.colorScheme, !typing && dynamic ? browser.tab?.roof.map { $0.bright ? .light : .dark } ?? Look.shared.scheme : Look.shared.scheme)
+                .background(alignment: .bottom) { if typing || browser.lying { veil(slim) } }
+                .environment(\.colorScheme, tint)
         }
         // Over the keyboard while an address is typed.
         .padding(.bottom, typing ? max(0, board - low) : 0)
@@ -53,6 +57,8 @@ struct PhoneBar: View {
             board = max(0, all - f.minY)
         }
     }
+
+    private var tint: ColorScheme { !typing && dynamic ? browser.tab?.roof.map { $0.bright ? .light : .dark } ?? Look.shared.scheme : Look.shared.scheme }
 
     /// What passes below shows through, as behind the bar on the iPad.
     @ViewBuilder private func veil(_ slim: Bool) -> some View {
@@ -90,6 +96,7 @@ struct PhoneBar: View {
             if !typing {
                 Button("戻る", systemImage: "chevron.left") { tab?.back() }.disabled(tab?.mayBack != true).accessibilityIdentifier("back")
                 Button("進む", systemImage: "chevron.right") { tab?.forward() }.disabled(tab?.mayForward != true)
+                if browser.lying { PhoneTabs().frame(maxWidth: 320) }
             }
             slab(tab)
             if typing {
@@ -172,6 +179,71 @@ struct PhoneBar: View {
 
     private func open() { panel = nil; browser.overview = true }
     private func toggle(_ p: BrowserView.Panel) { withAnimation(.spring(duration: 0.35, bounce: 0.2)) { panel = panel == p ? nil : p } }
+}
+
+/// The tabs beside each other, as on the iPad. One pulled up onto the page shares the screen with it.
+struct PhoneTabs: View {
+    @Environment(Browser.self) private var browser
+    @State private var room = 0.0
+    @State private var wide = 0.0
+    @State private var more = CGSize.zero
+
+    var body: some View {
+        let _ = browser.beat
+        let rows = browser.rows
+        HStack(spacing: 2) {
+            ScrollViewReader { way in
+                ScrollView(.horizontal) {
+                    HStack(spacing: 6) {
+                        ForEach(rows, id: \.first?.id) { r in
+                            if r.count > 1 { Joint(tabs: r, width: Joint.width(r.count, 176), shut: { browser.close($0) }, frame: { _, _ in }).id(r.first?.id) } else if let t = r.first { chip(t) }
+                        }
+                    }
+                    .onGeometryChange(for: Double.self) { $0.size.width } action: { wide = $0; browser.flowing = wide > room + 1 }
+                }
+                .scrollIndicators(.hidden).scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+                .onScrollGeometryChange(for: CGSize.self) { g in CGSize(width: min(40, max(0, g.contentOffset.x)), height: min(40, max(0, g.contentSize.width - g.contentOffset.x - g.containerSize.width))) } action: { more = $1 }
+                .mask {
+                    HStack(spacing: 0) {
+                        LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: more.width)
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: more.height)
+                    }
+                }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { room = $0.width; browser.strand = CGRect(x: $0.minX, y: $0.minY - 4, width: $0.width, height: $0.height + 8); browser.flowing = wide > room + 1 }
+                .onChange(of: browser.current, initial: true) { withAnimation(.easeOut(duration: 0.2)) { way.scrollTo(rows.first { $0.contains { $0.id == browser.current } }?.first?.id) } }
+            }
+            Button("新しいタブ", systemImage: "plus") { browser.open(nil) }.labelStyle(.iconOnly).buttonStyle(Key()).contextMenu { NewMenu() }.accessibilityIdentifier("plus")
+        }
+        .onDisappear { browser.strand = .zero }
+        .accessibilityElement(children: .contain).accessibilityIdentifier("phonetabs")
+    }
+
+    private func chip(_ t: Tab) -> some View {
+        let on = t.id == browser.current, name = t.title.isEmpty ? t.empty ? "新しいタブ" : t.host : t.title
+        return HStack(spacing: 0) {
+            Button { browser.show(t) } label: {
+                Group {
+                    if t.pinned { SiteIcon(tab: t, size: 19).frame(maxWidth: .infinity) } else {
+                        HStack(spacing: 6) {
+                            if t.noisy { Image(systemName: "speaker.wave.2.fill").font(.caption2).foregroundStyle(Theme.gold) }
+                            Text(name).font(.footnote.weight(on ? .bold : .medium)).foregroundStyle(on ? Theme.text : Theme.quiet).lineLimit(1)
+                            Spacer(minLength: 0)
+                        }
+                        .padding(.leading, 12)
+                    }
+                }
+                .frame(maxHeight: .infinity).contentShape(.rect)
+            }
+            .buttonStyle(.plain).accessibilityLabel(name + (t.pinned ? "、固定" : "")).accessibilityAddTraits(on ? .isSelected : []).accessibilityIdentifier("phonetab")
+            if on, !t.pinned {
+                Button("閉じる", systemImage: "xmark") { browser.close(t) }.labelStyle(.iconOnly).font(.system(size: 11, weight: .black)).foregroundStyle(Theme.light).frame(width: 34).frame(maxHeight: .infinity).contentShape(.rect).buttonStyle(.plain)
+            }
+        }
+        .frame(width: t.pinned ? 44 : on ? 144 : 108, height: 34)
+        .modifier(Chip(on: on))
+        .modifier(Handle(tab: t, flat: true, close: { browser.close(t) }, frame: { _ in }))
+    }
 }
 
 /// Held sideways, an iPhone shows a film that plays alone and as large as it gets.

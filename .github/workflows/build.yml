@@ -4,7 +4,7 @@ name: build
 # be downloaded by anyone. What comes out is sealed before it leaves the machine: the filter lists
 # inside aren't ours to hand out.
 on:
-  push: {branches: [main, next]}
+  push: {branches: [main, next, third]}
 concurrency: {group: "build-${{ github.ref_name }}", cancel-in-progress: true}
 permissions: {contents: write}
 env: {CARGO_TERM_COLOR: never}
@@ -16,7 +16,7 @@ jobs:
     # doesn't hold up the others. A part without a line `tests-X:` in the message only builds.
     strategy: {fail-fast: false, matrix: {part: "${{ fromJSON(contains(github.event.head_commit.message, 'tests-b') && '[\"a\",\"b\",\"c\"]' || '[\"a\"]') }}"}}
     timeout-minutes: 120
-    env: {WHAT: "${{ github.event.head_commit.message }}", TOKEN: "${{ github.token }}", PART: "${{ github.ref_name == 'next' && 'n' || '' }}${{ matrix.part }}"}
+    env: {WHAT: "${{ github.event.head_commit.message }}", TOKEN: "${{ github.token }}", PART: "${{ github.ref_name == 'next' && 'n' || github.ref_name == 'third' && 't' || '' }}${{ matrix.part }}"}
     steps:
       - uses: actions/checkout@v7
       - run: test -s tools/seal.pem

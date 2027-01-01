@@ -42,6 +42,8 @@ final class Browser {
     /// decides; nil where the look's own colours hold.
     var above: ColorScheme? {
         guard bare || Wish.on(Wish.roof, true), !overview else { return nil }
+        // One plain row lies over both.
+        if Panes.plain, !bare, panes?.split == true { return nil }
         let up = upper.filter { !$0.empty }
         return (up.first { $0.id == current } ?? up.first)?.roof.map { $0.bright ? .light : .dark }
     }
@@ -63,7 +65,67 @@ final class Browser {
 
     var overview = false
     var typing = false
-    var bare = false { didSet { if !Self.posing { UserDefaults.standard.set(bare, forKey: Wish.bare) } } }
+    var bare: Bool {
+        get { Look.shared.skin == .plain ? away && !start : put }
+        set { if Look.shared.skin == .plain { hide(newValue) } else { put = newValue } }
+    }
+    private var put = false { didSet { if !Self.posing { UserDefaults.standard.set(put, forKey: Wish.bare) } } }
+
+    // MARK: The plain look
+
+    /// Its rows are put away. The first page always has them.
+    private(set) var away = UserDefaults.standard.bool(forKey: Wish.away)
+    var start: Bool { panes?.split != true && tab?.empty != false }
+    /// For a moment after that: the page doesn't move with them.
+    @ObservationIgnored private var turned = Date.distantPast
+    var turning: Bool { turned > .now - 0.7 }
+    private func hide(_ on: Bool) {
+        guard on != away else { return }
+        turned = .now
+        away = on
+        if !Self.posing { UserDefaults.standard.set(on, forKey: Wish.away) }
+    }
+    /// All tabs in one row, whatever folder they are in; those that share a screen together.
+    var line: [[Tab]] {
+        var done: Set<UUID> = [], out: [[Tab]] = []
+        for t in tabs where !done.contains(t.id) {
+            let mine = those(band(t.id)?.all ?? [t.id])
+            done.formUnion(mine.map(\.id))
+            out.append(mine)
+        }
+        return out
+    }
+    /// The page in use gets the whole screen; the others are tabs of their own again.
+    func unsplit() {
+        guard let p = panes, p.split, let t = tab else { return }
+        for o in seen where o !== t { Task { await o.snap() } }
+        withAnimation(.spring(duration: 0.35, bounce: 0.1)) { panes = Panes(t.id); kept.drop(p.all) }
+        keepSoon()
+    }
+    /// An empty tab, the one that is there already if there is one.
+    func fresh(secret: Bool) {
+        if let t = tabs.first(where: { $0.empty && $0.secret == secret && !$0.pinned && band($0.id) == nil }) { show(t) } else { open(nil, secret: secret) }
+    }
+    /// Another place in the row; off the screen it shared with others, if it did.
+    func set(_ id: UUID, before other: UUID?) {
+        guard let t = tabs.first(where: { $0.id == id }), other != id else { return }
+        if band(id) != nil { if panes?.has(id) == true { leave(t) } else { kept.drop([id]) } }
+        guard let a = tabs.firstIndex(where: { $0 === t }) else { return }
+        withAnimation(.spring(duration: 0.3, bounce: 0.15)) {
+            tabs.remove(at: a)
+            let pins = tabs.filter(\.pinned).count, b = other.flatMap { o in tabs.firstIndex { $0.id == o } } ?? tabs.count
+            tabs.insert(t, at: t.pinned ? min(b, pins) : max(b, pins))
+        }
+        keepSoon()
+    }
+    /// From one of the other looks to the plain one, or back.
+    func reshape() {
+        overview = false
+        if Bed.shared.on { Bed.shared.toggle() }
+        if Memo.shared.open { Memo.shared.show(false) }
+        for t in tabs { t.follow(); if Panes.plain, t.rapid != nil { t.tapping(false) } }
+        beat += 1
+    }
     var signer = false
     /// On an iPhone: the row below is small while a page is read downwards.
     var slim = false
@@ -77,6 +139,13 @@ final class Browser {
     @ObservationIgnored var spots: [UUID: CGRect] = [:]
     @ObservationIgnored var rail = CGRect.zero
     @ObservationIgnored var row = CGRect.zero
+    /// Where tabs stand beside each other in an iPhone's bar, and in the plain look everywhere; and whether there are more than fit.
+    @ObservationIgnored var strand = CGRect.zero
+    @ObservationIgnored var flowing = false
+    /// What is open over the page in the plain look, for the tests to read.
+    @ObservationIgnored var opened = "-"
+    /// An iPhone held sideways.
+    var lying = false
     private(set) var question: Question?
     let loads = Loads()
     /// Closed tabs, to bring back.
@@ -99,6 +168,8 @@ final class Browser {
     }
 
     private init() {
+        // Before anything asks for a wish: the plain look has its own.
+        _ = Look.shared
         #if targetEnvironment(simulator)
         if Bench.on || Demo.on { tabs = [Tab(self)]; current = tabs[0].id; panes = Panes(tabs[0].id); return }
         #endif
@@ -116,7 +187,7 @@ final class Browser {
         if let current, panes?.has(current) != true { panes = Panes(current) }
         if tabs.isEmpty { open(nil) }
         // A page to look at without the bar; an empty one is of no use without it.
-        bare = Wish.on(Wish.bare, false) && tab?.empty == false
+        put = UserDefaults.standard.bool(forKey: Wish.bare) && tab?.empty == false
         NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in
             MainActor.assumeIsolated { Browser.shared.rest(1) }
         }
@@ -319,6 +390,7 @@ final class Browser {
         // A folder goes among the tabs only, not beside a page.
         if case .folder? = carried { return nil }
         guard case .tab(let id)? = carried else { return carrier }
+        if Panes.plain { return id }
         return panes?.all == [id] ? carrier : id
     }
 
