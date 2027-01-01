@@ -23,10 +23,13 @@
     const along = (a, b, d, i) => {
         const WIN = 16, GAP = 24, same = k => { const j = k + d; return k < 0 || j < 0 || k >= a.length || j >= b.length || !a[k] || !b[j] ? -1 : off(a[k], b[j]); };
         const go = way => {
-            let good = i, sum = 0, all = [], k = i, open = false;
+            let good = i, sum = 0, all = [], k = i, open = false, hole = 0;
             for (; ; k += way) {
                 const s = same(k);
-                if (s < 0) { open = k > 16 && k + d > 16 && k < a.length - 32 && k + d < b.length - 32; break; }
+                // Where somebody jumped about, half a second here and there isn't known.
+                if (s < 0 && ++hole <= 8 && k >= 0 && k + d >= 0 && k < a.length && k + d < b.length) continue;
+                if (s < 0) { k -= way * (hole - 1); open = k > 16 && k + d > 16 && k < a.length - 32 && k + d < b.length - 32; break; }
+                hole = 0;
                 all.push(s); sum += s;
                 if (all.length > WIN) sum -= all[all.length - 1 - WIN];
                 if (all.length >= WIN && sum / WIN < 11.2) good = k; else if (Math.abs(k - good) > GAP) break;
@@ -38,7 +41,7 @@
         };
         const l = go(-1), r = go(1);
         let sum = 0, n = 0, blocks = 0, fine = 0;
-        for (let k = l.end; k + 8 <= r.end + 1; k += 8) { let s = 0; for (let q = 0; q < 8; q++) s += same(k + q); sum += s; n += 8; blocks++; if (s / 8 < 11.5) fine++; }
+        for (let k = l.end; k + 8 <= r.end + 1; k += 8) { let s = 0; let m = 0; for (let q = 0; q < 8; q++) { const x = same(k + q); if (x >= 0) { s += x; m++; } } if (!m) continue; sum += s; n += m; blocks++; if (s / m < 11.5) fine++; }
         return { from: l.end, to: r.end + 1, open: l.open || r.open, error: n ? sum / n / 32 : 1, share: blocks ? fine / blocks : 0 };
     };
     // The stretches that two films have in common and that are as long as a song at the beginning or the end of an episode.
@@ -58,12 +61,13 @@
         let at = performance.now();
         for (let d = b0 - a1 + LOW * FPS; d < b1 - a0 - LOW * FPS; d++) {
             const from = Math.max(a0, b0 - d), to = Math.min(a1, b1 - d);
-            let sum = 0, n = 0, until = 0;
+            let sum = 0, n = 0, until = 0, gone = 0;
             const line = [];
             for (let i = from; i < to; i += EVERY) {
                 if (i < until) continue;
                 const x = a[i], y = b[i + d];
-                if (!x || !y) { line.length = 0; sum = n = 0; continue; }
+                if (!x || !y) { if (++gone > 3) { line.length = 0; sum = n = 0; } continue; }
+                gone = 0;
                 const s = off(x, y);
                 line.push(s); sum += s; n++;
                 if (n > W) { sum -= line[n - 1 - W]; }
@@ -76,7 +80,7 @@
                     if (!r.open && s1 >= LOW && s1 <= HIGH && r.error < 0.27 && r.share > 0.85 && sharp(a, b, d, r)) found.push({ ...r, d });
                 }
             }
-            if (performance.now() - at > 10) { await rest(8); at = performance.now(); }
+            if (performance.now() - at > 6) { await rest(youtube ? 30 : 14); at = performance.now(); }
         }
         // The same song fits on several lines nearly as well: the best of those that lie over each other.
         found.sort((x, y) => x.error - y.error);
@@ -86,9 +90,9 @@
     const within = (song, a, from, to) => {
         const P = 8, L = 40;
         for (let p = Math.max(0, from); p + P + L <= to; p++) {
-            let s = 0, k = 0;
-            for (; k < L; k++) { const x = a[p + P + k]; if (!x) break; s += off(x, song[P + k]); if (k === 11 && s > 130) break; }
-            if (k < L || s / L > 8.6) continue;
+            let s = 0, k = 0, n = 0;
+            for (; k < L; k++) { const x = a[p + P + k]; if (x) { s += off(x, song[P + k]); n++; } else if (k - n >= 8) break; if (k === 11 && s > 130) break; }
+            if (k < L || s / n > 8.6) continue;
             const r = along(a, song, -p, p + P + (L >> 1));
             if (r.to - r.from < 64 || r.error > 0.27) continue;
             const whole = r.to - r.from >= song.length * 0.9;
@@ -145,7 +149,7 @@
                 if (!f) break;
                 known ??= await ask();
                 if (!known || known.shut || f !== now || music()) break;
-                for (const x of known.films) if (x.mine) for (let i = 0; i < f.bits.length && i < x.bits.length; i++) if (!f.bits[i]) f.bits[i] = x.bits[i];
+                for (const x of known.films) if (x.mine) for (let i = 0; i < f.bits.length && i < x.bits.length; i++) if (!f.bits[i] && x.bits[i]) { f.bits[i] = x.bits[i]; f.count++; }
                 const sides = edges(f.bits);
                 // First the songs that are known already.
                 for (const [n, [from, to]] of sides.entries()) for (const s of known.songs) {
@@ -158,14 +162,17 @@
                     f.parts.push({ kind, from: hit.from / FPS + 0.1, to: hit.to / FPS + 0.1 });
                 }
                 // Then what this film has in common with others.
-                const fresh = f.count - f.done >= 15 * FPS || !f.done;
+                const fresh = f.count >= LOW * FPS && (f.count - f.done >= (youtube ? 60 : 20) * FPS || !f.done);
                 if (fresh && f.parts.length < 2) {
                     f.done = f.count;
-                    for (const other of known.films) if (!other.mine) {
+                    // Only the end of the film that there is more of than last time, and only if a song would fit into it.
+                    const have = sides.map(([from, to]) => { let n = 0; for (let i = from; i < to; i++) if (f.bits[i]) n++; return n; }), more = have.map((n, i) => n >= LOW * FPS && n !== f.have?.[i]);
+                    f.have = have;
+                    for (const other of known.films.filter(x => !x.mine).slice(youtube ? -4 : -8)) {
                         const theirs = edges(other.bits);
                         for (const [n, mine] of sides.entries()) {
                             const kind = n ? 'ed' : 'op';
-                            if (f.parts.some(p => p.kind === kind) || f.made?.[kind]) continue;
+                            if (!more[n] || f.parts.some(p => p.kind === kind) || f.made?.[kind]) continue;
                             const all = (await common(f.bits, other.bits, mine, theirs[n])).filter(r => fits((r.to - r.from) / FPS));
                             if (f !== now) break;
                             // Several that are alike: the same music again and again is no opening.
@@ -295,5 +302,5 @@ button:active{background:rgba(70,70,78,.9)}button[hidden]{display:none}.x{paddin
         for (const a of all) { const s = tell(a); if (s > most) { most = s; best = a; } }
         return best ? best.href.split('#')[0] : null;
     };
-    globalThis.tsugiSkip = { next, number, along, common, within, state: () => ({ now: now && { long: now.long, count: now.count, parts: now.parts }, marked, mode: ui?.mode ?? '' }), again() { known = null; if (now) now.done = 0; compare(); }, set(o) { Object.assign(conf, o); } };
+    globalThis.tsugiSkip = { next, number, along, common, within, state: () => ({ now: now && { long: now.long, count: now.count, parts: now.parts }, marked, mode: ui?.mode ?? '' }), again() { known = null; if (now) { now.done = 0; now.have = null; } compare(); }, set(o) { Object.assign(conf, o); } };
 })();

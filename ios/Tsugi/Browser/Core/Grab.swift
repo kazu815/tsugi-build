@@ -97,15 +97,32 @@ final class Rest: UILongPressGestureRecognizer, UIGestureRecognizerDelegate {
         let p = location(in: nil)
         switch state {
         case .began:
-            guard let l = load else { isEnabled = false; isEnabled = true; return }
-            Grab.shared.began(l, p)
-            // WebKit's own menu for a picture, where the code in it is meant.
-            if let page { quiet(page) }
-        case .changed: Grab.shared.moved(p)
-        case .ended: Grab.shared.ended(true)
-        case .cancelled, .failed: Grab.shared.ended(false)
+            from = p
+            if let l = load { lift(l, p) } else if let code = page?.tab?.grip?.code {
+                // The picture is still being looked through. Meanwhile the finger stays where it is.
+                waiting = Task { [weak self] in
+                    let said = await code.value
+                    guard let self, !Task.isCancelled, self.state == .began || self.state == .changed else { return }
+                    guard let said, let page = self.page, let tab = page.tab, !tab.hovering else { return self.give() }
+                    guard let url = Codes.link(said) else { Browser.shared.read = said; self.quiet(page); return self.give() }
+                    self.lift(Grab.Load(url: url, words: "", secret: tab.secret), self.location(in: nil))
+                }
+            } else { give() }
+        case .changed:
+            if Grab.shared.load == nil { if hypot(p.x - from.x, p.y - from.y) > 14 { give() } } else { Grab.shared.moved(p) }
+        case .ended: waiting?.cancel(); Grab.shared.ended(true)
+        case .cancelled, .failed: waiting?.cancel(); Grab.shared.ended(false)
         default: break
         }
+    }
+    private var from = CGPoint.zero
+    private var waiting: Task<Void, Never>?
+    /// Gives the finger back.
+    private func give() { waiting?.cancel(); isEnabled = false; isEnabled = true }
+    private func lift(_ l: Grab.Load, _ p: CGPoint) {
+        Grab.shared.began(l, p)
+        // WebKit's own menu for a picture, where the code in it is meant.
+        if let page { quiet(page) }
     }
     private func quiet(_ v: UIView) {
         for i in v.interactions { (i as? UIContextMenuInteraction)?.dismissMenu() }
@@ -121,7 +138,7 @@ final class Rest: UILongPressGestureRecognizer, UIGestureRecognizerDelegate {
         guard Wish.on(Wish.hover, true), Grab.shared.load == nil, let tab = page?.tab else { return false }
         // A code that holds something else is shown as it is.
         if load == nil, let said = tab.grip?.said, tab.grip!.at > .now - 1.6, tab.grip?.url == nil { Browser.shared.read = said; return false }
-        return load != nil
+        return load != nil || tab.grip.map { $0.code != nil && $0.said == nil && $0.at > .now - 1.6 } == true && !tab.hovering && tab.rapid == nil
     }
 }
 

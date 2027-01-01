@@ -16,6 +16,7 @@ final class HandsTests: XCTestCase {
     }
     private func shot(_ name: String) { try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/tsugi-shots/hands-\(name).png")) }
     private func any(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
+    private func named(_ app: XCUIApplication, _ start: String) -> XCUIElement { let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch; _ = b.waitForExistence(timeout: 8); return b }
     private var lines: [[String]] { ((try? String(contentsOfFile: Self.file, encoding: .utf8)) ?? "").split(separator: "\n").map { $0.split(separator: " ").map(String.init) } }
     private func now(_ k: String, _ n: Int = 1) -> String { lines.last.flatMap { l in l.firstIndex(of: k).flatMap { l.indices.contains($0 + n) ? l[$0 + n] : nil } } ?? "" }
     private func wait(_ k: String, _ v: String, _ s: Double = 30) -> Bool { let end = Date.now + s; while Date.now < end { if now(k) == v { return true }; usleep(200_000) }; print("note", k, "is", now(k), "not", v); return false }
@@ -51,7 +52,7 @@ final class HandsTests: XCTestCase {
         XCTAssert(soft.waitForExistence(timeout: 30)); sleep(4)
         let p = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 120, dy: soft.frame.maxY + 170))
         shot("code")
-        p.press(forDuration: 1.3); XCTAssert(wait("hover", "/head", 20), "a code floats"); sleep(1)
+        p.press(forDuration: 3); XCTAssert(wait("hover", "/head", 20), "a code floats"); sleep(1)
         any(app, "hovershut").tap(); XCTAssert(wait("hover", "-", 10))
         p.doubleTap(); XCTAssert(wait("tabs", "2", 15), "two taps on a code")
     }
@@ -83,16 +84,16 @@ final class HandsTests: XCTestCase {
     func test5Sound() {
         let app = start("http://127.0.0.1:8099/hum"); XCTAssert(wait("at", "/hum", 150)); sleep(3)
         point(app, app.webViews.firstMatch.frame, 0.3, 0.3).tap(); XCTAssert(wait("noisy", "1", 10), "it is heard that it sounds")
-        any(app, "menu").tap(); XCTAssert(any(app, "tabloud").waitForExistence(timeout: 8)); sleep(1)
-        any(app, "tabloud").adjust(toNormalizedSliderPosition: 0.3); sleep(1); shot("loud")
-        app.buttons["QRコード"].firstMatch.tap(); XCTAssert(any(app, "scanphoto").waitForExistence(timeout: 15)); sleep(2); shot("scan"); any(app, "scanshut").tap()
+        print("note sound", now("noisy")); shot("hum"); any(app, "menu").tap(); sleep(4); shot("hum-menu"); let loud = app.sliders["このタブの音量"].firstMatch; XCTAssert(loud.waitForExistence(timeout: 8)); sleep(1)
+        loud.adjust(toNormalizedSliderPosition: 0.3); sleep(1); shot("loud")
+        named(app, "QRコード").tap(); XCTAssert(any(app, "scanphoto").waitForExistence(timeout: 15)); sleep(2); shot("scan"); any(app, "scanshut").tap()
     }
 
     /// Two pages beside each other, kept and opened again with one tap.
     func test8Set() {
         let app = start("http://127.0.0.1:8099/stone"); XCTAssert(wait("at", "/stone", 150)); sleep(3)
-        any(app, "menu").tap(); app.buttons["画面を分ける"].firstMatch.tap(); XCTAssert(wait("panes", "2", 15)); sleep(5)
-        any(app, "menu").tap(); let keep = app.buttons["いまの並びを保存"].firstMatch; XCTAssert(keep.waitForExistence(timeout: 8)); keep.tap(); sleep(2)
+        any(app, "menu").tap(); named(app, "画面を分ける").tap(); XCTAssert(wait("panes", "2", 15)); sleep(5)
+        any(app, "menu").tap(); let keep = named(app, "いまの並びを保存"); XCTAssert(keep.waitForExistence(timeout: 8)); keep.tap(); sleep(2)
         any(app, "plus").tap(); XCTAssert(wait("panes", "1", 10)); sleep(3); shot("sets")
         let set = any(app, "set"); XCTAssert(set.waitForExistence(timeout: 8)); set.tap()
         XCTAssert(wait("panes", "2", 15), "together again"); print("note sets", now("tabs")); sleep(2); shot("set-open")
@@ -111,7 +112,7 @@ final class HandsTests: XCTestCase {
 
     /// Real pages, only in numbers: how YouTube hands over its sound, and what SponsorBlock says of a film.
     func testAReal() {
-        _ = start("https://www.youtube.com/watch?v=dQw4w9WgXcQ"); sleep(40)
+        _ = start("https://www.youtube.com/watch?v=HeQX2HjkcNo"); sleep(50)
         print("note real", now("heard"), now("heard", 2), now("heard", 3), "parts", now("parts"), "marks", now("marks"))
         _ = start("https://hlsjs.video-dev.org/demo/"); sleep(45)
         print("note hls", now("heard"), now("heard", 2), now("heard", 3))

@@ -106,6 +106,8 @@ final class Songs {
     private let net: NWPathMonitor = { let n = NWPathMonitor(); n.start(queue: .global(qos: .utility)); return n }()
     private var visited: Set<String> = []
     private var busy = false
+    /// How far that is, for the tests to read.
+    private(set) var stage = "-"
 
     /// Nobody has heard two episodes yet: the beginning and the end of the next one and of this one are fetched in
     /// pages of their own, that are neither seen nor heard, know none of the person's logins and keep nothing.
@@ -116,14 +118,19 @@ final class Songs {
         let me = Self.film(url), s = shelf(Self.hash(ShieldCore.site(url) + " "))
         guard !s.shut, !visited.contains(me), Self.series(tab.title).map(s.series.contains) != true else { return }
         busy = true
+        stage = "asked"
         Task {
             defer { busy = false }
             guard let to = (try? await web.callAsyncJavaScript("return globalThis.tsugiSkip?.next() ?? null", arguments: [:], in: nil, contentWorld: .tsugi)) as? String, let next = URL(string: to), next.host() == url.host(), next.scheme?.hasPrefix("http") == true else { return }
             visited.insert(me)
+            stage = "next"
             for page in [next, url] {
                 // Gone on, closed, or Tsugi isn't on the screen: then it is left.
-                guard tab.web === web, web.url == url, UIApplication.shared.applicationState == .active, await listen(page, window) else { return }
+                guard tab.web === web, web.url == url, UIApplication.shared.applicationState == .active else { return stage = "left" }
+                let good = await listen(page, window)
+                stage += good ? "+" : "!"
                 await tab.songsAgain()
+                guard good else { return }
             }
         }
     }
@@ -138,7 +145,7 @@ final class Songs {
         window.insertSubview(place, at: 0)
         defer { view.removeFromSuperview(); place.removeFromSuperview(); t.drop() }
         t.load(page)
-        for _ in 0..<160 where s.done == nil && t.trouble == nil && t.web != nil {
+        for _ in 0..<400 where s.done == nil && t.trouble == nil && t.web != nil {
             try? await Task.sleep(for: .milliseconds(500))
             if UIApplication.shared.applicationState == .background { return false }
         }

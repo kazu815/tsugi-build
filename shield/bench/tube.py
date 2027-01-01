@@ -59,7 +59,7 @@ if part in ("", "1"):
     ok("ボタンの場所", where["一時停止"] == [0.5, 0.5] and where["前の動画"][0] < 0.45 and where["次の動画"][0] > 0.55 and where["小さくする"][0] < 0.1 and where["小さくする"][1] < 0.12 and where["設定"][0] > 0.9 and where["設定"][1] < 0.12 and where["全画面"][0] > 0.9 and where["全画面"][1] > 0.85)
     t.js("hit('字幕');hit('設定');0", WORLD); spin(0.3); ok("YouTubeのボタンを代わりに押す", t.js("log.filter(x=>x!=='go'&&x!=='film').join()") == "subtitles,settings", t.js("log"))
     shot(t, "4-menu"); t.js("tap(300,250);0", WORLD); spin(0.2); ok("設定の外を押すと閉じる", t.js("log.filter(x=>x==='settings').length") == 2)
-    t.js("hit('一時停止');0", WORLD); spin(0.3); ok("止める", t.js("v.paused") is True); t.js("hit('再生');0", WORLD); spin(0.4); ok("続ける", t.js("v.paused") is False)
+    spin(0.7); t.js("hit('一時停止');0", WORLD); spin(0.3); ok("止める", t.js("v.paused") is True); t.js("hit('再生');0", WORLD); spin(0.4); ok("続ける", t.js("v.paused") is False)
     # YouTube's player listens to every kind of touch by itself; only the button in the middle may stop the film.
     t.js("""globalThis.quiet=new AbortController();for(const n of ['touchend','pointerup','mouseup','click'])for(const at of [movie_player,document])at.addEventListener(n,()=>{log.push('heard '+n);v.paused?v.play():v.pause()},{signal:quiet.signal});0""")
     t.js("""globalThis.finger=(x,y)=>{const mouse=n=>{let q=document.elementFromPoint(x,y);while(q?.shadowRoot){const i=q.shadowRoot.elementFromPoint(x,y);if(!i||i===q)break;q=i}
