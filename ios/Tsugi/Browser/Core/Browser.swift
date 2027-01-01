@@ -42,8 +42,8 @@ final class Browser {
     /// decides; nil where the look's own colours hold.
     var above: ColorScheme? {
         guard bare || Wish.on(Wish.roof, true), !overview else { return nil }
-        // One plain row lies over both.
-        if Panes.plain, !bare, panes?.split == true { return nil }
+        // One plain row lies over both. On an iPhone it is below, and the clock on the page.
+        if Panes.plain, !Phone.on, !bare, panes?.split == true { return nil }
         let up = upper.filter { !$0.empty }
         return (up.first { $0.id == current } ?? up.first)?.roof.map { $0.bright ? .light : .dark }
     }

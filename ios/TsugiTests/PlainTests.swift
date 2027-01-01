@@ -84,8 +84,9 @@ class PlainBase: XCTestCase {
         XCTAssertEqual(now("panes"), "\(n)"); let one = tabs(app)[0].frame
         point(app, one).press(forDuration: 0.03, thenDragTo: point(app, all, 0.5, phone ? 0.55 : 0.4), withVelocity: 500, thenHoldForDuration: 0.2); sleep(1)
         print("note swapped", now("panes"))
-        point(app, tabs(app)[0].frame).press(forDuration: 0.03, thenDragTo: point(app, CGRect(x: one.midX + 20, y: one.midY + (phone ? -28 : 28), width: 1, height: 1)), withVelocity: 200, thenHoldForDuration: 0.1)
-        sleep(1); print("note out", now("panes"), row); shot("out")
+        let group = any(app, "plaingroup").frame
+        point(app, tabs(app)[0].frame).press(forDuration: 0.6, thenDragTo: point(app, CGRect(x: group.maxX + 60, y: one.midY, width: 1, height: 1)), withVelocity: 200, thenHoldForDuration: 0.3)
+        sleep(1); print("note out", now("panes"), row); shot("out"); XCTAssertEqual(now("panes"), "\(n - 1)", "out of the group")
         if now("panes") == "1" { pull(app, tabs(app)[1], phone ? point(app, all, 0.5, 0.2) : point(app, all, 0.92, 0.5)); XCTAssert(wait("panes", "2")) }
         any(app, "plainend").tap(); XCTAssert(wait("panes", "1")); XCTAssertEqual(now("tabs"), "4", "all of them are still there"); sleep(1); shot("end")
     }
