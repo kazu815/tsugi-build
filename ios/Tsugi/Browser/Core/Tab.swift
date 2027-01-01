@@ -220,7 +220,9 @@ final class Tab: NSObject, Identifiable {
     /// The same place as `touch`, in the view that holds the page.
     @ObservationIgnored var spot = CGPoint.zero
     /// The first of two taps on a link: where the page was then.
-    @ObservationIgnored private var tapped: (url: URL, page: URL?, at: Date)?
+    @ObservationIgnored private var tapped: (url: URL, page: URL?, at: Date, spot: CGPoint)?
+    /// When two taps were last answered: the page and the screen both tell of them.
+    @ObservationIgnored private var answered: (url: URL?, at: Date) = (nil, .distantPast)
     func landed(_ p: CGPoint) { (spot, grip) = (p, nil) }
 
     // MARK: The page's view
@@ -278,6 +280,7 @@ final class Tab: NSObject, Identifiable {
         web.tab = self
         web.addGestureRecognizer(FilmPull(web))
         web.addGestureRecognizer(Rest(web))
+        web.addGestureRecognizer(Twice(web))
         let ask = Selector(("_setInputDelegate:"))
         if web.responds(to: ask) { web.perform(ask, with: typist) }
         dress(web)
@@ -576,7 +579,7 @@ final class Tab: NSObject, Identifiable {
             if url == nil, let p = (m["pic"] as? [NSNumber])?.map(\.doubleValue), p.count == 4, p.allSatisfy(\.isFinite), p[2] >= 40, p[3] >= 40 { g.picture = CGRect(x: p[0], y: p[1], width: p[2], height: p[3]) }
             guard g.url != nil || g.picture != nil else { return true }
             grip = g
-            if let url { if tapped.map({ $0.url == url && $0.at > .now - 0.7 }) != true { tapped = (url, web?.url, .now) } } else { readCode() }
+            if let url { if tapped.map({ $0.url == url && $0.at > .now - 0.7 }) != true { tapped = (url, web?.url, .now, spot) } } else { readCode() }
             return true
         }
         guard t == "touch" || t == "page" else { return false }
@@ -649,7 +652,8 @@ final class Tab: NSObject, Identifiable {
             Diary.shared.note(.talk, n("n"), "\(n("late"))秒、出し方\(n("way") + 1)" + (m["again"] as? Bool == true ? "、頼み直した" : ""))
         case "twice":
             guard Wish.on(Wish.twice, true), web?.window != nil else { return nil }
-            twice((m["href"] as? String).flatMap(URL.init(string:)))
+            let to = (m["href"] as? String).flatMap(URL.init(string:))
+            if to == nil || to != answered.url || answered.at < .now - 3 { twice(to) }
         case "sound":
             sounds = m["on"] as? Bool == true
             browser.conduct()
@@ -724,9 +728,16 @@ final class Tab: NSObject, Identifiable {
 
     // MARK: Links and pictures under a finger
 
+    /// The screen has seen two taps, whether or not the page had time to.
+    func doubled(_ p: CGPoint) {
+        guard Wish.on(Wish.twice, true), !hovering, rapid == nil, let t = tapped, t.at > .now - 2, hypot(t.spot.x - p.x, t.spot.y - p.y) < 34, t.url != answered.url || answered.at < .now - 1 else { return }
+        twice(t.url)
+    }
+
     /// Two taps: the page stays, and the link opens in a tab behind it. Where the first of the two
     /// has already set the page off, that is taken back.
     private func twice(_ url: URL?) {
+        answered = (url, .now)
         guard let url else {
             guard let code = grip?.code else { return }
             Task {
