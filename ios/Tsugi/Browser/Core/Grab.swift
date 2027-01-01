@@ -98,38 +98,48 @@ final class Rest: UILongPressGestureRecognizer, UIGestureRecognizerDelegate {
         switch state {
         case .began:
             from = p
-            if let l = load { lift(l, p) } else if let code = page?.tab?.grip?.code {
-                // The picture is still being looked through. Meanwhile the finger stays where it is.
-                waiting = Task { [weak self] in
-                    let said = await code.value
-                    guard let self, !Task.isCancelled, self.state == .began || self.state == .changed else { return }
-                    guard let said, let page = self.page, let tab = page.tab, !tab.hovering else { return self.give() }
-                    guard let url = Codes.link(said) else { Browser.shared.read = said; self.quiet(page); return self.give() }
-                    self.lift(Grab.Load(url: url, words: "", secret: tab.secret), self.location(in: nil))
-                }
-            } else { give() }
+            up = false
+            waiting?.cancel()
+            if let l = load { lift(l, p); return }
+            // The page is busy and hasn't said yet what the finger is on, or the picture is still being
+            // looked through. Meanwhile the finger stays where it is.
+            waiting = Task { [weak self] in
+                for _ in 0..<60 where self?.page?.tab?.grip == nil { try? await Task.sleep(for: .milliseconds(50)) }
+                let said = await self?.page?.tab?.grip?.code?.value
+                guard let self, !Task.isCancelled, self.up || self.state == .began || self.state == .changed else { return }
+                guard let page = self.page, let tab = page.tab, !tab.hovering, let g = tab.grip else { return self.give() }
+                // Up again before the page had said anything: that was a long press all the same.
+                if self.up { if let url = g.url ?? said.flatMap(Codes.link) { Browser.shared.float(url, secret: tab.secret) }; return }
+                if let url = g.url ?? said.flatMap(Codes.link) { return self.lift(Grab.Load(url: url, words: g.words, secret: tab.secret), self.location(in: nil)) }
+                if let said { Browser.shared.read = said; self.quiet(page) }
+                self.give()
+            }
         case .changed:
             if Grab.shared.load == nil { if hypot(p.x - from.x, p.y - from.y) > 14 { give() } } else { Grab.shared.moved(p) }
-        case .ended: waiting?.cancel(); Grab.shared.ended(true)
-        case .cancelled, .failed: waiting?.cancel(); Grab.shared.ended(false)
+        case .ended:
+            if Grab.shared.load == nil { up = true; return }
+            page?.scrollView.isScrollEnabled = true
+            Grab.shared.ended(true)
+        case .cancelled, .failed: waiting?.cancel(); page?.scrollView.isScrollEnabled = true; Grab.shared.ended(false)
         default: break
         }
     }
     private var from = CGPoint.zero
+    private var up = false
     private var waiting: Task<Void, Never>?
     /// Gives the finger back.
     private func give() { waiting?.cancel(); isEnabled = false; isEnabled = true }
     private func lift(_ l: Grab.Load, _ p: CGPoint) {
         Grab.shared.began(l, p)
-        // WebKit's own menu for a picture, where the code in it is meant.
-        if let page { quiet(page) }
+        // WebKit's own menu for a picture, where the code in it is meant. And the page stands still.
+        if let page { quiet(page); page.scrollView.isScrollEnabled = false }
     }
     private func quiet(_ v: UIView) {
         for i in v.interactions { (i as? UIContextMenuInteraction)?.dismissMenu() }
         v.subviews.forEach(quiet)
     }
     /// WebKit has a dozen of its own on the same finger. Only what moves the page has to yield.
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { !(other is UIPanGestureRecognizer) }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { !(other is UIPanGestureRecognizer) || Grab.shared.load == nil }
     private var load: Grab.Load? {
         guard let tab = page?.tab, !tab.hovering, let g = tab.grip, g.at > .now - 1.6, tab.rapid == nil, let url = g.url ?? g.said.flatMap(Codes.link) else { return nil }
         return Grab.Load(url: url, words: g.words, secret: tab.secret)
@@ -138,7 +148,8 @@ final class Rest: UILongPressGestureRecognizer, UIGestureRecognizerDelegate {
         guard Wish.on(Wish.hover, true), Grab.shared.load == nil, let tab = page?.tab else { return false }
         // A code that holds something else is shown as it is.
         if load == nil, let said = tab.grip?.said, tab.grip!.at > .now - 1.6, tab.grip?.url == nil { Browser.shared.read = said; return false }
-        return load != nil || tab.grip.map { $0.code != nil && $0.said == nil && $0.at > .now - 1.6 } == true && !tab.hovering && tab.rapid == nil
+        guard !tab.hovering, tab.rapid == nil else { return false }
+        return load != nil || tab.grip.map { $0.code != nil && $0.said == nil } ?? true
     }
 }
 
