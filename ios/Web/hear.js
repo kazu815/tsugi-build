@@ -5,14 +5,16 @@
 // to Tsugi's own world by an event whose name the page doesn't know, and nothing of them goes elsewhere.
 (key => {
     'use strict';
-    const Source = window.MediaSource ?? window.ManagedMediaSource, Buffer = window.SourceBuffer, Off = window.OfflineAudioContext;
-    if (!key || !Source || !Buffer || !Off) return;
+    // On an iPhone only the managed ones have names. What they come from does the work there as well.
+    const holder = (C, what) => { for (let p = C?.prototype; p; p = Object.getPrototypeOf(p)) if (Object.hasOwn(p, what)) return p; return null; };
+    const sources = [...new Set([window.MediaSource, window.ManagedMediaSource].map(C => holder(C, 'addSourceBuffer')).filter(Boolean))];
+    const buffers = [...new Set([window.SourceBuffer, window.ManagedSourceBuffer].map(C => holder(C, 'appendBuffer')).filter(Boolean))], Off = window.OfflineAudioContext;
+    if (!key || !sources.length || !buffers.length || !Off) return;
     const { apply } = Reflect, send = EventTarget.prototype.dispatchEvent, Note = CustomEvent, doc = document, text = JSON.stringify, later = setTimeout.bind(window);
     const RATE = 11025, WIDE = 4096, STEP = RATE / 8, LEAST = 420, MOST = 7800;
-    const shift = Object.getOwnPropertyDescriptor(Buffer.prototype, 'timestampOffset').get;
-    const long = new Map(), tracks = new WeakMap();
-    for (const C of new Set([window.MediaSource, window.ManagedMediaSource])) if (C) { const d = Object.getOwnPropertyDescriptor(C.prototype, 'duration'); if (d) long.set(C, d.get); }
-    const lasts = s => { for (const g of long.values()) try { return apply(g, s, []); } catch { /* of the other kind */ } return NaN; };
+    const shift = Object.getOwnPropertyDescriptor(buffers[0], 'timestampOffset').get, tracks = new WeakMap();
+    const long = sources.map(p => Object.getOwnPropertyDescriptor(p, 'duration')?.get).filter(Boolean);
+    const lasts = s => { for (const g of long) try { return apply(g, s, []); } catch { /* of the other kind */ } return NaN; };
 
     // ---- From sound to prints ----
     const cos = new Float32Array(WIDE / 2), sin = new Float32Array(WIDE / 2), bell = new Float32Array(WIDE), turn = new Uint16Array(WIDE);
@@ -197,15 +199,14 @@
         }
         if (i < b.length) t.rest = b.slice(i);
     };
-    for (const C of new Set([window.MediaSource, window.ManagedMediaSource])) {
-        if (!C || !Object.hasOwn(C.prototype, 'addSourceBuffer')) continue;
-        C.prototype.addSourceBuffer = new Proxy(C.prototype.addSourceBuffer, { apply(f, self, args) {
+    for (const P of sources) {
+        P.addSourceBuffer = new Proxy(P.addSourceBuffer, { apply(f, self, args) {
             const made = apply(f, self, args), kind = String(args[0]);
             if (/^(audio|video)\/mp4/i.test(kind) && (/mp4a/i.test(kind) || /^audio/i.test(kind) && !/codecs/i.test(kind))) tracks.set(made, { source: self, rest: null, head: null, moof: null });
             return made;
         } });
     }
-    Buffer.prototype.appendBuffer = new Proxy(Buffer.prototype.appendBuffer, { apply(f, self, args) {
+    for (const P of buffers) P.appendBuffer = new Proxy(P.appendBuffer, { apply(f, self, args) {
         const t = tracks.get(self), d = args[0];
         if (t && !t.shut && d) try {
             const copy = d instanceof ArrayBuffer ? new Uint8Array(d.slice(0)) : ArrayBuffer.isView(d) ? new Uint8Array(d.buffer, d.byteOffset, d.byteLength).slice() : null, offset = apply(shift, self, []);

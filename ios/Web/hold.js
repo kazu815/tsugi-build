@@ -67,7 +67,8 @@
         down = { x: p.clientX, y: p.clientY, at: now, href: a?.href ?? null, pic: !!pic, second: near && (a ? a.href === first.href : pic && first.pic) };
         // The first one goes on waiting for what becomes of this finger.
         if (down.second && kept) clearTimeout(kept.timer); else if (kept) go();
-        if (a || pic) say({ t: 'grip', href: down.href, pic: pic ? [p.clientX - pic.left, p.clientY - pic.top, pic.width, pic.height] : null, words: a ? (a.innerText || a.getAttribute('aria-label') || a.title || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '' });
+        // Also that it is on nothing of the kind: the app would wait for that otherwise.
+        say({ t: 'grip', href: down.href, pic: pic ? [p.clientX - pic.left, p.clientY - pic.top, pic.width, pic.height] : null, words: a ? (a.innerText || a.getAttribute('aria-label') || a.title || '').replace(/\s+/g, ' ').trim().slice(0, 120) : '' });
     }, { capture: true, passive: true });
     addEventListener('touchmove', e => {
         const p = e.touches[0];

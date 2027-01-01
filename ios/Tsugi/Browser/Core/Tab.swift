@@ -223,7 +223,9 @@ final class Tab: NSObject, Identifiable {
     @ObservationIgnored private var tapped: (url: URL, page: URL?, at: Date, spot: CGPoint)?
     /// When two taps were last answered: the page and the screen both tell of them.
     @ObservationIgnored private var answered: (url: URL?, at: Date) = (nil, .distantPast)
-    func landed(_ p: CGPoint) { (spot, grip) = (p, nil) }
+    func landed(_ p: CGPoint) { (spot, grip) = (p, nil); fingers += 1 }
+    /// How many came down so far.
+    @ObservationIgnored private(set) var fingers = 0
 
     // MARK: The page's view
 
@@ -577,8 +579,8 @@ final class Tab: NSObject, Identifiable {
             let url = (m["href"] as? String).flatMap(URL.init(string:)).flatMap { $0.scheme?.hasPrefix("http") == true ? $0 : nil }
             var g = Grip(url: url, words: String((m["words"] as? String ?? "").prefix(120)))
             if url == nil, let p = (m["pic"] as? [NSNumber])?.map(\.doubleValue), p.count == 4, p.allSatisfy(\.isFinite), p[2] >= 40, p[3] >= 40 { g.picture = CGRect(x: p[0], y: p[1], width: p[2], height: p[3]) }
-            guard g.url != nil || g.picture != nil else { return true }
             grip = g
+            guard g.url != nil || g.picture != nil else { return true }
             if let url { if tapped.map({ $0.url == url && $0.at > .now - 0.7 }) != true { tapped = (url, web?.url, .now, spot) } } else { readCode() }
             return true
         }
