@@ -38,7 +38,7 @@ final class HandsTests: XCTestCase {
         point(app, soft).tap(); sleep(2); let n = now("film", 4); point(app, soft).doubleTap(); XCTAssert(wait("tabs", "3", 15)); XCTAssertEqual(now("film", 4), n, "a page that changes by itself doesn't")
         // Carried to the tabs.
         let goal = phone ? any(app, "tabs").frame : any(app, "plus").frame
-        point(app, f).press(forDuration: 0.75, thenDragTo: point(app, goal, 0.2), withVelocity: 500, thenHoldForDuration: 1.2)
+        point(app, f).press(forDuration: 3, thenDragTo: point(app, goal, 0.2), withVelocity: 300, thenHoldForDuration: 1.2)
         XCTAssert(wait("tabs", "4", 15), "carried"); XCTAssertEqual(now("at"), "/links")
         print("note grabbed", Set(lines.compactMap { l in l.firstIndex(of: "grab").map { l[$0 + 1] } }))
         // And what was asked for becomes a tab from the window.
@@ -85,8 +85,10 @@ final class HandsTests: XCTestCase {
     func test5Sound() { sound(phone: false) }
     func sound(phone: Bool) {
         let app = start("http://127.0.0.1:8099/hum", phone: phone); XCTAssert(wait("at", "/hum", 150)); sleep(3)
-        point(app, app.webViews.firstMatch.frame, 0.3, 0.3).tap(); XCTAssert(wait("noisy", "1", 10), "it is heard that it sounds")
-        print("note sound", now("noisy")); shot("hum"); any(app, "menu").tap(); sleep(4); shot("hum-menu"); let loud = app.sliders["このタブの音量"].firstMatch; XCTAssert(loud.waitForExistence(timeout: 8)); sleep(1)
+        point(app, app.webViews.firstMatch.frame, 0.3, 0.3).tap(); _ = wait("noisy", "1", 10)
+        // A machine without loudspeakers interrupts every sound; then there is nothing to be heard.
+        let mute = app.webViews.staticTexts.matching(NSPredicate(format: "label CONTAINS 'interrupted'")).firstMatch.exists; XCTAssert(mute || now("noisy") == "1", "it is heard that it sounds")
+        print("note sound", now("noisy"), mute ? "no loudspeaker" : ""); shot("hum"); any(app, "menu").tap(); sleep(4); shot("hum-menu"); let loud = app.sliders["このタブの音量"].firstMatch; XCTAssert(loud.waitForExistence(timeout: 8)); sleep(1)
         loud.adjust(toNormalizedSliderPosition: 0.3); sleep(1); shot("loud")
         named(app, "QRコード").tap(); XCTAssert(any(app, "scanphoto").waitForExistence(timeout: 15)); sleep(2); shot("scan"); any(app, "scanshut").tap()
     }

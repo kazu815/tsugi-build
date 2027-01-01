@@ -165,6 +165,12 @@ final class Twice: UITapGestureRecognizer, UIGestureRecognizerDelegate {
         delegate = self
         addTarget(self, action: #selector(two))
     }
+    /// On a link it is ours, and WebKit doesn't move the page or make it larger for it. Anywhere else it is WebKit's.
+    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        guard let tab = page?.tab else { return false }
+        return tab.linked || tab.grip.map { $0.at < .now - 2 || $0.url != nil || $0.said != nil } ?? true
+    }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { (other as? UITapGestureRecognizer)?.numberOfTapsRequired == 2 && !(other is Twice) && Wish.on(Wish.twice, true) && page?.tab?.hovering == false }
     @objc private func two() { if state == .ended, let tab = page?.tab, let stand = tab.stand { tab.doubled(location(in: stand)) } }
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
 }
