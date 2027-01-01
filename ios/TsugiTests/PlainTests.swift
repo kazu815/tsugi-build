@@ -15,7 +15,10 @@ class PlainBase: XCTestCase {
         XCTAssert(wait("at", "/" + (open.split(separator: "?").first.map(String.init) ?? ""), 280)); sleep(more.isEmpty ? 2 : 5)
         return app
     }
-    func shot(_ name: String) { try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/tsugi-shots/plain-\(name).png")) }
+    /// On the slow simulated iPad a picture can take minutes, and then the test ends with it.
+    func shot(_ name: String) { if only.map({ $0 != name }) ?? false { return }; try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/tsugi-shots/plain-\(name).png")) }
+    nonisolated(unsafe) static var chosen: String?
+    var only: String? { Self.chosen }
     func any(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
     var lines: [[String]] { ((try? String(contentsOfFile: Self.file, encoding: .utf8)) ?? "").split(separator: "\n").map { $0.split(separator: " ").map(String.init) } }
     func now(_ k: String, _ n: Int = 1) -> String { lines.last.flatMap { l in l.firstIndex(of: k).flatMap { l.indices.contains($0 + n) ? l[$0 + n] : nil } } ?? "" }
@@ -48,7 +51,7 @@ class PlainBase: XCTestCase {
         }
         for (key, sheet) in [("place", "address"), ("deck", "meter"), ("menu", "menu")] {
             let k = any(app, key); XCTAssert(k.waitForExistence(timeout: 12), key); k.tap(); XCTAssert(wait("sheet", sheet, 6), sheet)
-            let y = now("still"); sleep(2); XCTAssertEqual(now("sheet"), sheet, "stays open"); XCTAssertNotEqual(now("still"), y, "the page went on")
+            let y = now("still"); sleep(2); XCTAssertEqual(now("sheet"), sheet, "stays open"); XCTAssert(moved(y), "the page went on")
             shot((split ? "split-" : "") + sheet)
             // A finger on the page shuts it.
             point(app, all, phone ? 0.3 : 0.1, phone ? 0.2 : 0.42).tap(); XCTAssert(wait("sheet", "-", 6), "shut again")
@@ -61,6 +64,9 @@ class PlainBase: XCTestCase {
         let hide = any(app, "plainhide"); hide.tap(); XCTAssert(wait("away", "1", 6)); hide.tap(); XCTAssert(wait("away", "0", 6))
         tabs(app).last?.tap(); XCTAssert(wait("at", "/stone", 8), "a tab")
     }
+
+    /// A slow machine writes its line late, so it is given time.
+    func moved(_ y: String) -> Bool { for _ in 0..<12 { if now("still") != y { return true }; sleep(1) }; return false }
 
     func pull(_ app: XCUIApplication, _ tab: XCUIElement, _ to: XCUICoordinate, _ name: String = "") {
         let f = tab.frame
@@ -140,7 +146,7 @@ extension PlainBase {
 final class PlainTests: PlainBase {
     func test1Rows() { rows(false) }
     func test2Taps() { taps(false, split: false) }
-    func test3Split() { split(false) }
+    func test3Split() { Self.chosen = "four"; defer { Self.chosen = nil }; split(false) }
     func test4Menu() { menu(false) }
     func test5SplitTaps() { taps(false, split: true) }
 }
@@ -152,6 +158,8 @@ final class PlainPhoneTests: PlainBase {
     func test5SplitTaps() { taps(true, split: true) }
     func test6Old() { old("obsidian") }
     func test7Old() { old("liquid") }
+    func testLumen() { old("lumen") }
+    func testComb() { old("comb") }
     func test8Tempo() { tempo(true) }
     /// A real one, only its numbers: it counts 30 times a second.
     func test9Real() { tempo(true, "https://orteil.dashnet.org/cookieclicker/") }
