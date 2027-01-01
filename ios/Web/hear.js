@@ -88,7 +88,7 @@
     // One piece of sound as a stream that can be read by itself: each packet with its own short head.
     const packets = (b, moof, h) => {
         const out = [];
-        let begin = null, all = 0;
+        let begin = null;
         for (const traf of inside(b, moof, 'traf')) {
             const tf = inside(b, traf, 'tfhd')[0], td = inside(b, traf, 'tfdt')[0];
             if (!tf || u32(b, tf.in + 4) !== h.id) continue;
@@ -107,23 +107,27 @@
                     let s = size;
                     if (g & 256) p += 4; if (g & 512) { s = u32(b, p); p += 4; } if (g & 1024) p += 4; if (g & 2048) p += 4;
                     if (s <= 0 || s > 8000 || at + s > b.length) return null;
-                    out.push([at, s]); all += s + 7; at += s;
+                    out.push([at, s]); at += s;
                 }
                 after = at;
             }
         }
         if (begin === null || !out.length) return null;
-        const a = new Uint8Array(all);
-        let o = 0;
-        for (const [at, s] of out) {
-            const n = s + 7;
-            a[o] = 255; a[o + 1] = 241; a[o + 2] = h.profile << 6 | h.rate << 2 | h.many >> 2; a[o + 3] = (h.many & 3) << 6 | n >> 11; a[o + 4] = n >> 3; a[o + 5] = (n & 7) << 5 | 31; a[o + 6] = 252;
-            a.set(b.subarray(at, at + s), o + 7);
-            o += n;
-        }
-        return { bytes: a, at: begin / h.scale };
+        return { list: out.map(([at, n]) => b.slice(at, at + n)), at: begin / h.scale, head: h };
     };
 
+    const RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
+    const pack = (h, list) => {
+        const a = new Uint8Array(list.reduce((n, p) => n + p.length + 7, 0));
+        let o = 0;
+        for (const p of list) {
+            const n = p.length + 7;
+            a[o] = 255; a[o + 1] = 241; a[o + 2] = h.profile << 6 | h.rate << 2 | h.many >> 2; a[o + 3] = (h.many & 3) << 6 | n >> 11; a[o + 4] = n >> 3; a[o + 5] = (n & 7) << 5 | 31; a[o + 6] = 252;
+            a.set(p, o + 7);
+            o += n;
+        }
+        return a;
+    };
     // ---- One after the other, and never much at once ----
     const queue = [];
     let busy = false, numbers = 0;
@@ -131,19 +135,27 @@
         if (busy) return;
         busy = true;
         while (queue.length) {
-            const { film, bytes, at } = queue.shift();
-            try { await print(film, bytes, at); } catch { film.bad = (film.bad ?? 0) + 1; }
+            const { film, piece } = queue.shift();
+            try { await print(film, piece); } catch { film.bad = (film.bad ?? 0) + 1; }
             await new Promise(r => later(r, 30));
         }
         busy = false;
     };
-    const print = async (film, bytes, at) => {
+    // A decoder begins and ends a little beside the sound it is given, each system in its own way. So every
+    // piece is read with the last packets before it and without its own last ones: what lies between is whole,
+    // and one piece goes on exactly where the one before it ended.
+    const EDGE = 3;
+    const print = async (film, piece) => {
         ready();
-        const got = await new Off(1, 1, RATE).decodeAudioData(bytes.buffer), n = got.length;
-        const fits = film.rest && Math.abs(film.rest.end - at) < 0.06, old = fits ? film.rest.pcm : new Float32Array(0), pcm = new Float32Array(old.length + n);
+        const long = 1024 / RATES[piece.head.rate], was = film.tail, on = was && Math.abs(was.at + was.list.length * long - piece.at) < 0.06;
+        const list = on ? [...was.list, ...piece.list] : piece.list, lead = on ? was.lead : 0, from = on ? was.at : piece.at;
+        if (list.length < 4 * EDGE) { film.tail = { list, at: from, lead }; return; }
+        film.tail = { list: list.slice(-2 * EDGE), at: from + (list.length - 2 * EDGE) * long, lead: EDGE };
+        const got = await new Off(1, 1, RATE).decodeAudioData(pack(piece.head, list).buffer), begin = Math.round(lead * long * RATE), n = Math.min(got.length, Math.round((list.length - EDGE) * long * RATE)) - begin;
+        const at = from + lead * long, fits = on && film.rest, old = fits ? film.rest.pcm : new Float32Array(0), pcm = new Float32Array(old.length + n);
         pcm.set(old);
-        for (let c = 0; c < Math.min(2, got.numberOfChannels); c++) { const d = got.getChannelData(c); for (let i = 0; i < n; i++) pcm[old.length + i] += d[i]; }
-        const start = fits ? film.rest.end - old.length / RATE : at, bits = [];
+        for (let c = 0; c < Math.min(2, got.numberOfChannels); c++) { const d = got.getChannelData(c); for (let i = 0; i < n; i++) pcm[old.length + i] += d[begin + i]; }
+        const start = at - old.length / RATE, bits = [];
         let k = Math.max(0, Math.ceil(start * 8 - 0.001)), first = k + (fits ? 0 : 1), before = fits ? film.rest.bands : null, done = 0;
         for (; ; k++) {
             const i = Math.round((k / 8 - start) * RATE);
@@ -159,9 +171,9 @@
             done = i;
             if (bits.length % 24 === 23) await new Promise(r => later(r, 4));
         }
-        const from = Math.max(0, Math.round((k / 8 - start) * RATE));
-        film.rest = { pcm: pcm.slice(Math.min(from, pcm.length)), end: start + pcm.length / RATE, bands: before };
-        if (bits.length) apply(send, doc, [new Note(key + 'p', { detail: text({ film: film.n, long: film.long, from: first, bits }) })]);
+        const kept = Math.max(0, Math.round((k / 8 - start) * RATE));
+        film.rest = { pcm: pcm.slice(Math.min(kept, pcm.length)), bands: before };
+        if (bits.length) apply(send, doc, [new Note(key + 'p', { detail: text({ film: film.n, long: film.long, from: first, bits, odd: got.length - Math.round(list.length * long * RATE) }) })]);
     };
     const take = (t, chunk, offset) => {
         if (t.shut || queue.length > 400) return;
@@ -191,7 +203,8 @@
                 t.moof = null;
                 if (p && Number.isFinite(long)) {
                     if (!t.film || Math.abs(t.film.long - long) > 3) t.film = { n: ++numbers, long };
-                    queue.push({ film: t.film, bytes: p.bytes, at: p.at + offset });
+                    p.at += offset;
+                    queue.push({ film: t.film, piece: p });
                     next();
                 }
             }

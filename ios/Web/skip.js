@@ -120,6 +120,7 @@
         if (!(m.long > 0 && m.long < 8000) || !Array.isArray(m.bits) || m.bits.length > 4000 || !(m.from >= 0)) return;
         if (!now || now.n !== m.film || Math.abs(now.long - m.long) > 3 || now.at !== place()) begin(m.film, m.long);
         m.bits.forEach((b, i) => { const k = Math.round(m.from) + i; if (k < now.bits.length) { if (!now.bits[k]) now.count++; now.bits[k] = b | 0; } });
+        now.odd = m.odd;
         if (conf.scout) return;
         compare();
     });
@@ -302,5 +303,5 @@ button:active{background:rgba(70,70,78,.9)}button[hidden]{display:none}.x{paddin
         for (const a of all) { const s = tell(a); if (s > most) { most = s; best = a; } }
         return best ? best.href.split('#')[0] : null;
     };
-    globalThis.tsugiSkip = { next, number, along, common, within, state: () => ({ now: now && { long: now.long, count: now.count, parts: now.parts }, marked, mode: ui?.mode ?? '' }), again() { known = null; if (now) { now.done = 0; now.have = null; } compare(); }, set(o) { Object.assign(conf, o); } };
+    globalThis.tsugiSkip = { next, number, along, common, within, state: () => ({ now: now && { long: now.long, count: now.count, parts: now.parts }, marked, mode: ui?.mode ?? '', films: known?.films.length ?? -1, flat: now ? now.bits.reduce((n, b) => n + (b === 1), 0) : 0, print: now ? [...now.bits.subarray(640, 664)].map(b => (b >>> 0).toString(16)).join('.') + '/' + now.odd : '' }), again() { known = null; if (now) { now.done = 0; now.have = null; } compare(); }, set(o) { Object.assign(conf, o); } };
 })();

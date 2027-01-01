@@ -37,6 +37,7 @@ final class HandsTests: XCTestCase {
         let soft = app.webViews.links["中で変わるリンク"].firstMatch.frame
         point(app, soft).tap(); sleep(2); let n = now("film", 4); point(app, soft).doubleTap(); XCTAssert(wait("tabs", "3", 15)); XCTAssertEqual(now("film", 4), n, "a page that changes by itself doesn't")
         // Carried to the tabs.
+        shot("before-carry"); print("note scroll", lines.first { $0.contains("scroll") }.map { l in l.firstIndex(of: "scroll").map { l[$0 + 1] + " " + l[$0 + 2] } ?? "" } ?? "", now("scroll"), now("scroll", 2))
         let goal = phone ? any(app, "tabs").frame : any(app, "plus").frame
         point(app, f).press(forDuration: 3, thenDragTo: point(app, goal, 0.2), withVelocity: 300, thenHoldForDuration: 1.2)
         XCTAssert(wait("tabs", "4", 15), "carried"); XCTAssertEqual(now("at"), "/links")
