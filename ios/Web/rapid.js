@@ -94,6 +94,7 @@
     addEventListener('pagehide', stop);
 
     globalThis.tsugiRapid = {
+        get busy() { return aiming || holding || finger !== null; },
         aim(on) { aiming = on; if (on) stop(); },
         hold(on, r) { holding = on; if (r) rate = r; if (!on) { finger = null; stop(); } },
         go(x, y, r) { rate = r; go(x, y); return !!under(x, y); },

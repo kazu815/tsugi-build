@@ -10,5 +10,7 @@ if [ "$(uname)" != Darwin ]; then
 fi
 export IPHONEOS_DEPLOYMENT_TARGET=27.0
 for target in "${@:-aarch64-apple-ios}"; do
-  cargo build --release --locked --lib --target "$target"
+  # Tests in the simulator have the other end of the VPN in the app itself.
+  more=(); case "$target" in *-sim) more=(--features peer);; esac
+  cargo build --release --locked --lib --target "$target" ${more[@]+"${more[@]}"}
 done

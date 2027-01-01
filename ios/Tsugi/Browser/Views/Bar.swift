@@ -113,6 +113,7 @@ struct Bar: View {
                     .accessibilityIdentifier("address")
                 if !typing {
                     HStack(spacing: 6) {
+                        if tab?.vpn == true { Image(systemName: Vpn.shared.stand == .down ? "exclamationmark.shield.fill" : "lock.shield.fill").font(.caption).foregroundStyle(Vpn.shared.stand == .down ? AnyShapeStyle(Theme.warning) : AnyShapeStyle(Theme.goldFill)).accessibilityLabel(Vpn.shared.stand == .down ? "VPNが切れています" : "VPN") }
                         if tab?.empty == false, tab?.secure == false { Image(systemName: "lock.open.fill").font(.caption).foregroundStyle(Theme.warning).accessibilityLabel("暗号化されていない接続") }
                         Text(tab?.empty != false ? "検索またはアドレス" : tab!.host)
                             .font(.system(.body, weight: .semibold))
@@ -130,6 +131,7 @@ struct Bar: View {
             }
             if typing {
                 if !text.isEmpty { Button("消す", systemImage: "xmark.circle.fill") { text = "" }.buttonStyle(.plain).foregroundStyle(Theme.quiet).padding(.trailing, 12) }
+                Button("QRコードを読む", systemImage: "qrcode.viewfinder") { typing = false; browser.typing = false; browser.scanning = true }.font(.system(size: 16, weight: .semibold)).buttonStyle(.plain).foregroundStyle(Theme.gold).frame(width: 42, height: 42).contentShape(.rect).accessibilityIdentifier("qr")
             } else if tab?.empty == false {
                 Button(tab?.loading == true ? "止める" : "読み込み直す", systemImage: tab?.loading == true ? "xmark" : "arrow.clockwise") {
                     if tab?.loading == true { tab?.web?.stopLoading() } else { tab?.reload() }

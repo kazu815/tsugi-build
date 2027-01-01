@@ -32,7 +32,7 @@
 	<key>NSAppTransportSecurity</key>
 	<dict><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
 	<key>NSCameraUsageDescription</key>
-	<string>寝ながらモードで、顔の向きに動画を合わせるために使います。映像は保存も送信もしません。開いているサイトが撮影やビデオ通話を使うときにも必要です。</string>
+	<string>寝ながらモードで、顔の向きに動画を合わせるために使います。映像は保存も送信もしません。QRコードを読むときと、開いているサイトが撮影やビデオ通話を使うときにも必要です。</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>パスキーでログインするときに、本人か確かめるために使います。</string>
 	<key>NSMicrophoneUsageDescription</key>
@@ -40,7 +40,7 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>開いているサイトが現在地を使うときに必要です。</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>サイトの画像を写真に保存するときに必要です。</string>
+	<string>サイトの画像やメモの画像を写真に保存するときに必要です。</string>
 	<key>NSBonjourServices</key>
 	<array><string>_remotepairing-pairable-host._tcp</string></array>
 	<key>LSSupportsOpeningDocumentsInPlace</key><true/>

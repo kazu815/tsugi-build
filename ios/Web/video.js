@@ -35,7 +35,7 @@
         main = pick();
         const v = main;
         const state = v && {
-            playing: !v.paused && !v.ended, rate: v.playbackRate, time: Math.round(v.currentTime), length: Number.isFinite(v.duration) ? Math.round(v.duration) : 0,
+            playing: !v.paused && !v.ended, rate: rush?.v === v ? rush.was : v.playbackRate, time: Math.round(v.currentTime), length: Number.isFinite(v.duration) ? Math.round(v.duration) : 0,
             small: v.webkitPresentationMode === 'picture-in-picture' || document.pictureInPictureElement === v,
             can: !!(v.webkitSupportsPresentationMode?.('picture-in-picture') ?? document.pictureInPictureEnabled),
             full: v.webkitPresentationMode === 'fullscreen',
@@ -47,14 +47,16 @@
         native.postMessage({ t: 'video', state }).catch(() => {});
     };
     const live = v => globalThis.tsugiLive?.(v) ?? (v.duration > 1e8 || !!v.closest('.html5-video-player')?.querySelector('.ytp-time-display.ytp-live'));
-    const want = v => live(v) ? own.get(v) ?? (wished ? 1 : 0) : wished;
+    // While a finger rests on a film it goes faster. Nobody's choice of a speed is touched by that.
+    let rush = null;
+    const want = v => rush?.v === v ? rush.r : live(v) ? own.get(v) ?? (wished ? 1 : 0) : wished;
     const hold = v => {
         const r = want(v);
         // The small moving pictures in a list, and what a site puts before a film, go as they like.
         if (!r || v.playbackRate === r || v.closest('ytd-video-preview,#inline-preview-player,.ad-showing')) return;
         mine = performance.now();
         v.preservesPitch = true;
-        v.defaultPlaybackRate = r;
+        if (rush?.v !== v) v.defaultPlaybackRate = r;
         v.playbackRate = r;
     };
     // What the site's speed is by now: it may have been changed in another tab.
@@ -68,18 +70,96 @@
     // Faster than life, a live film soon reaches what is happening now, and there is nothing after
     // that: it stops, plays a moment, stops. Shortly before, it goes on at its own speed.
     let stops = [];
+    const behind = v => { const s = v.seekable, end = s.length ? s.end(s.length - 1) : Infinity; return Number.isFinite(end) && end < 1e8 ? end - v.currentTime : Infinity; };
     const edge = () => {
         const v = main;
         if (!v || v.paused || v.playbackRate <= 1 || !live(v)) return;
-        const s = v.seekable, end = s.length ? s.end(s.length - 1) : Infinity, left = Number.isFinite(end) && end < 1e8 ? end - v.currentTime : Infinity;
+        const left = behind(v);
         const badge = v.closest('.html5-video-player')?.querySelector('.ytp-live-badge'), now = performance.now();
         stops = stops.filter(t => now - t < 15000);
         if (left > 2 + (v.playbackRate - 1) * 1.5 && !badge?.classList.contains('ytp-live-badge-is-livehead') && !(badge?.disabled) && stops.length < 2) return;
         stops = [];
+        if (rush?.v === v) return slower();
         own.set(v, 1); hold(v); say();
         native.postMessage({ t: 'live' }).catch(() => {});
     };
     setInterval(edge, 250);
+
+    // ---- Faster while a finger rests ----
+    const CONTROL = 'a[href],button,input,select,textarea,label,summary,[role="button"],[role="slider"],[role="menu"],[role="menuitem"],.ytp-progress-bar-container,.ytp-popup,.ytp-settings-menu,.vjs-control-bar,.jw-controlbar,.plyr__controls';
+    const filmUnder = (path, x, y) => {
+        for (const n of path) if (n instanceof Element && n.matches(CONTROL)) return null;
+        let best = null, most = 0;
+        for (const v of known) {
+            if (v.localName !== 'video' || v.paused || v.ended || v.webkitPresentationMode === 'picture-in-picture' || v.closest('.ad-showing,ytd-video-preview,#inline-preview-player')) continue;
+            const r = v.getBoundingClientRect(), s = r.width * r.height;
+            if (s >= 12000 && s > most && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) { most = s; best = v; }
+        }
+        return best;
+    };
+    let flag = null;
+    const sign = v => {
+        flag?.remove();
+        flag = null;
+        if (!v) return;
+        const r = v.getBoundingClientRect(), k = Number(v.closest('[data-tsugi-full]')?.style.getPropertyValue('--tsugi-k')) || 1, box = document.createElement('div'), on = document.fullscreenElement;
+        flag = box;
+        box.setAttribute('data-tsugi-rush', '');
+        box.attachShadow({ mode: 'open' }).innerHTML = `<style>:host{all:initial;position:fixed;z-index:2147483647;pointer-events:none;transform:translateX(-50%)}b{display:block;font:700 15px/1 -apple-system,system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:9px 15px;border-radius:99px;white-space:nowrap}</style><b></b>`;
+        box.shadowRoot.querySelector('b').textContent = `${Math.round(v.playbackRate * 100) / 100}倍`;
+        box.style.cssText = `left:${Math.max(0, r.left) + Math.min(innerWidth, r.width) / 2}px;top:${Math.max(0, r.top) + 14 / k}px;zoom:${1 / k}`;
+        if (k !== 1) { box.style.left = `${(r.left + r.width / 2) * k}px`; box.style.top = `${(r.top + 14 / k) * k}px`; }
+        (on && on.localName !== 'video' ? on : document.documentElement).append(box);
+    };
+    const faster = (v, r) => {
+        if (rush || !v || v.paused || !(r >= 0.1 && r <= 16) || v.playbackRate === r || live(v) && r > 1 && behind(v) < 5) return false;
+        rush = { v, r, was: v.playbackRate };
+        mine = performance.now();
+        v.preservesPitch = true;
+        v.playbackRate = r;
+        sign(v);
+        native.postMessage({ t: 'press', on: true }).catch(() => {});
+        return true;
+    };
+    const slower = () => {
+        if (!rush) return;
+        const { v, was } = rush;
+        rush = null;
+        mine = performance.now();
+        v.playbackRate = was;
+        sign(null);
+        native.postMessage({ t: 'press', on: false }).catch(() => {});
+        say();
+    };
+    let rest = null;
+    const lift = () => { if (!rest) return; clearTimeout(rest.timer); for (const [e, a, b] of rest.still) { e.style.webkitUserSelect = a; e.style.webkitTouchCallout = b; } rest = null; };
+    addEventListener('touchstart', e => {
+        if (rush && e.touches.length > 1) slower();
+        lift();
+        const r = globalThis.tsugiRush ?? 2, p = e.touches[0];
+        if (!r || !(e.isTrusted || e.bench) || e.touches.length !== 1 || globalThis.tsugiRapid?.busy) return;
+        const path = e.composedPath(), v = filmUnder(path, p.clientX, p.clientY);
+        if (!v) return;
+        // iOS would mark words or offer a menu just then.
+        const still = [v.closest('.html5-video-player') ?? v, path[0]].filter((x, i, a) => x instanceof HTMLElement && a.indexOf(x) === i).map(x => [x, x.style.webkitUserSelect, x.style.webkitTouchCallout]);
+        for (const [x] of still) { x.style.webkitUserSelect = 'none'; x.style.webkitTouchCallout = 'none'; }
+        rest = { v, x: p.clientX, y: p.clientY, still, timer: setTimeout(() => { if (rest && !e.defaultPrevented) faster(v, r); }, 430) };
+    }, { capture: true, passive: true });
+    addEventListener('touchmove', e => {
+        // Where it began to go faster the finger may wander; nothing else comes of it.
+        if (rush && rest) { if (e.cancelable) e.preventDefault(); e.stopImmediatePropagation(); return; }
+        const p = e.touches[0];
+        if (rest && p && Math.hypot(p.clientX - rest.x, p.clientY - rest.y) > 8) lift();
+    }, { capture: true, passive: false });
+    for (const n of ['touchend', 'touchcancel']) addEventListener(n, e => {
+        const was = rush && rest;
+        lift();
+        if (!was) return;
+        slower();
+        // And no tap either, which would stop the film or bring out the buttons.
+        if (e.cancelable) e.preventDefault();
+    }, { capture: true, passive: false });
+    addEventListener('pagehide', () => { lift(); slower(); });
 
     // ---- Standing still ----
     // Now and then a film that should play gets nothing more. Tsugi first leaps a little for the
@@ -196,6 +276,17 @@
         g.gain.value = loud * loud;
         return true;
     };
+    // What a page makes itself, above all games: sound.js has its hand on that in the page's own world.
+    const tune0 = globalThis.tsugiTune;
+    let sounds = false;
+    const pass = m => { if (tune0) document.dispatchEvent(new CustomEvent(tune0, { detail: JSON.stringify(m) })); };
+    if (tune0) document.addEventListener(tune0 + 's', e => {
+        let on = false;
+        try { on = JSON.parse(e.detail).on === true; } catch { return; }
+        if (on === sounds) return;
+        sounds = on;
+        native.postMessage({ t: 'sound', on }).catch(() => {});
+    });
     const wakeMixer = () => { if (mixer && mixer.state !== 'running' && mixer.state !== 'closed' && !document.hidden) mixer.resume().catch(() => {}); };
     document.addEventListener('visibilitychange', wakeMixer);
 
@@ -316,12 +407,14 @@
         seek(t) { const v = main; if (v) v.currentTime = Math.max(0, Math.min(v.duration || 1e9, t)); say(); },
         skip(s) { const v = main; if (v) v.currentTime = Math.max(0, Math.min(v.duration || 1e9, v.currentTime + s)); say(); },
         toggle() { const v = main; if (!v) return; if (v.paused) v.play().catch(() => {}); else v.pause(); },
+        // The same for a finger that the app itself has on the film.
+        haste(on, r) { if (on) return faster(main ?? pick(), r); slower(); return true; },
         loop() { if (main) main.loop = !main.loop; say(); },
         // Which sound may stop others: iOS lets 'ambient' ones play along with everything.
         mix(type) { try { if (navigator.audioSession && navigator.audioSession.type !== type) navigator.audioSession.type = type; } catch { /* older */ } },
-        mute(on) { quiet = on; for (const v of known) hush(v); say(); },
+        mute(on) { quiet = on; pass({ quiet: on }); for (const v of known) hush(v); say(); },
         // Whether it could be done for what plays here.
-        level(x) { loud = Math.max(0, Math.min(1, x)); let did = false; for (const v of known) if (v === main || !v.paused) did = tune(v) || did; return did; },
+        level(x) { loud = Math.max(0, Math.min(1, x)); pass({ loud }); let did = sounds; for (const v of known) if (v === main || !v.paused) did = tune(v) || did; return did; },
         full() { main?.webkitEnterFullscreen?.(); },
     };
     const look = () => { find(document); say(); };

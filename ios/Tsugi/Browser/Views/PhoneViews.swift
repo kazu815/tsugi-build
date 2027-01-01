@@ -110,6 +110,7 @@ struct PhoneBar: View {
         .buttonStyle(Key())
         .padding(.horizontal, 8)
         .frame(height: Phone.row)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { browser.row = $0 }
         .overlay(alignment: .top) { LoadingCrack(progress: tab?.progress ?? 0, active: tab?.loading == true) }
         .contentShape(.rect)
         .onTapGesture {}
@@ -135,7 +136,7 @@ struct PhoneBar: View {
                     .opacity(typing ? 1 : 0)
                     .accessibilityIdentifier("address")
                 if !typing {
-                    Text(tab?.empty != false ? "検索" : tab!.host).font(.system(size: 15, weight: .semibold)).foregroundStyle(tab?.empty != false ? Theme.quiet : Theme.text)
+                    (Text(tab?.vpn == true ? "\(Image(systemName: Vpn.shared.stand == .down ? "exclamationmark.shield.fill" : "lock.shield.fill")) " : "") + Text(tab?.empty != false ? "検索" : tab!.host)).font(.system(size: 15, weight: .semibold)).foregroundStyle(tab?.empty != false ? Theme.quiet : Theme.text)
                         .lineLimit(1).minimumScaleFactor(0.75)
                         .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
                         .onTapGesture {
@@ -150,6 +151,7 @@ struct PhoneBar: View {
             }
             if typing {
                 if !text.isEmpty { Button("消す", systemImage: "xmark.circle.fill") { text = "" }.buttonStyle(.plain).foregroundStyle(Theme.quiet).frame(width: 40, height: 44) }
+                Button("QRコードを読む", systemImage: "qrcode.viewfinder") { typing = false; browser.typing = false; browser.scanning = true }.font(.system(size: 16, weight: .semibold)).buttonStyle(.plain).foregroundStyle(Theme.gold).frame(width: 40, height: 44).contentShape(.rect).accessibilityIdentifier("qr")
             } else if let p = tab?.playing, p.big {
                 Button("動画の操作", systemImage: p.small ? "pip.fill" : "play.rectangle.fill") { toggle(.video) }.font(.system(size: 15, weight: .semibold)).buttonStyle(.plain).foregroundStyle(Theme.gold)
                     .frame(width: 40, height: 44).contentShape(.rect).accessibilityIdentifier("deck")
@@ -221,11 +223,20 @@ struct PhoneFilmKeys: View {
     @State private var pulled: Double?
     private var film: PhoneFilm { .shared }
 
+    /// Set while a finger rests on the film and it goes faster.
+    @State private var rush = false
+
     var body: some View {
         let p = tab.reel ?? Playing()
         ZStack {
             Color.black.opacity(film.keys ? 0.4 : 0.001).ignoresSafeArea().contentShape(.rect)
                 .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { film.keys.toggle() } }
+                .gesture(LongPressGesture(minimumDuration: 0.42, maximumDistance: 9).sequenced(before: DragGesture(minimumDistance: 0)).onChanged { g in
+                    guard case .second(true, _) = g, !rush, Wish.rush > 0, p.playing else { return }
+                    rush = true
+                    film.keys = false
+                    run("haste(true, \(Wish.rush))")
+                }.onEnded { _ in if rush { rush = false; run("haste(false)") } })
                 .accessibilityLabel("操作を出す").accessibilityAddTraits(.isButton).accessibilityIdentifier("phonefilm")
             if film.keys {
                 VStack {

@@ -20,6 +20,9 @@ final class PageView: WKWebView {
     var moves = false, reels = false
     /// A finger is on a button of the film.
     var pressing = false
+    /// The window with a live film's chat, in parts of the view.
+    var talk: CGRect?
+    func talks(_ p: CGPoint) -> Bool { talk?.insetBy(dx: -0.01, dy: -0.02).contains(CGPoint(x: p.x / max(1, bounds.width), y: p.y / max(1, bounds.height))) == true }
     weak var tab: Tab?
     /// Parts of what is seen of the page, in the view's own points.
     func place(_ r: CGRect) -> CGRect {

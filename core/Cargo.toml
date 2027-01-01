@@ -38,7 +38,13 @@ rand_core = { version = "0.6", features = ["getrandom"] }
 x509-cert = "0.2.5"
 # What is an ad: in the same library because an app takes only one with Rust in it. It shares nothing with the engine.
 tsugi-shield = { path = "../shield" }
+# The browser's own VPN, in the same library for the same reason.
+tsugi-veil = { path = "../veil" }
 zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[features]
+# The other end of the VPN, for the simulator only.
+peer = ["tsugi-veil/peer"]
 
 [dev-dependencies]
 rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }

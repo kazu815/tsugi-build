@@ -23,6 +23,8 @@ struct SiteSettings: Codable, Equatable {
     /// How fast its films play.
     var pace: Double?
     var mobile: Bool?
+    /// Everything on it may be marked and copied.
+    var copy: Bool?
     /// Selectors the person chose to hide.
     var hidden: [String] = []
     /// Sites this one may open.
@@ -50,6 +52,7 @@ struct SavedTab: Codable {
     var state: Data?
     /// Missing in what older versions kept.
     var pinned: Bool?
+    var vpn: Bool?
 }
 struct Session: Codable {
     var tabs: [SavedTab] = []
@@ -230,6 +233,18 @@ enum Wish {
     static let roof = "browser.roof"
     /// The bar has been put away.
     static let bare = "browser.bare"
+    /// A link held down floats over the page; two taps on one open it in a tab behind.
+    static let hover = "browser.hover"
+    static let twice = "browser.twice"
+    /// Words that a page won't let be marked.
+    static let copy = "browser.copy"
+    /// The chat of a live film as a window over the film.
+    static let chat = "browser.chat"
+    /// The memo comes out from the right border, below.
+    static let memo = "browser.memo"
+    /// How much faster a film goes while a finger rests on it. 0: not at all.
+    static let rushing = "browser.rush"
+    static var rush: Double { let r = UserDefaults.standard.object(forKey: rushing) as? Double ?? 2; return (0...5).contains(r) ? r : 2 }
     static func on(_ key: String, _ otherwise: Bool) -> Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? otherwise }
     static var search: SearchEngine { SearchEngine(rawValue: UserDefaults.standard.string(forKey: engine) ?? "") ?? .google }
 }

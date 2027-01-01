@@ -68,6 +68,15 @@ final class Browser {
     /// On an iPhone: the row below is small while a page is read downwards.
     var slim = false
     private(set) var notice: Notice?
+    /// A link's page that floats over the one it was opened from.
+    private(set) var floated: Tab?
+    /// What a code said that isn't an address.
+    var read: String?
+    var scanning = false
+    /// Where each tab stands in the row or the column, on the whole screen; where the column and an iPhone's row are.
+    @ObservationIgnored var spots: [UUID: CGRect] = [:]
+    @ObservationIgnored var rail = CGRect.zero
+    @ObservationIgnored var row = CGRect.zero
     private(set) var question: Question?
     let loads = Loads()
     /// Closed tabs, to bring back.
@@ -95,7 +104,7 @@ final class Browser {
         #endif
         if Wish.on(Wish.restore, true) {
             let s = Memory.shared.session()
-            tabs = Order.sorted(s.tabs, { $0.pinned == true }).map { Tab(self, id: $0.id, url: $0.url, title: $0.title, state: $0.state, pinned: $0.pinned == true) }
+            tabs = Order.sorted(s.tabs, { $0.pinned == true }).map { Tab(self, id: $0.id, vpn: $0.vpn == true, url: $0.url, title: $0.title, state: $0.state, pinned: $0.pinned == true) }
             current = s.current
             let open = Set(tabs.map(\.id))
             panes = s.panes.flatMap { Panes($0, among: open) }
@@ -127,12 +136,20 @@ final class Browser {
     }
 
     @discardableResult
-    func open(_ url: URL?, secret: Bool? = nil, behind: Bool = false) -> Tab {
-        let t = Tab(self, secret: secret ?? self.secret)
+    func open(_ url: URL?, secret: Bool? = nil, vpn: Bool = false, behind: Bool = false) -> Tab {
+        let t = Tab(self, secret: secret ?? self.secret, vpn: vpn)
         add(t, near: url != nil)
         if let url { t.load(url) }
         if !behind { show(t) } else { say(Notice(kind: .word, words: "裏で開きました")) }
         return t
+    }
+
+    /// A tab that goes through the VPN. Without one it says where to set it up. False then.
+    @discardableResult
+    func veiled() -> Bool {
+        guard Vpn.shared.set else { say(Notice(kind: .word, words: "先に、ブラウザの設定の「VPN」でファイルを選んでください")); return false }
+        open(nil, secret: false, vpn: true)
+        return true
     }
 
     /// New tabs stand beside the one they came from, and in its folder. An empty one is in none.
@@ -153,7 +170,9 @@ final class Browser {
 
     /// A window a page may open: a tab of its own, tied to that page as WebKit wants it.
     func window(for opener: Tab, _ settings: WKWebViewConfiguration) -> WKWebView? {
-        let t = Tab(self, secret: opener.secret)
+        let t = Tab(self, secret: opener.secret, vpn: opener.vpn)
+        // Asked for by a page that only floats: that one becomes a tab first.
+        if opener === floated { settleHover() }
         t.opener = opener.id
         add(t)
         let web = t.wake(settings)
@@ -162,9 +181,10 @@ final class Browser {
     }
 
     func close(_ t: Tab) {
+        if t === floated { return unfloat() }
         guard let i = tabs.firstIndex(where: { $0 === t }) else { return }
         if !t.secret, let url = t.url {
-            closed.append(SavedTab(id: UUID(), url: url, title: t.title, state: t.state, pinned: t.pinned))
+            closed.append(SavedTab(id: UUID(), url: url, title: t.title, state: t.state, pinned: t.pinned, vpn: t.vpn ? true : nil))
             if closed.count > 20 { closed.removeFirst() }
         }
         if current == t.id { Hand.shared.give(nil) }
@@ -192,10 +212,56 @@ final class Browser {
         keepSoon()
     }
 
+    // MARK: A link's page over this one
+
+    func float(_ url: URL, secret: Bool, vpn: Bool) {
+        if floated != nil { unfloat() }
+        let t = Tab(self, secret: secret, vpn: vpn)
+        t.hovering = true
+        t.load(url)
+        withAnimation(.spring(duration: 0.38, bounce: 0.2)) { floated = t }
+    }
+    func unfloat() {
+        guard let t = floated else { return }
+        withAnimation(.easeOut(duration: 0.18)) { floated = nil }
+        // Until the picture of it has gone.
+        Task { try? await Task.sleep(for: .milliseconds(240)); if !tabs.contains(where: { $0 === t }) { t.drop() } }
+    }
+    /// It becomes a tab as it stands, with all that was done in it.
+    func settleHover() {
+        guard let t = floated else { return }
+        t.hovering = false
+        withAnimation(.easeOut(duration: 0.18)) { floated = nil }
+        add(t)
+        show(t)
+    }
+    /// The page below goes there instead.
+    func here() {
+        guard let t = floated else { return }
+        let to = t.url
+        unfloat()
+        if let to { tab?.load(to) }
+    }
+
+    /// A link that was carried to the tabs: it opens there, and the page on screen stays.
+    func drop(_ url: URL, secret: Bool, vpn: Bool, before: UUID?) {
+        let t = Tab(self, secret: secret, vpn: vpn)
+        let pins = tabs.filter(\.pinned).count
+        withAnimation(.spring(duration: 0.4, bounce: 0.25)) {
+            if let before, let i = tabs.firstIndex(where: { $0.id == before }) {
+                if let f = shelf.place[before], tabs[i].secret == secret { shelf.put([t.id], in: f) }
+                tabs.insert(t, at: max(pins, i))
+            } else { tabs.append(t) }
+        }
+        t.load(url)
+        keepSoon()
+        say(Notice(kind: .word, words: "別のタブで開きました"))
+    }
+
     // MARK: Side by side
 
     enum Carried: Equatable {
-        case tab(UUID), link(URL, secret: Bool), folder(UUID)
+        case tab(UUID), link(URL, secret: Bool, vpn: Bool), folder(UUID)
     }
     @ObservationIgnored private var carrier = UUID()
     @ObservationIgnored private var since = Date.distantPast
@@ -276,8 +342,8 @@ final class Browser {
         var t = tabs.first { $0.id == lander }
         if t == nil {
             switch carried {
-            case .tab(let id): if let old = tabs.first(where: { $0.id == id }) { t = Tab(self, id: lander, secret: old.secret, url: old.url, title: old.title, state: old.state) }
-            case .link(let url, let secret): t = Tab(self, id: lander, secret: secret); t?.load(url)
+            case .tab(let id): if let old = tabs.first(where: { $0.id == id }) { t = Tab(self, id: lander, secret: old.secret, vpn: old.vpn, url: old.url, title: old.title, state: old.state) }
+            case .link(let url, let secret, let vpn): t = Tab(self, id: lander, secret: secret, vpn: vpn); t?.load(url)
             case .folder: break
             }
             if let t { add(t) }
@@ -328,9 +394,9 @@ final class Browser {
     }
 
     /// Opens beside the page in use; without an address, the same page once more.
-    func beside(_ url: URL?, secret: Bool? = nil) {
+    func beside(_ url: URL?, secret: Bool? = nil, vpn: Bool? = nil) {
         guard let tab, let p = panes else { return }
-        let t = Tab(self, secret: secret ?? tab.secret, url: url == nil ? tab.url : nil, title: url == nil ? tab.title : "", state: url == nil ? tab.state : nil)
+        let t = Tab(self, secret: secret ?? tab.secret, vpn: vpn ?? tab.vpn, url: url == nil ? tab.url : nil, title: url == nil ? tab.title : "", state: url == nil ? tab.state : nil)
         if let url { t.load(url) }
         place(t, from: tab, p)
     }
@@ -518,7 +584,7 @@ final class Browser {
     /// leads, and the rest are told beforehand to play along.
     func conduct() {
         guard Wish.on(Wish.mix, true) else { return }
-        let loud = tabs.filter { $0.playing?.playing == true }
+        let loud = tabs.filter(\.noisy)
         let old = lead
         if !loud.contains(where: { $0.id == lead }) { lead = (loud.first { $0.playing?.big == true } ?? loud.first)?.id }
         guard lead != old else { return }
@@ -530,7 +596,7 @@ final class Browser {
 
     func reopen() {
         guard let s = closed.popLast() else { return }
-        let t = Tab(self, url: s.url, title: s.title, state: s.state)
+        let t = Tab(self, vpn: s.vpn == true, url: s.url, title: s.title, state: s.state)
         add(t)
         if s.pinned == true { pin(t, true) }
         show(t)
@@ -599,7 +665,7 @@ final class Browser {
         #endif
         Pulse.shared.at("タブの保存")
         let open = tabs.filter { !$0.secret }
-        Memory.shared.keep(Session(tabs: open.map { SavedTab(id: $0.id, url: $0.url, title: $0.title, state: $0.state, pinned: $0.pinned) },
+        Memory.shared.keep(Session(tabs: open.map { SavedTab(id: $0.id, url: $0.url, title: $0.title, state: $0.state, pinned: $0.pinned, vpn: $0.vpn ? true : nil) },
                                    current: open.contains { $0.id == current } ? current : open.last?.id,
                                    panes: panes, kept: kept, shelf: shelf.plain.sound(Set(open.map(\.id)))))
     }
@@ -613,6 +679,7 @@ final class Browser {
         Diary.shared.returned()
         tabs.forEach { $0.rouse(); $0.rejoin() }
         Shield.shared.renewIfOld()
+        Vpn.shared.returned()
         tending?.cancel()
         tending = Task {
             while !Task.isCancelled {

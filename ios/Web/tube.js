@@ -563,13 +563,15 @@
     const onFilm = e => {
         if (!player || !ui?.host.isConnected || !e.composedPath().includes(player)) return false;
         const t = e.composedPath()[0];
+        // chat.js: the window over the film.
+        if (e.composedPath().some(x => x instanceof Element && x.hasAttribute('data-tsugi-chat'))) return false;
         return e.composedPath().includes(ui.host) ? 'ours' : !(t instanceof Element && t.closest(THEIRS));
     };
     // Around the red line, further up than it looks. It is meant once the finger goes sideways.
     const line = (x, y) => { const r = seat(); return !dock && y > r.bottom - (shown ? 46 : 24) && y < r.bottom + 14 && x > r.left && x < r.right; };
     // Where the film's buttons are laid out; in full screen only as far as the screen shows it.
     const seat = () => (ui?.host.isConnected ? ui.host : player).getBoundingClientRect();
-    const real = e => e.isTrusted || e.bench;
+    const real = e => e.isTrusted || e.bench || e.again;
 
     // The button a finger is meant for, with some room around it. iOS's own click comes late or not at
     // all: where the finger rests a little, slips a little, taps twice in a row, or something on the
@@ -1363,6 +1365,7 @@
         // The buttons stay as large as they are and crisp, though the film is shown k times as large.
         full(o) {
             filled = !!o;
+            globalThis.tsugiFull = o || null;
             const host = ui?.host; if (!host) return;
             for (const k of ['left', 'top', 'right', 'bottom', 'width', 'height', 'transform', 'transformOrigin', 'willChange']) host.style[k] = '';
             player.toggleAttribute('data-tsugi-full', filled);

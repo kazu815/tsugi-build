@@ -15,11 +15,12 @@ struct SiteIcon: View {
         }
         .frame(width: size, height: size)
         .overlay(alignment: .bottomTrailing) {
-            if tab.playing?.playing == true {
+            if tab.noisy {
                 Image(systemName: "speaker.wave.2.fill").font(.system(size: size * 0.34, weight: .bold)).foregroundStyle(Theme.ink).padding(2.5)
                     .background { Circle().fill(Theme.gold) }.offset(x: size * 0.22, y: size * 0.18)
             }
         }
+        .overlay(alignment: .topTrailing) { if tab.vpn { VpnMark(size: size * 0.46).offset(x: size * 0.24, y: -size * 0.2) } }
         .accessibilityHidden(true)
     }
 }
@@ -31,6 +32,7 @@ struct NewMenu: View {
         Button("新しいタブ", systemImage: "plus") { browser.open(nil) }
         Button("新しいフォルダ", systemImage: "folder.badge.plus") { withAnimation(.spring(duration: 0.35)) { browser.folder() } }
         Button("プライベートタブ", systemImage: "eyeglasses") { browser.open(nil, secret: true) }
+        if Vpn.shared.set { Button("VPNのタブ", systemImage: "lock.shield") { browser.veiled() } }
     }
 }
 
@@ -109,6 +111,8 @@ struct Rail: View {
         .buttonStyle(Key())
         .frame(width: side.width)
         .frame(maxHeight: .infinity, alignment: .top)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { browser.rail = $0 }
+        .onDisappear { browser.rail = .zero }
         .modifier(Bed(over: side.over, secret: browser.secret))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("rail")

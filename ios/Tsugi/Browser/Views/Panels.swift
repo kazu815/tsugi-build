@@ -300,11 +300,28 @@ struct Fitting<C: View>: View {
     }
 }
 
+/// How loud this tab is, whatever makes the sound in it.
+private struct Loudness: View {
+    var tab: Tab
+    @State private var fixed = false
+    var body: some View {
+        HStack(spacing: 10) {
+            Button(tab.hushed ? "音を戻す" : "音を消す", systemImage: tab.hushed ? "speaker.slash.fill" : "speaker.wave.2.fill") { if tab.hushed, tab.loud == 0 { Task { await tab.level(1) } } else { tab.hush(!tab.hushed) } }
+                .labelStyle(.iconOnly).buttonStyle(Key(lit: tab.hushed)).accessibilityIdentifier("tabhush")
+            if fixed { Text("このサイトの音量は変えられません。消すことはできます。").font(.footnote).foregroundStyle(Theme.quiet).frame(maxWidth: .infinity, alignment: .leading) } else {
+                Slider(value: Binding { tab.loud } set: { x in Task { await tab.level(x) } }, in: 0...1).tint(Theme.gold).accessibilityLabel("このタブの音量").accessibilityIdentifier("tabloud")
+                Text("\(Int((tab.loud * 100).rounded()))").font(.subheadline.weight(.bold).monospacedDigit()).foregroundStyle(Theme.text).frame(width: 36, alignment: .trailing)
+            }
+        }
+        .task(id: tab.noisy) { fixed = tab.noisy ? await !tab.levels() : false }
+    }
+}
+
 /// About as large as one of YouTube's preview pictures.
 enum Small { static let size = CGSize(width: 330, height: 206) }
 
 struct MenuPanel: View {
-    enum Act: CaseIterable { case mark, find, read, translate, dark, pick, mobile, bare, bed, rapid, beside, library, settings, signer }
+    enum Act: CaseIterable { case mark, find, read, translate, dark, pick, mobile, bare, bed, rapid, copy, memo, scan, vpn, beside, library, settings, signer }
     @Environment(Browser.self) private var browser
     @Environment(Model.self) private var model
     var tab: Tab
@@ -344,6 +361,9 @@ struct MenuPanel: View {
                 tile("ブックマーク", Memory.shared.marked(tab.url) ? "star.fill" : "star", lit: Memory.shared.marked(tab.url), on: here) { act(.mark) }
                 tile("検索", "text.magnifyingglass", on: here) { act(.find) }
                 tile("画面を分ける", "rectangle.split.2x1") { act(.beside) }
+                tile("メモ", "note.text", lit: Memo.shared.open) { act(.memo) }
+                tile("QRコード", "qrcode.viewfinder") { act(.scan) }
+                tile("コピー可に", "doc.on.doc", lit: s.copy == true, on: here) { act(.copy) }
                 tile("連打", "bolt.fill", lit: tab.rapid != nil, on: here) { act(.rapid) }
                 if !Phone.on { tile("寝ながら", "bed.double.fill", lit: Bed.shared.on) { act(.bed) } }
                 tile(tab.translated ? "原文" : "日本語に", "character.bubble", lit: tab.translated, on: here) { act(.translate) }
@@ -354,6 +374,7 @@ struct MenuPanel: View {
                 tile("選んで消す", "scissors", on: here) { act(.pick) }
                 if Phone.on { tile("PC版", "desktopcomputer", lit: s.mobile == false, on: here) { act(.mobile) } } else { tile("モバイル", "iphone", lit: s.mobile == true, on: here) { act(.mobile) } }
                 tile("プライベート", "eyeglasses") { close(); browser.open(nil, secret: true) }
+                tile("VPNのタブ", "lock.shield") { act(.vpn) }
                 tile("履歴など", "books.vertical") { act(.library) }
                 tile("設定", "gearshape") { act(.settings) }
                 tile("署名", "signature") { act(.signer) }
@@ -392,7 +413,12 @@ struct MenuPanel: View {
                     item(5, .pick, "選んで消す", "scissors", on: here)
                     if Phone.on { item(6, .mobile, "PC版で表示", "desktopcomputer", lit: s.mobile == false, on: here) } else { item(6, .mobile, "モバイル表示", "iphone", lit: s.mobile == true, on: here) }
                     item(7, .bare, "バーを隠す", "arrow.up.to.line", on: here)
+                    item(8, .copy, "コピー可にする", "doc.on.doc", lit: s.copy == true, on: here)
+                    item(8, .memo, "メモ", "note.text", lit: Memo.shared.open, on: true)
+                    item(8, .scan, "QRコード", "qrcode.viewfinder", on: true)
+                    item(8, .rapid, tab.rapid == nil ? "連打" : "連打をやめる", "bolt.fill", lit: tab.rapid != nil, on: here)
                 }
+                if here { Loudness(tab: tab).arrive(8, shown) }
                 HStack(spacing: 10) {
                     Button("小さく", systemImage: "textformat.size.smaller") { tab.zoom(-0.1) }
                     Button("\(Int((s.zoom ?? 1) * 100))%") { tab.zoom(0) }.font(.subheadline.weight(.heavy).monospacedDigit()).frame(minWidth: 60)
@@ -408,7 +434,7 @@ struct MenuPanel: View {
                 VStack(spacing: 2) {
                     line(9, "新しいタブ", "plus") { close(); browser.open(nil) }
                     line(10, "プライベートタブ", "eyeglasses") { close(); browser.open(nil, secret: true) }
-                    if !tab.empty { line(11, tab.rapid == nil ? "連打" : "連打をやめる", "bolt.fill") { act(.rapid) } }
+                    line(10, "VPNのタブ", "lock.shield", note: Vpn.shared.set ? nil : "設定がまだ") { act(.vpn) }
                     if !tab.empty { line(11, "いま止まってる", "exclamationmark.arrow.circlepath", note: "記録して立て直す") { close(); tab.stuck() } }
                     if !Phone.on { line(11, Bed.shared.on ? "寝ながらモードを終わる" : "寝ながらモード", "bed.double.fill", note: Bed.shared.on ? nil : "顔の向きに合わせる") { act(.bed) } }
                     line(11, "画面を分ける", "rectangle.split.2x1", note: Phone.on ? "2つまで" : "最大4つ") { act(.beside) }

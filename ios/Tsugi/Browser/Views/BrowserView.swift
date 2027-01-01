@@ -21,6 +21,8 @@ struct BrowserView: View {
     @AppStorage(Wish.side) private var column = false
     @AppStorage(Wish.roof) private var dynamic = true
     @State private var ledge = 0.0
+    /// How high the keyboard stands.
+    @State private var board = 0.0
     @AppStorage(Wish.sideOpen) private var columnOpen = true
 
     struct Falling: Identifiable { let id = UUID(); var image: UIImage?; var frame: CGRect }
@@ -75,9 +77,17 @@ struct BrowserView: View {
                 Torn().ignoresSafeArea()
                 TearHands().allowsHitTesting(false)
                 CinemaView().ignoresSafeArea()
+                if let t = browser.floated { HoverView(tab: t, room: room(space.size, low, alone), flat: flat).id(t.id).transition(.scale(scale: 0.86).combined(with: .opacity)) }
+                MemoEdge().frame(width: 0, height: 0)
+                if Memo.shared.open { MemoView(room: room(space.size, low, alone), flat: flat, lid: max(0, board - low)).opacity(Memo.shared.ducked ? 0 : 1).transition(.move(edge: .trailing)) }
                 Notices().padding(.bottom, Phone.on && !browser.bare && !alone ? Phone.row : 0)
                 if Bed.shared.stage == nil { VStack { Spacer(); Gauge() }.padding(.bottom, 40).frame(maxWidth: .infinity) }
                 if let t = Bed.shared.stage { BedView(tab: t).id(t.id).transition(.opacity) }
+                if let said = browser.read {
+                    Color.black.opacity(0.4).ignoresSafeArea().onTapGesture { browser.read = nil }.transition(.opacity)
+                    Said(text: said) { browser.read = nil }.padding(20).frame(maxHeight: .infinity).transition(.scale(scale: 0.92).combined(with: .opacity))
+                }
+                GrabView().ignoresSafeArea()
                 if let q = browser.question { Asking(question: q).id(q.id) }
                 if let a = PasskeyDesk.shared.ask { PasskeySheet(ask: a).id(a.id) }
                 if let w = Hand.shared.wanted { HandOver(wanted: w, flat: flat).id(w.id) }
@@ -85,6 +95,7 @@ struct BrowserView: View {
             .animation(.spring(duration: 0.42, bounce: 0.14), value: browser.overview)
             .animation(Tear.shared.sudden ? nil : .spring(duration: 0.4), value: browser.bare)
             .animation(.spring(duration: 0.35), value: browser.shown.count > 1)
+            .animation(.spring(duration: 0.3, bounce: 0.15), value: browser.read)
             .transaction(value: browser.bare) { if Tear.shared.sudden { $0.disablesAnimations = true; $0.animation = nil } }
             .onChange(of: flat, initial: true) { sideways = flat }
             .onChange(of: space.size.width > space.size.height) { _, now in if Phone.on { panel = nil; PhoneFilm.shared.turned(now) } }
@@ -96,12 +107,18 @@ struct BrowserView: View {
         .onChange(of: browser.above ?? Look.shared.scheme, initial: true) { _, now in ClockInk.follow(now) }
         .foregroundStyle(Theme.text)
         .environment(browser)
+        .fullScreenCover(isPresented: Binding { browser.scanning } set: { browser.scanning = $0 }) { ScanView().environment(browser) }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
+            guard Memo.shared.open, let f = n.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            let all = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.bounds.height }.first ?? f.maxY
+            withAnimation(.easeOut(duration: 0.24)) { board = max(0, all - f.minY) }
+        }
         .onChange(of: typing) { if !typing { browser.typing = false } }
         .onChange(of: browser.current) { panel = nil; typing = false }
         .onChange(of: phase) {
             switch phase {
             case .active: browser.returned(); Bed.shared.away(false); ClockInk.follow(browser.above ?? Look.shared.scheme)
-            case .inactive: browser.leaving()
+            case .inactive: browser.leaving(); Memo.shared.save()
             case .background: Bed.shared.away(true)
             default: break
             }
@@ -213,6 +230,12 @@ struct BrowserView: View {
     /// The wide ones don't fit on an iPhone.
     private func forms(_ all: [Form: CGSize]) -> [Form: CGSize] { Phone.on ? all.filter { $0.key != .wide } : all }
 
+    /// Where windows over the page may stand: below the bar, above an iPhone's row.
+    private func room(_ size: CGSize, _ low: Double, _ alone: Bool) -> CGRect {
+        let top: CGFloat = browser.bare || Phone.on ? 8 : 62, end: CGFloat = Phone.on && !browser.bare && !alone ? Phone.row + 6 : 10
+        return CGRect(x: 8, y: top, width: max(200, size.width - 16), height: max(200, size.height - top - end))
+    }
+
     // MARK: The menu's doings
 
     private func act(_ a: MenuPanel.Act) {
@@ -225,7 +248,7 @@ struct BrowserView: View {
             Task {
                 let a = await tab.tool("read()") as? [String: Any]
                 guard let body = a?["body"] as? String else { return browser.say(Notice(kind: .word, words: "このページは読みやすい形にできませんでした")) }
-                article = Article(title: a?["title"] as? String ?? tab.title, by: a?["by"] as? String ?? "", site: tab.host, body: body, url: tab.url)
+                article = Article(title: a?["title"] as? String ?? tab.title, by: a?["by"] as? String ?? "", site: tab.host, body: body, url: tab.url, vpn: tab.vpn)
                 page = .reader
             }
         case .translate:
@@ -249,6 +272,13 @@ struct BrowserView: View {
             tab.reload()
         case .bare: if Phone.on { withAnimation(.spring(duration: 0.35)) { browser.bare = true } } else { Tear.shared.alone() }
         case .bed: Bed.shared.toggle()
+        case .copy:
+            let on = Memory.shared.site(tab.site).copy != true
+            tab.unlock(on)
+            browser.say(Notice(kind: .word, words: on ? "このサイトでは、どこでも選んでコピーできます" : "コピーの扱いを元に戻しました"))
+        case .vpn: if !browser.veiled() { page = .settings }
+        case .memo: Memo.shared.show(!Memo.shared.open)
+        case .scan: browser.scanning = true
         case .library: page = .library
         case .settings: page = .settings
         case .signer: browser.signer = true

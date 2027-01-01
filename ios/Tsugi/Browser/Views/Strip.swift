@@ -70,7 +70,8 @@ struct Strip: View {
         return HStack(spacing: 0) {
             Button { browser.show(t) } label: {
                 HStack(spacing: 7) {
-                    if t.playing?.playing == true { Image(systemName: "speaker.wave.2.fill").font(.caption2).foregroundStyle(Theme.gold) }
+                    if t.vpn { VpnMark(size: 11) }
+                    if t.noisy { Image(systemName: "speaker.wave.2.fill").font(.caption2).foregroundStyle(Theme.gold) }
                     Text(t.title.isEmpty ? (t.empty ? "新しいタブ" : t.host) : t.title).font(.footnote.weight(on ? .bold : .medium)).foregroundStyle(on ? Theme.text : Theme.quiet).lineLimit(1)
                     Spacer(minLength: 0)
                 }
@@ -149,7 +150,7 @@ struct Joint: View {
                 HStack(spacing: 6) {
                     ZStack(alignment: .bottomTrailing) {
                         SiteIcon(tab: t, size: 18)
-                        if t.playing?.playing == true { Image(systemName: "speaker.wave.2.fill").font(.system(size: 8, weight: .black)).foregroundStyle(Theme.gold).offset(x: 6, y: 3) }
+                        if t.noisy { Image(systemName: "speaker.wave.2.fill").font(.system(size: 8, weight: .black)).foregroundStyle(Theme.gold).offset(x: 6, y: 3) }
                     }
                     if words {
                         Text(t.title.isEmpty ? (t.empty ? "新しいタブ" : t.host) : t.title).font(.footnote.weight(mine ? .bold : .medium)).foregroundStyle(mine ? Theme.text : Theme.quiet).lineLimit(1)
