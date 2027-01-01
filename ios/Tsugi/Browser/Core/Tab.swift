@@ -743,8 +743,11 @@ final class Tab: NSObject, Identifiable {
 
     /// Two taps: the page stays, and the link opens in a tab behind it. Where the first of the two
     /// has already set the page off, that is taken back.
+    var twiced: Bool { answered.at > .now - 1.5 }
     private func twice(_ url: URL?) {
         answered = (url, .now)
+        // Taps that took long enough for a long press on a busy device: the tab behind is what was meant.
+        if let url, browser.floated?.url == url { browser.unfloat() }
         guard let url else {
             guard let code = grip?.code else { return }
             Task {
