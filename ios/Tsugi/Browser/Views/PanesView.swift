@@ -36,7 +36,7 @@ struct PanesView: View {
                         let f = now[t.id] ?? still[t.id] ?? .zero, whole = still[t.id]?.size ?? f.size
                         let high = (still[t.id] ?? f).minY < 1
                         let next = high && roof > 0 ? shown.filter { $0.id != t.id && !$0.empty && (still[$0.id]?.minY ?? 9) < 1 } : []
-                        Pane(tab: t, split: set.split, tight: room != nil, size: whole, roof: high ? roof : 0, crowned: !grounded,
+                        Pane(tab: t, split: set.split, tight: room != nil || set.split && whole.width < aim.width - 2, size: whole, roof: high ? roof : 0, crowned: !grounded,
                              left: next.first { (still[$0.id]?.minX ?? 0) < f.minX }?.roof?.color, right: next.first { (still[$0.id]?.minX ?? 0) > f.minX }?.roof?.color,
                              search: { browser.focus(t); search() })
                             .environment(\.foot, f.maxY >= size.height - 2 ? foot : 0)
@@ -135,7 +135,7 @@ private struct Pane: View {
             if split, Theme.skin != .plain { head(on).zIndex(1) }
             ZStack {
                 if tab.empty, Theme.skin == .plain { PlainStart(tab: tab) } else if tab.empty { StartPage(calm: split, search: search) } else {
-                    PageHost(tab: tab, size: CGSize(width: size.width, height: max(0, size.height - (split ? Self.head : 0)) + lift), lift: lift, foot: foot, narrow: split || tight)
+                    PageHost(tab: tab, size: CGSize(width: size.width, height: max(0, size.height - (split ? Self.head : 0)) + lift), lift: lift, foot: foot, narrow: tight)
                         .padding(.top, -lift)
                     if lift > 0 {
                         VStack(spacing: 0) { Crown(roof: tab.roof, left: left, right: right, width: size.width, secret: tab.secret).frame(height: lift); Spacer(minLength: 0) }
