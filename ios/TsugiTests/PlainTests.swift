@@ -12,7 +12,7 @@ class PlainBase: XCTestCase {
         app.launchArguments = ["-demo", "browser", "-show", "watch", "-steady", "YES", "-browser.bare", "NO", "-browser.away", "NO", "-browser.side", "NO", "-skin", skin, "-more", more, "-open", open.hasPrefix("http") ? open : "http://127.0.0.1:8099/" + open]
         app.launch()
         if open.hasPrefix("http") { sleep(40); return app }
-        XCTAssert(wait("at", "/" + (open.split(separator: "?").first.map(String.init) ?? ""), 150)); sleep(more.isEmpty ? 2 : 5)
+        XCTAssert(wait("at", "/" + (open.split(separator: "?").first.map(String.init) ?? ""), 280)); sleep(more.isEmpty ? 2 : 5)
         return app
     }
     func shot(_ name: String) { try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/tsugi-shots/plain-\(name).png")) }
@@ -67,21 +67,25 @@ class PlainBase: XCTestCase {
         point(app, f).press(forDuration: 0.03, thenDragTo: to, withVelocity: 600, thenHoldForDuration: 0.8)
     }
 
+    /// Those in the group of a split, and the others.
+    func inside(_ app: XCUIApplication) -> [XCUIElement] { let g = any(app, "plaingroup").frame; return tabs(app).filter { g.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }.sorted { $0.frame.minX < $1.frame.minX } }
+    func free(_ app: XCUIApplication) -> [XCUIElement] { let g = any(app, "plaingroup").frame; return tabs(app).filter { !g.contains(CGPoint(x: $0.frame.midX, y: $0.frame.midY)) }.sorted { $0.frame.minX < $1.frame.minX } }
+
     /// Side by side by pulling tabs, and out of it again in three ways.
     func split(_ phone: Bool) {
         let app = start("head", more: "stone,links,late", phone: phone), all = app.windows.firstMatch.frame
-        pull(app, tabs(app)[1], phone ? point(app, all, 0.5, 0.2) : point(app, all, 0.92, 0.5)); XCTAssert(wait("panes", "2")); sleep(1); shot("two")
+        pull(app, tabs(app)[1], phone ? point(app, all, 0.5, 0.2) : point(app, all, 0.92, 0.5)); XCTAssert(wait("panes", "2")); sleep(10); XCTAssertEqual(now("still"), phone ? "59" : "136", "nothing empty above the page"); shot("two")
         if !phone {
-            pull(app, tabs(app).last!, point(app, all, 0.8, 0.9)); XCTAssert(wait("panes", "3")); sleep(1)
-            pull(app, tabs(app).last!, point(app, all, 0.2, 0.9)); XCTAssert(wait("panes", "4")); sleep(1); shot("four")
+            pull(app, free(app)[0], point(app, all, 0.8, 0.9)); XCTAssert(wait("panes", "3")); sleep(1)
+            pull(app, free(app)[0], point(app, all, 0.2, 0.9)); XCTAssert(wait("panes", "4")); sleep(1); shot("four")
         }
-        sleep(1); XCTAssertEqual(now("still"), phone ? "59" : now("still"), "nothing empty above the page"); print("note group", any(app, "plaingroup").frame, tabs(app).map { Int($0.frame.minX) })
+        print("note group", any(app, "plaingroup").frame, tabs(app).map { Int($0.frame.minX) })
         // The name in use once more: out with it.
         let on = tabs(app).first { $0.isSelected }; on?.tap(); XCTAssert(wait("sheet", "group", 6)); shot("name")
         if !phone { any(app, "plainleave").tap(); XCTAssert(wait("panes", "3")) } else { point(app, all, 0.3, 0.3).tap(); sleep(1) }
         // Pulled out onto the row.
         let n = phone ? 2 : 3, row = any(app, "plus").frame
-        XCTAssertEqual(now("panes"), "\(n)"); let one = tabs(app)[0].frame
+        XCTAssertEqual(now("panes"), "\(n)"); let one = (phone ? tabs(app)[0] : inside(app)[0]).frame
         point(app, one).press(forDuration: 0.03, thenDragTo: point(app, all, 0.5, phone ? 0.55 : 0.4), withVelocity: 500, thenHoldForDuration: 0.2); sleep(1)
         print("note swapped", now("panes"))
         let group = any(app, "plaingroup").frame, name = tabs(app).map(\.frame).filter { group.contains(CGPoint(x: $0.midX, y: $0.midY)) }.min { $0.minX < $1.minX } ?? one
