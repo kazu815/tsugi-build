@@ -130,6 +130,7 @@ struct Bar: View {
             }
             if typing {
                 if !text.isEmpty { Button("消す", systemImage: "xmark.circle.fill") { text = "" }.buttonStyle(.plain).foregroundStyle(Theme.quiet).padding(.trailing, 12) }
+                Button("QRコードを読む", systemImage: "qrcode.viewfinder") { typing = false; browser.typing = false; browser.scanning = true }.font(.system(size: 16, weight: .semibold)).buttonStyle(.plain).foregroundStyle(Theme.gold).frame(width: 42, height: 42).contentShape(.rect).accessibilityIdentifier("qr")
             } else if tab?.empty == false {
                 Button(tab?.loading == true ? "止める" : "読み込み直す", systemImage: tab?.loading == true ? "xmark" : "arrow.clockwise") {
                     if tab?.loading == true { tab?.web?.stopLoading() } else { tab?.reload() }

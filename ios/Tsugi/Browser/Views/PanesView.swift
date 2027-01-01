@@ -201,7 +201,7 @@ private struct Pane: View {
             Image(systemName: tab.hushed ? "speaker.slash.fill" : tab.loud < 0.5 ? "speaker.wave.1.fill" : "speaker.wave.2.fill")
                 .font(.system(size: 12, weight: .bold)).foregroundStyle(tab.tuning ? Theme.gold : Theme.light)
                 .frame(width: 36).frame(maxHeight: .infinity).contentShape(.rect)
-                .opacity(tab.hushed || tab.playing?.playing == true ? 1 : 0.35)
+                .opacity(tab.hushed || tab.noisy ? 1 : 0.35)
                 .onTapGesture { if tab.hushed, tab.loud == 0 { Task { await tab.level(1) } } else { tab.hush(!tab.hushed) } }
                 .gesture(LongPressGesture(minimumDuration: 0.35).sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global)).onChanged { g in
                     guard case .second(true, let d) = g else { return }
@@ -229,7 +229,7 @@ private struct Pane: View {
             Buzz.hit(.medium)
             Task {
                 if await tab.levels() { withAnimation(.spring(duration: 0.3)) { tab.tuning = true } } else {
-                    Browser.shared.say(Notice(kind: .word, words: tab.playing == nil ? "動画や音が出ている時に使えます" : "このサイトの音量は変えられません。軽く押すと音を消せます"))
+                    Browser.shared.say(Notice(kind: .word, words: tab.playing == nil && !tab.sounds ? "動画や音が出ている時に使えます" : "このサイトの音量は変えられません。軽く押すと音を消せます"))
                 }
             }
         }
@@ -345,6 +345,7 @@ private struct DropCatcher: UIViewRepresentable {
 
     final class Net: UIView, UIDropInteractionDelegate {
         weak var browser: Browser?
+        override func didMoveToWindow() { super.didMoveToWindow(); if window != nil { Grab.shared.net = self } }
 
         override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
             guard browser?.carrying == true else { return false }
@@ -452,6 +453,7 @@ struct PageHost: UIViewRepresentable {
         (v.gestureRecognizers?.first as? Spy)?.seen = { [weak tab, browser] p in
             guard let tab else { return }
             tab.touch = CGPoint(x: p.x, y: p.y - tab.lift)
+            tab.landed(p)
             // A finger on the page: whatever was carried has long been let go.
             if browser.landing != nil { browser.letGo() }
             browser.focus(tab)

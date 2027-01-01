@@ -157,6 +157,12 @@ struct Settings: View {
     @AppStorage(Wish.mix) private var mix = true
     @AppStorage(Wish.side) private var side = false
     @AppStorage(Wish.roof) private var dynamic = true
+    @AppStorage(Wish.hover) private var hover = true
+    @AppStorage(Wish.twice) private var twice = true
+    @AppStorage(Wish.copy) private var copy = true
+    @AppStorage(Wish.chat) private var chat = true
+    @AppStorage(Wish.memo) private var memo = true
+    @AppStorage(Wish.rushing) private var rush = 2.0
     @AppStorage(Wish.near) private var near = true
     @AppStorage(Wish.tongue) private var tongue = true
     @AppStorage("browser.dark") private var dark = false
@@ -192,6 +198,16 @@ struct Settings: View {
                 Toggle("YouTubeをアプリ版に近い操作にする", isOn: $tube)
                 Toggle("いくつものタブの音を同時に鳴らす", isOn: $mix)
                 Toggle("音の出る自動再生を許す（新しいタブから）", isOn: $autoplay)
+                Picker("動画の長押し（押している間だけ）", selection: $rush) { Text("使わない").tag(0.0); ForEach([1.5, 2, 2.5, 3, 4, 5], id: \.self) { Text("\($0.formatted())倍").tag($0) } }.pickerStyle(.menu)
+                    .onChange(of: rush) { browser.tabs.forEach { $0.follow() } }
+                Toggle("YouTubeのライブの全画面に、チャットの窓を出す（次に開いたページから）", isOn: $chat)
+            }
+            section("リンクとメモ") {
+                Toggle("リンクの長押しで、ページを浮かせて見る", isOn: $hover)
+                Text(hover ? "長押ししたままタブバーへ運ぶと、別のタブで開きます。QRコードの絵も、リンクと同じに扱えます。" : "長押しすると、前と同じメニューが出ます。タブバーへは運べません。").font(.footnote).foregroundStyle(Theme.quiet)
+                Toggle("リンクを2回押すと、別のタブで裏に開く", isOn: $twice).onChange(of: twice) { browser.tabs.forEach { $0.follow() } }
+                Toggle("コピーを止めているページでも、文章を選べるようにする（次に開いたページから）", isOn: $copy)
+                Toggle("右の縁の下のほうから引いて、メモを出す", isOn: $memo)
             }
             if !Phone.on {
             section("寝ながらモード") {

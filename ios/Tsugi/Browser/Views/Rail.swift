@@ -15,7 +15,7 @@ struct SiteIcon: View {
         }
         .frame(width: size, height: size)
         .overlay(alignment: .bottomTrailing) {
-            if tab.playing?.playing == true {
+            if tab.noisy {
                 Image(systemName: "speaker.wave.2.fill").font(.system(size: size * 0.34, weight: .bold)).foregroundStyle(Theme.ink).padding(2.5)
                     .background { Circle().fill(Theme.gold) }.offset(x: size * 0.22, y: size * 0.18)
             }
@@ -109,6 +109,8 @@ struct Rail: View {
         .buttonStyle(Key())
         .frame(width: side.width)
         .frame(maxHeight: .infinity, alignment: .top)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { browser.rail = $0 }
+        .onDisappear { browser.rail = .zero }
         .modifier(Bed(over: side.over, secret: browser.secret))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("rail")

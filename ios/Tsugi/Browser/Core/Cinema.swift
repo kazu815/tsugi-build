@@ -598,7 +598,7 @@ final class FilmPull: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
     }
     @objc private func pulled() { Cinema.shared.moved(self, page) }
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard let page, page.moves else { return false }
+        guard let page, page.moves, !page.talks(touch.location(in: page)) else { return false }
         return page.reels || Cinema.shared.full || page.film?.at.contains(touch.location(in: page)) == true
     }
     func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { page.map { Cinema.shared.takes(self, $0) } ?? false }

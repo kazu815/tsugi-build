@@ -134,12 +134,14 @@
     const press = t => {
         if (touch !== t) return;
         touch = null;
+        // Two taps: that film goes into a tab of its own.
+        if (performance.now() - (globalThis.tsugiTwice ?? -1e9) < 1500) return;
         if (location.href !== t.from || !t.a.isConnected) return;
         made = performance.now(); making = true;
         try { (t.target.isConnected && typeof t.target.click === 'function' ? t.target : t.a).click(); } finally { making = false; }
     };
     addEventListener('click', e => {
-        if (!e.isTrusted && !making) return;
+        if (!e.isTrusted && !e.again && !making) return;
         // The real one, late after all.
         if (e.isTrusted && performance.now() - made < 700) { made = -1e9; e.preventDefault(); e.stopImmediatePropagation(); return; }
         touch = null;

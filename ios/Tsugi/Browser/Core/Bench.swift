@@ -179,10 +179,29 @@ extension Demo {
         // Pictures show only pages of our own (shield/bench/server.py), nobody else's.
         let own = "http://127.0.0.1:8099", film = own + "/film", stone = own + "/stone", news = own + "/news", shop = own + "/shop"
         func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
+        func picture(_ name: String) {
+            guard let w = browser.tab?.stand?.window ?? Tear.shared.window else { return }
+            let f = UIGraphicsImageRendererFormat(); f.scale = 1
+            try? UIGraphicsImageRenderer(size: w.bounds.size, format: f).pngData { _ in w.drawHierarchy(in: w.bounds, afterScreenUpdates: false) }.write(to: URL(filePath: "/tmp/tsugi-shots/\(name).png"))
+        }
         // What an earlier run switched on doesn't stay.
         for w in [Wish.side, Wish.sideOpen] where show != "rail" && show != "shelf" { UserDefaults.standard.removeObject(forKey: w) }
         switch show {
         case "page": open(stone)
+        case "watch":
+            // Opens what the test names and writes down ten times a second how things stand.
+            Memo.shared.wipe()
+            open(UserDefaults.standard.string(forKey: "open") ?? own + "/links")
+            let begun = Date.now
+            var lines: [String] = []
+            while begun > .now - 400 {
+                await wait(0.1)
+                guard let t = browser.tab else { continue }
+                let page = (try? await t.web?.callAsyncJavaScript("const v=document.querySelector('video');return [v?.playbackRate??0,v&&!v.paused?1:0,document.fullscreenElement?1:0,window.turns??0].join(' ')", arguments: [:], in: nil, contentWorld: .page)) as? String ?? "- - - -"
+                let chat = (try? await t.web?.callAsyncJavaScript("const h=document.querySelector('[data-tsugi-chat]')?.shadowRoot,b=h?.querySelector('.b'),f=h?.querySelector('iframe');let n=-1;try{n=f?.contentDocument?.querySelectorAll('yt-live-chat-text-message-renderer').length??-1}catch{};return b?[b.hidden?0:1,Math.round(b.offsetWidth),Math.round(b.offsetHeight),n].join(' '):''", arguments: [:], in: nil, contentWorld: .tsugi)) as? String ?? ""
+                lines.append("\(Int(Date.now.timeIntervalSince(begun) * 10)) tabs \(browser.tabs.count) at \(t.url?.path() ?? "") hover \(browser.floated?.web?.url?.path() ?? "-") film \(page) grab \(Grab.shared.load == nil ? 0 : Grab.shared.carrying ? 2 : 1) memo \(Memo.shared.pieces.count) noisy \(t.noisy ? 1 : 0) panes \(browser.seen.count) chat \(chat)")
+                try? lines.suffix(900).joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/watch.txt", atomically: true, encoding: .utf8)
+            }
         case "stuck":
             open(film); await wait(5)
             if let s = browser.tab?.web?.window?.windowScene { Floating.shared.pretend(s) }

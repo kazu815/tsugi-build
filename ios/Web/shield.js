@@ -475,7 +475,8 @@
     };
     for (const t of ['touchstart', 'pointerdown', 'mousedown']) addEventListener(t, early, { capture: true, passive: true });
     addEventListener('click', e => {
-        if (!e.isTrusted) return;
+        // `again`: hold.js had it wait for a second tap.
+        if (!e.isTrusted && !e.again) return;
         const path = e.composedPath();
         const a = path.find(x => x instanceof Element && x.matches?.('a[href],area[href]'));
         // Only a link that could be seen counts as chosen.

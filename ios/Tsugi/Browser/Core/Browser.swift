@@ -68,6 +68,15 @@ final class Browser {
     /// On an iPhone: the row below is small while a page is read downwards.
     var slim = false
     private(set) var notice: Notice?
+    /// A link's page that floats over the one it was opened from.
+    private(set) var floated: Tab?
+    /// What a code said that isn't an address.
+    var read: String?
+    var scanning = false
+    /// Where each tab stands in the row or the column, on the whole screen; where the column and an iPhone's row are.
+    @ObservationIgnored var spots: [UUID: CGRect] = [:]
+    @ObservationIgnored var rail = CGRect.zero
+    @ObservationIgnored var row = CGRect.zero
     private(set) var question: Question?
     let loads = Loads()
     /// Closed tabs, to bring back.
@@ -154,6 +163,8 @@ final class Browser {
     /// A window a page may open: a tab of its own, tied to that page as WebKit wants it.
     func window(for opener: Tab, _ settings: WKWebViewConfiguration) -> WKWebView? {
         let t = Tab(self, secret: opener.secret)
+        // Asked for by a page that only floats: that one becomes a tab first.
+        if opener === floated { settleHover() }
         t.opener = opener.id
         add(t)
         let web = t.wake(settings)
@@ -162,6 +173,7 @@ final class Browser {
     }
 
     func close(_ t: Tab) {
+        if t === floated { return unfloat() }
         guard let i = tabs.firstIndex(where: { $0 === t }) else { return }
         if !t.secret, let url = t.url {
             closed.append(SavedTab(id: UUID(), url: url, title: t.title, state: t.state, pinned: t.pinned))
@@ -190,6 +202,52 @@ final class Browser {
             }
         }
         keepSoon()
+    }
+
+    // MARK: A link's page over this one
+
+    func float(_ url: URL, secret: Bool) {
+        if floated != nil { unfloat() }
+        let t = Tab(self, secret: secret)
+        t.hovering = true
+        t.load(url)
+        withAnimation(.spring(duration: 0.38, bounce: 0.2)) { floated = t }
+    }
+    func unfloat() {
+        guard let t = floated else { return }
+        withAnimation(.easeOut(duration: 0.18)) { floated = nil }
+        // Until the picture of it has gone.
+        Task { try? await Task.sleep(for: .milliseconds(240)); if !tabs.contains(where: { $0 === t }) { t.drop() } }
+    }
+    /// It becomes a tab as it stands, with all that was done in it.
+    func settleHover() {
+        guard let t = floated else { return }
+        t.hovering = false
+        withAnimation(.easeOut(duration: 0.18)) { floated = nil }
+        add(t)
+        show(t)
+    }
+    /// The page below goes there instead.
+    func here() {
+        guard let t = floated else { return }
+        let to = t.url
+        unfloat()
+        if let to { tab?.load(to) }
+    }
+
+    /// A link that was carried to the tabs: it opens there, and the page on screen stays.
+    func drop(_ url: URL, secret: Bool, before: UUID?) {
+        let t = Tab(self, secret: secret)
+        let pins = tabs.filter(\.pinned).count
+        withAnimation(.spring(duration: 0.4, bounce: 0.25)) {
+            if let before, let i = tabs.firstIndex(where: { $0.id == before }) {
+                if let f = shelf.place[before], tabs[i].secret == secret { shelf.put([t.id], in: f) }
+                tabs.insert(t, at: max(pins, i))
+            } else { tabs.append(t) }
+        }
+        t.load(url)
+        keepSoon()
+        say(Notice(kind: .word, words: "別のタブで開きました"))
     }
 
     // MARK: Side by side
@@ -518,7 +576,7 @@ final class Browser {
     /// leads, and the rest are told beforehand to play along.
     func conduct() {
         guard Wish.on(Wish.mix, true) else { return }
-        let loud = tabs.filter { $0.playing?.playing == true }
+        let loud = tabs.filter(\.noisy)
         let old = lead
         if !loud.contains(where: { $0.id == lead }) { lead = (loud.first { $0.playing?.big == true } ?? loud.first)?.id }
         guard lead != old else { return }

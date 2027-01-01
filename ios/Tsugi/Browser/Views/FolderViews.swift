@@ -56,7 +56,7 @@ struct Handle: ViewModifier {
             .contextMenu { TabMenu(tab: tab, close: close) }
             .onDrag { browser.carry(.tab(tab.id)); return NSItemProvider(object: tab.id.uuidString as NSString) }
             .modifier(Nest(node: .tabs(tab.pinned ? [tab.id] : browser.together(tab.id)), flat: flat))
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame($0) }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame($0); browser.spots[tab.id] = $0 }
             .id(tab.id)
     }
 }

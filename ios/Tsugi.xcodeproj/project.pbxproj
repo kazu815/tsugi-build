@@ -76,7 +76,7 @@
 				INFOPLIST_FILE = Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", );
 				LIBRARY_SEARCH_PATHS = ("$(inherited)", "$(SRCROOT)/../build/lib/$(PLATFORM_NAME)", );
-				MARKETING_VERSION = 2.3;
+				MARKETING_VERSION = 2.4;
 				OTHER_LDFLAGS = ("-ltsugi_core", "-framework", Security, "-framework", SystemConfiguration, "-framework", CoreFoundation, "-liconv", );
 				/* Never change this: a different ID makes iOS see a different app. The name on the
 				   Home Screen can change freely; it is CFBundleDisplayName. */
