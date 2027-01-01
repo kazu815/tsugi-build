@@ -38,7 +38,7 @@ final class HandsTests: XCTestCase {
         point(app, soft).tap(); sleep(2); let n = now("film", 4); point(app, soft).doubleTap(); XCTAssert(wait("tabs", "3", 15)); XCTAssertEqual(now("film", 4), n, "a page that changes by itself doesn't")
         // Carried to the tabs.
         let goal = phone ? any(app, "tabs").frame : any(app, "plus").frame
-        point(app, f).press(forDuration: 0.75, thenDragTo: point(app, goal, 0.2), withVelocity: 500, thenHoldForDuration: 1.2)
+        point(app, f).press(forDuration: 3, thenDragTo: point(app, goal, 0.2), withVelocity: 300, thenHoldForDuration: 1.2)
         XCTAssert(wait("tabs", "4", 15), "carried"); XCTAssertEqual(now("at"), "/links")
         print("note grabbed", Set(lines.compactMap { l in l.firstIndex(of: "grab").map { l[$0 + 1] } }))
         // And what was asked for becomes a tab from the window.

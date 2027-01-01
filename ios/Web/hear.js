@@ -121,9 +121,10 @@
             a.set(b.subarray(at, at + s), o + 7);
             o += n;
         }
-        return { bytes: a, at: begin / h.scale };
+        return { bytes: a, at: begin / h.scale, long: out.length * 1024 / RATES[h.rate] };
     };
 
+    const RATES = [96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000, 7350];
     // ---- One after the other, and never much at once ----
     const queue = [];
     let busy = false, numbers = 0;
@@ -131,13 +132,13 @@
         if (busy) return;
         busy = true;
         while (queue.length) {
-            const { film, bytes, at } = queue.shift();
-            try { await print(film, bytes, at); } catch { film.bad = (film.bad ?? 0) + 1; }
+            const { film, bytes, at, long } = queue.shift();
+            try { await print(film, bytes, at, long); } catch { film.bad = (film.bad ?? 0) + 1; }
             await new Promise(r => later(r, 30));
         }
         busy = false;
     };
-    const print = async (film, bytes, at) => {
+    const print = async (film, bytes, at, should) => {
         ready();
         const got = await new Off(1, 1, RATE).decodeAudioData(bytes.buffer), n = got.length;
         const fits = film.rest && Math.abs(film.rest.end - at) < 0.06, old = fits ? film.rest.pcm : new Float32Array(0), pcm = new Float32Array(old.length + n);
@@ -161,7 +162,7 @@
         }
         const from = Math.max(0, Math.round((k / 8 - start) * RATE));
         film.rest = { pcm: pcm.slice(Math.min(from, pcm.length)), end: start + pcm.length / RATE, bands: before };
-        if (bits.length) apply(send, doc, [new Note(key + 'p', { detail: text({ film: film.n, long: film.long, from: first, bits }) })]);
+        if (bits.length) apply(send, doc, [new Note(key + 'p', { detail: text({ film: film.n, long: film.long, from: first, bits, odd: n - Math.round(should * RATE) }) })]);
     };
     const take = (t, chunk, offset) => {
         if (t.shut || queue.length > 400) return;
@@ -191,7 +192,7 @@
                 t.moof = null;
                 if (p && Number.isFinite(long)) {
                     if (!t.film || Math.abs(t.film.long - long) > 3) t.film = { n: ++numbers, long };
-                    queue.push({ film: t.film, bytes: p.bytes, at: p.at + offset });
+                    queue.push({ film: t.film, bytes: p.bytes, at: p.at + offset, long: p.long });
                     next();
                 }
             }
