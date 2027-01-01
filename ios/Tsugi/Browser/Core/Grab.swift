@@ -81,84 +81,84 @@ final class Grab {
 }
 
 /// A finger that rests on a link, or on a picture with a code in it. It comes before WebKit's own
-/// menu, and the page hears no more of that finger. It hangs on what holds the page, never on the page
-/// itself: WebKit keeps everything there waiting until the page has dealt with the finger's end.
-final class Rest: UILongPressGestureRecognizer, UIGestureRecognizerDelegate {
+/// menu, and the page hears no more of that finger. It counts the time itself and never begins the way
+/// other gestures do: UIKit would let it wait for the menu's own until the finger is up again.
+final class Rest: UIGestureRecognizer, UIGestureRecognizerDelegate {
     private weak var tab: Tab?
     private var page: PageView? { tab?.web as? PageView }
-    /// It is about to begin, or has, with something to carry.
-    private var taking = false
+    private var one: UITouch?
+    private var from = CGPoint.zero
+    private var start = 0.0
+    private var waiting: Task<Void, Never>?
+    /// Up again, while the page still owed an answer.
+    private var up = false
+    private var lifted = false
 
     init(_ tab: Tab) {
         self.tab = tab
         super.init(target: nil, action: nil)
-        minimumPressDuration = 0.42
-        allowableMovement = 9
+        (cancelsTouchesInView, delaysTouchesEnded) = (false, false)
         delegate = self
-        addTarget(self, action: #selector(held))
     }
-    @objc private func held() {
-        let p = location(in: nil)
-        switch state {
-        case .began:
-            from = p
-            up = false
-            waiting?.cancel()
-            if let l = load { lift(l, p); return }
-            // The page is busy and hasn't said yet what the finger is on, or the picture is still being
-            // looked through. Meanwhile the finger stays where it is.
-            let finger = tab?.fingers
-            waiting = Task { [weak self] in
-                for _ in 0..<60 where self?.tab?.grip == nil { try? await Task.sleep(for: .milliseconds(50)) }
-                let said = await self?.tab?.grip?.code?.value
-                guard let self, !Task.isCancelled, self.tab?.fingers == finger, self.up || self.state == .began || self.state == .changed else { return }
-                guard let page = self.page, let tab = self.tab, !tab.hovering, let g = tab.grip else { return self.give() }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+    override func canBePrevented(by g: UIGestureRecognizer) -> Bool { false }
+    override func canPrevent(_ g: UIGestureRecognizer) -> Bool { false }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        // A second finger means something else.
+        guard one == nil, touches.count == 1, !lifted, let t = touches.first else { if !lifted { drop() }; return }
+        waiting?.cancel()
+        guard Wish.on(Wish.hover, true), Grab.shared.load == nil, let tab, !tab.hovering, tab.rapid == nil else { state = .failed; return }
+        (one, from, up) = (t, t.location(in: nil), false)
+        start = t.timestamp
+        let begun = start
+        waiting = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(max(0.02, 0.42 - (ProcessInfo.processInfo.systemUptime - begun))))
+            // The page is busy and hasn't said yet what the finger is on.
+            for _ in 0..<60 where self?.tab?.grip == nil && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+            guard !Task.isCancelled, let g = self?.tab?.grip, g.url != nil || g.code != nil else { return }
+            // Or the picture is still being looked through.
+            let said = g.url == nil ? await g.code?.value : nil
+            guard let self, !Task.isCancelled, self.up || self.one != nil, let page = self.page, let tab = self.tab, !tab.hovering, tab.rapid == nil, Grab.shared.load == nil else { return }
+            if let url = g.url ?? said.flatMap(Codes.link) {
                 // Up again before the page had said anything: that was a long press all the same.
-                if self.up { if let url = g.url ?? said.flatMap(Codes.link) { Browser.shared.float(url, secret: tab.secret) }; return }
-                if let url = g.url ?? said.flatMap(Codes.link) { return self.lift(Grab.Load(url: url, words: g.words, secret: tab.secret), self.location(in: nil)) }
-                if let said { Browser.shared.read = said; self.quiet(page) }
-                self.give()
+                guard let one = self.one else { return Browser.shared.float(url, secret: tab.secret) }
+                self.lifted = true
+                self.hush(page)
+                page.scrollView.isScrollEnabled = false
+                Grab.shared.began(Grab.Load(url: url, words: g.words, secret: tab.secret), one.location(in: nil))
+            } else if let said {
+                // A code that holds something else is shown as it is.
+                Browser.shared.read = said
+                self.hush(page)
             }
-        case .changed:
-            if Grab.shared.load == nil { if hypot(p.x - from.x, p.y - from.y) > 14 { give() } } else { Grab.shared.moved(p) }
-        case .ended:
-            if Grab.shared.load == nil { up = true; return }
-            page?.scrollView.isScrollEnabled = true
-            Grab.shared.ended(true)
-        case .cancelled, .failed: waiting?.cancel(); page?.scrollView.isScrollEnabled = true; Grab.shared.ended(false)
-        default: break
         }
     }
-    private var from = CGPoint.zero
-    private var up = false
-    private var waiting: Task<Void, Never>?
-    /// Gives the finger back.
-    private func give() { waiting?.cancel(); isEnabled = false; isEnabled = true }
-    private func lift(_ l: Grab.Load, _ p: CGPoint) {
-        Grab.shared.began(l, p)
-        // WebKit's own menu for a picture, where the code in it is meant. And the page stands still.
-        if let page { quiet(page); page.scrollView.isScrollEnabled = false }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let one, touches.contains(one) else { return }
+        let p = one.location(in: nil)
+        if lifted { Grab.shared.moved(p) } else if hypot(p.x - from.x, p.y - from.y) > 9 { drop() }
     }
-    private func quiet(_ v: UIView) {
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        guard let one, touches.contains(one) else { return }
+        // A tap is a tap, however long the page thinks about it.
+        if !lifted { if one.timestamp - start < 0.42 { waiting?.cancel() } else { up = true } }
+        done(true)
+    }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { if let one, touches.contains(one) { waiting?.cancel(); done(false) } }
+    override func reset() { super.reset(); if lifted { done(false) }; one = nil }
+
+    private func drop() { waiting?.cancel(); one = nil; state = .failed }
+    private func done(_ well: Bool) {
+        one = nil
+        if lifted { lifted = false; page?.scrollView.isScrollEnabled = true; Grab.shared.ended(well) }
+        state = .failed
+    }
+    /// The page's own gestures lose the finger: its menu, its way of carrying a link, its marking of words.
+    private func hush(_ v: UIView) {
         for i in v.interactions { (i as? UIContextMenuInteraction)?.dismissMenu() }
-        v.subviews.forEach(quiet)
-    }
-    /// WebKit has a dozen of its own on the same finger, and some begin with the touch. From here on they
-    /// have to yield, above all its own menu and its own way of carrying a link.
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { !taking && Grab.shared.load == nil }
-    override func canBePrevented(by g: UIGestureRecognizer) -> Bool { !taking && super.canBePrevented(by: g) }
-    override func reset() { super.reset(); taking = false }
-    private var load: Grab.Load? {
-        guard let tab, !tab.hovering, let g = tab.grip, g.at > .now - 1.6, tab.rapid == nil, let url = g.url ?? g.said.flatMap(Codes.link) else { return nil }
-        return Grab.Load(url: url, words: g.words, secret: tab.secret)
-    }
-    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
-        guard Wish.on(Wish.hover, true), Grab.shared.load == nil, let tab else { return false }
-        // A code that holds something else is shown as it is.
-        if load == nil, let said = tab.grip?.said, tab.grip!.at > .now - 1.6, tab.grip?.url == nil { Browser.shared.read = said; return false }
-        guard !tab.hovering, tab.rapid == nil else { return false }
-        taking = load != nil
-        return taking || tab.grip.map { $0.code != nil && $0.said == nil } ?? true
+        for g in v.gestureRecognizers ?? [] where g.isEnabled && g !== self { g.isEnabled = false; g.isEnabled = true }
+        v.subviews.forEach(hush)
     }
 }
 
