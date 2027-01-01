@@ -152,6 +152,8 @@ final class PlainPhoneTests: PlainBase {
     func test5SplitTaps() { taps(true, split: true) }
     func test6Old() { old("obsidian") }
     func test7Old() { old("liquid") }
+    func testLumen() { old("lumen") }
+    func testComb() { old("comb") }
     func test8Tempo() { tempo(true) }
     /// A real one, only its numbers: it counts 30 times a second.
     func test9Real() { tempo(true, "https://orteil.dashnet.org/cookieclicker/") }
