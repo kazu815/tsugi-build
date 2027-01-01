@@ -1398,6 +1398,9 @@ extension Tab: WKNavigationDelegate {
     func webView(_ web: WKWebView, decidePolicyFor response: WKNavigationResponse) async -> WKNavigationResponsePolicy {
         if let http = response.response as? HTTPURLResponse, response.isForMainFrame,
            http.value(forHTTPHeaderField: "Content-Disposition")?.lowercased().hasPrefix("attachment") == true { return .download }
+        // A page that is quicker than a second tap waits for that one: it would come down on the new page.
+        // While the answer is on its way the time passes anyway.
+        if response.isForMainFrame, response.canShowMIMEType, Wish.on(Wish.twice, true), let t = tapped, t.at.timeIntervalSinceNow > -0.36 { try? await Task.sleep(for: .seconds(0.36 + t.at.timeIntervalSinceNow)) }
         return response.canShowMIMEType ? .allow : .download
     }
 
