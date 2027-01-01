@@ -743,8 +743,11 @@ final class Tab: NSObject, Identifiable {
 
     /// Two taps: the page stays, and the link opens in a tab behind it. Where the first of the two
     /// has already set the page off, that is taken back.
+    var twiced: Bool { answered.at > .now - 1.5 }
     private func twice(_ url: URL?) {
         answered = (url, .now)
+        // Taps that took long enough for a long press on a busy device: the tab behind is what was meant.
+        if let url, browser.floated?.url == url { browser.unfloat() }
         guard let url else {
             guard let code = grip?.code else { return }
             Task {
@@ -1058,12 +1061,12 @@ final class Tab: NSObject, Identifiable {
     private func whole() -> Double {
         guard let web, web.bounds.width > 0 else { return 1 }
         let s = web.scrollView
-        if !pinched, !s.isZooming, s.zoomScale > s.minimumZoomScale * 1.002 { s.setZoomScale(s.minimumZoomScale, animated: false) }
+        if !pinched, !s.isZooming, s.zoomScale > s.minimumZoomScale * 1.002 { s.show(at: s.minimumZoomScale) }
         // The other way round: made small for a page that was wide while it loaded, and still small
         // though all of the page fits by now.
         if !pinched, !s.isZooming, s.zoomScale < 0.99, s.zoomScale > 0.05, s.contentSize.width / s.zoomScale <= web.bounds.width * 1.02 {
             s.minimumZoomScale = max(s.minimumZoomScale, 0.99)
-            s.setZoomScale(1, animated: false)
+            s.show(at: 1)
         }
         // How much wider the page is than its sheet. Shown smaller by WebKit it fills it exactly.
         return pinched || s.isZooming ? 1 : max(Double(s.contentSize.width / web.bounds.width), s.zoomScale < 0.99 ? Double(1 / s.zoomScale) : 1)
@@ -1140,7 +1143,7 @@ final class Tab: NSObject, Identifiable {
               let have = (m["have"] as? NSNumber)?.doubleValue, let need = (m["need"] as? NSNumber)?.doubleValue,
               mine == sizing, !pinched, need <= have * 1.02, have < Double(web.bounds.width) * 1.02 else { return }
         s.minimumZoomScale = min(1, max(s.minimumZoomScale, 0.99))
-        s.setZoomScale(1, animated: false)
+        s.show(at: 1)
         Pulse.shared.at("ページの大きさ")
     }
 

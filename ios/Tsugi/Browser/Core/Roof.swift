@@ -90,6 +90,17 @@ final class PageView: WKWebView {
     }
 }
 
+extension UIScrollView {
+    /// Another magnification, with the same line of the page right below the bar. The room above the page
+    /// would otherwise grow or shrink along with it.
+    func show(at k: Double) {
+        let top = adjustedContentInset.top, was = zoomScale, y = contentOffset.y + top
+        setZoomScale(k, animated: false)
+        guard was > 0, zoomScale != was else { return }
+        contentOffset.y = max(0, y) * zoomScale / was - top
+    }
+}
+
 /// The colour that goes on upwards from a page, behind everything that stands above it.
 struct Roof: Equatable {
     var color: UIColor
