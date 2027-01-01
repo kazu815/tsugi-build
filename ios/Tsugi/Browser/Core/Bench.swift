@@ -191,6 +191,7 @@ extension Demo {
         case "watch":
             // Opens what the test names and writes down ten times a second how things stand.
             Memo.shared.wipe()
+            Stuck.watch()
             open(UserDefaults.standard.string(forKey: "open") ?? own + "/links")
             // More tabs behind the first.
             for p in (UserDefaults.standard.string(forKey: "more") ?? "").split(separator: ",") { await wait(0.3); browser.open(URL(string: own + "/" + p)!, behind: true) }
