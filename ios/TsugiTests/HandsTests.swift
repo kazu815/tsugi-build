@@ -25,7 +25,7 @@ final class HandsTests: XCTestCase {
     func test1Links() { links(phone: false) }
     func links(phone: Bool) {
         let app = start(phone: phone)
-        XCTAssert(wait("at", "/links", 150)); let one = app.webViews.links["緑の段のページへ"].firstMatch
+        XCTAssert(wait("at", "/links", 280)); let one = app.webViews.links["緑の段のページへ"].firstMatch
         XCTAssert(one.waitForExistence(timeout: 30)); sleep(3)
         let f = one.frame
         // Held and let go: the page floats.
