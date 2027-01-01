@@ -223,7 +223,9 @@ final class Tab: NSObject, Identifiable {
     @ObservationIgnored private var tapped: (url: URL, page: URL?, at: Date, spot: CGPoint)?
     /// When two taps were last answered: the page and the screen both tell of them.
     @ObservationIgnored private var answered: (url: URL?, at: Date) = (nil, .distantPast)
-    func landed(_ p: CGPoint) { (spot, grip) = (p, nil) }
+    func landed(_ p: CGPoint) { (spot, grip) = (p, nil); fingers += 1 }
+    /// How many came down so far.
+    @ObservationIgnored private(set) var fingers = 0
 
     // MARK: The page's view
 

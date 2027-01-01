@@ -103,10 +103,11 @@ final class Rest: UILongPressGestureRecognizer, UIGestureRecognizerDelegate {
             if let l = load { lift(l, p); return }
             // The page is busy and hasn't said yet what the finger is on, or the picture is still being
             // looked through. Meanwhile the finger stays where it is.
+            let finger = page?.tab?.fingers
             waiting = Task { [weak self] in
                 for _ in 0..<60 where self?.page?.tab?.grip == nil { try? await Task.sleep(for: .milliseconds(50)) }
                 let said = await self?.page?.tab?.grip?.code?.value
-                guard let self, !Task.isCancelled, self.up || self.state == .began || self.state == .changed else { return }
+                guard let self, !Task.isCancelled, self.page?.tab?.fingers == finger, self.up || self.state == .began || self.state == .changed else { return }
                 guard let page = self.page, let tab = page.tab, !tab.hovering, let g = tab.grip else { return self.give() }
                 // Up again before the page had said anything: that was a long press all the same.
                 if self.up { if let url = g.url ?? said.flatMap(Codes.link) { Browser.shared.float(url, secret: tab.secret) }; return }
