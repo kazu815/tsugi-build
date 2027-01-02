@@ -304,11 +304,13 @@ private struct PlainBar: View {
                     if !phone { Image(systemName: "magnifyingglass").font(.system(size: 14, weight: .medium)).foregroundStyle(quiet) }
                     Text(t?.empty != false ? "検索またはアドレス" : t!.host).font(.system(size: phone ? 14 : 15)).foregroundStyle(t?.empty != false ? quiet : Theme.text).lineLimit(1)
                 }
-                .padding(.horizontal, phone ? 8 : 18).frame(maxWidth: .infinity).frame(height: phone ? 44 : 42)
+                .padding(.horizontal, t?.empty != false ? phone ? 8 : 18 : 40).frame(maxWidth: .infinity).frame(height: phone ? 44 : 42)
                 .plainFill(Theme.text.opacity(0.055), 21)
             }
-            .buttonStyle(Soft()).frame(maxWidth: phone ? .infinity : 560).layoutPriority(1)
+            .buttonStyle(Soft())
             .accessibilityLabel("検索またはアドレス").accessibilityValue(t?.host ?? "").accessibilityIdentifier("place")
+            .overlay(alignment: .trailing) { if let t, !t.empty { again(t) } }
+            .frame(maxWidth: phone ? .infinity : 560).layoutPriority(1)
             HStack(spacing: phone ? 6 : 8) {
                 if let p = t?.playing, p.big {
                     Button { press(.meter) } label: {
@@ -333,6 +335,14 @@ private struct PlainBar: View {
         }
         .padding(.horizontal, phone ? 12 : 14).padding(.bottom, 6)
         .frame(height: phone ? PlainLayer.foot : PlainLayer.place)
+    }
+
+    /// In the field itself, at its end: one tap loads the page anew, or stops it while it loads.
+    private func again(_ t: Tab) -> some View {
+        Button { sheet = nil; if t.loading { t.web?.stopLoading() } else { t.reload() } } label: {
+            Image(systemName: t.loading ? "xmark" : "arrow.clockwise").font(.system(size: 15, weight: .medium)).foregroundStyle(quiet).frame(width: 42, height: 44).contentShape(.rect)
+        }
+        .buttonStyle(Soft()).accessibilityLabel(t.loading ? "止める" : "読み込み直す").accessibilityIdentifier("plainagain")
     }
 
     private func round(_ label: String, _ icon: String, _ id: String, _ f: @escaping () -> Void) -> some View {

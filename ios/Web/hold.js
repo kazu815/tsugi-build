@@ -37,13 +37,19 @@
     // the app takes that back, which costs nothing. A site that changes its page by itself has done
     // it by then, so there the first waits, as short as two taps follow each other.
     const WAIT = 190, FAR = 34;
-    let down = null, first = null, soft = youtube, eat = -1e9, kept = null;
+    let down = null, first = null, soft = youtube, eat = -1e9, ate = null, again = -1e9, kept = null;
     const go = () => {
         const k = kept;
         kept = null;
         if (!k) return;
         clearTimeout(k.timer);
-        if (!k.target.isConnected) return;
+        // Pages like YouTube put their cards together anew at any moment, also while this tap waits. Then
+        // it goes to the same link as it stands now, and if there is none any more, to where it led.
+        if (!k.target.isConnected) {
+            const same = a => a && a.isConnected && a.href === k.href ? a : null;
+            k.target = same(k.a) ?? same(document.elementFromPoint(k.e.clientX, k.e.clientY)?.closest('a[href]')) ?? [...document.links].find(a => a.href === k.href && a.getClientRects().length);
+            if (!k.target) { if (k.href && location.href === k.from) location.assign(k.href); return; }
+        }
         const { clientX, clientY, screenX, screenY } = k.e;
         const c = new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, view: window, detail: 1, button: 0, clientX, clientY, screenX, screenY });
         c.again = true;
@@ -53,6 +59,7 @@
         if (kept) { clearTimeout(kept.timer); kept = null; }
         first = null;
         eat = performance.now();
+        ate = href;
         globalThis.tsugiTwice = eat;
         if (href && e.cancelable) e.preventDefault();
         say({ t: 'twice', href: href ?? null });
@@ -63,8 +70,12 @@
         if (e.touches.length !== 1 || globalThis.tsugiRapid?.busy) { first = null; go(); return; }
         const path = e.composedPath(), p = e.touches[0], a = linkOf(path), pic = a ? null : pictureOf(path), now = performance.now();
         if (conf.copy && !youtube) free(path);
+        // More than two: nobody does that to open a tab. The page seemed not to answer, and the link is
+        // to be opened right here.
+        const more = a && now - eat < 1100 && a.href === ate || now - again < 900;
+        if (more) first = null;
         const near = first && now - first.at < 330 && Math.hypot(p.clientX - first.x, p.clientY - first.y) < FAR;
-        down = { x: p.clientX, y: p.clientY, at: now, href: a?.href ?? null, pic: !!pic, second: near && (a ? a.href === first.href : pic && first.pic) };
+        down = { x: p.clientX, y: p.clientY, at: now, href: a?.href ?? null, pic: !!pic, more, second: near && (a ? a.href === first.href : pic && first.pic) };
         // The first one goes on waiting for what becomes of this finger.
         if (down.second && kept) clearTimeout(kept.timer); else if (kept) go();
         // Also that it is on nothing of the kind: the app would wait for that otherwise.
@@ -81,6 +92,11 @@
         down = null;
         if (now - d.at > 380 || !(d.href || d.pic)) { first = null; if (d.second) go(); return; }
         if (!conf.twice) return;
+        if (d.more) {
+            if (again < eat) say({ t: 'more', href: d.href });
+            [again, eat, first] = [now, -1e9, null];
+            return;
+        }
         if (d.second) return twice(d.href, e);
         first = { href: d.href, pic: d.pic, x: d.x, y: d.y, at: now };
     }, { capture: true, passive: false });
@@ -93,7 +109,10 @@
         const own = a.target && !/^_(self|top|parent)$/i.test(a.target) || a.hasAttribute('download');
         if (!soft && !own) return;
         e.preventDefault(); e.stopImmediatePropagation();
-        kept = { e, target: e.composedPath()[0], timer: setTimeout(go, Math.max(0, WAIT - (now - first.at))) };
+        kept = { e, a, href: a.href, from: location.href, target: e.composedPath()[0], timer: setTimeout(() => {
+            // It is on its way now: a tap after this is one of its own.
+            first = null; say({ t: 'went' }); go();
+        }, Math.max(0, WAIT - (now - first.at))) };
     }, true);
     // The page answered a tap on a link itself: it is one of those.
     addEventListener('click', e => { if (!soft && real(e) && e.defaultPrevented && linkOf(e.composedPath())) soft = true; });

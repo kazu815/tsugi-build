@@ -27,12 +27,17 @@ final class PhoneTests: XCTestCase {
             XCTAssert(f.minX >= 0 && f.maxX <= all.maxX && f.maxY <= all.maxY - 20 && f.minY > all.height * 0.8, "\(id) \(f)")
             XCTAssertGreaterThan(f.width, 40, id)
         }
-        // Read downwards the row becomes small, and is back upwards.
-        let web = app.webViews.firstMatch
-        web.swipeUp(); sleep(2)
-        XCTAssert(any(app, "slim").exists, "small after a move down"); shot("slim")
-        web.swipeDown(velocity: .slow); sleep(2)
-        XCTAssert(any(app, "menu").exists, "back after a move up")
+        // Reading on doesn't move the row.
+        let web = app.webViews.firstMatch, was = any(app, "menu").frame
+        web.swipeUp(); sleep(2); XCTAssertEqual(any(app, "menu").frame, was, "it stays"); shot("read"); web.swipeDown(); sleep(1)
+        // Two fingers that move apart put it away, and a sweep in from the side brings it back.
+        any(app, "phonetabs").pinch(withScale: 4, velocity: 4); sleep(2)
+        XCTAssertFalse(any(app, "menu").exists, "torn away"); shot("torn")
+        if any(app, "menu").exists { any(app, "menu").tap(); sleep(2); app.buttons["バーを隠す"].firstMatch.tap(); sleep(2); XCTAssertFalse(any(app, "menu").exists, "by the menu") }
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.003, dy: 0.93))
+        from.press(forDuration: 0.02, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.93)), withVelocity: 700, thenHoldForDuration: 0.1); sleep(2)
+        XCTAssert(any(app, "menu").exists, "back by a sweep"); shot("back")
+        if !any(app, "menu").exists { any(app, "mark").tap(); sleep(2); XCTAssert(any(app, "menu").exists, "by its mark") }
         any(app, "menu").tap(); sleep(3); shot("menu")
         let p = any(app, "menupanel").frame
         print("panel", p); XCTAssert(p.minX >= 0 && p.maxX <= all.maxX && p.minY >= 0 && p.maxY <= all.maxY, "\(p)")

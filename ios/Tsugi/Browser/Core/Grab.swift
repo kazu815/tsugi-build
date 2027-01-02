@@ -35,7 +35,6 @@ final class Grab {
         if !carrying {
             guard hypot(p.x - start.x, p.y - start.y) > 16 else { return }
             withAnimation(.easeOut(duration: 0.15)) { carrying = true }
-            if b.slim { b.slim = false }
             b.carry(.link(load.url, secret: load.secret))
         }
         let new = aim(p)

@@ -153,13 +153,17 @@
     // YouTube changes the page by itself, without loading one. When that gets stuck every tap is
     // seen and none leads anywhere; then the video's page is opened the ordinary way.
     const onKey = (e, a) => { for (const x of e.composedPath()) { if (x === a) return false; if (x instanceof Element && x.matches('button,[role="button"],yt-icon-button,ytd-menu-renderer,ytd-thumbnail-overlay-toggle-button-renderer')) return true; } return false; };
-    let going = 0, under = -1e9;
+    let going = 0, under = -1e9, goal = null;
     // It says so itself when it has begun. A live film can take it many seconds, and opening the page
     // on top of that would load everything twice.
     for (const n of ['yt-navigate-start', 'yt-navigate', 'yt-page-data-fetched']) document.addEventListener(n, () => { under = performance.now(); }, true);
     const arrive = (href, id) => {
-        const from = location.href, mine = ++going, since = performance.now();
+        const from = location.href, since = performance.now();
         if (window !== window.top || id === film(from)) return;
+        // Pressed once more while it is on its way: the time already spent waiting counts.
+        if (goal?.id === id && goal.from === from && since - goal.at < 13000) return;
+        goal = { id, from, at: since };
+        const mine = ++going;
         const stuck = () => mine === going && location.href === from && !document.hidden;
         later(() => {
             if (!stuck()) return;

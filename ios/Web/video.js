@@ -289,6 +289,12 @@
         sounds = on;
         native.postMessage({ t: 'sound', on }).catch(() => {});
     });
+    // full.js: something fills this page's pane, or no longer does.
+    if (tune0) document.addEventListener(tune0 + 'f', e => {
+        let m;
+        try { m = JSON.parse(e.detail); } catch { return; }
+        native.postMessage({ t: 'inner', on: m.on === true, w: +m.w || 0, h: +m.h || 0 }).catch(() => {});
+    });
     const wakeMixer = () => { if (mixer && mixer.state !== 'running' && mixer.state !== 'closed' && !document.hidden) mixer.resume().catch(() => {}); };
     document.addEventListener('visibilitychange', wakeMixer);
 

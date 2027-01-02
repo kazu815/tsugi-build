@@ -156,9 +156,9 @@ final class Tab: NSObject, Identifiable {
     @ObservationIgnored private var sizing = 0
     @ObservationIgnored private var narrow = false
     /// It stands beside other pages.
-    @ObservationIgnored var paned = false { didSet { if paned != oldValue { beside() } } }
+    @ObservationIgnored var paned = false { didSet { if paned != oldValue { beside(); full(["on": paned]) } } }
     /// The room the page has on the screen; its own sheet may be larger.
-    @ObservationIgnored private var room = CGSize.zero
+    @ObservationIgnored private(set) var room = CGSize.zero
     /// When the page last got another size.
     @ObservationIgnored private var sized = Date.distantPast
     /// How often in a row the page didn't answer, and since when.
@@ -223,6 +223,9 @@ final class Tab: NSObject, Identifiable {
     @ObservationIgnored private var tapped: (url: URL, page: URL?, at: Date, spot: CGPoint)?
     /// When two taps were last answered: the page and the screen both tell of them.
     @ObservationIgnored private var answered: (url: URL?, at: Date) = (nil, .distantPast)
+    /// A single tap has just set a page off that changes by itself; and the tab that two taps opened.
+    @ObservationIgnored private var went = Date.distantPast
+    @ObservationIgnored private var behind: UUID?
     func landed(_ p: CGPoint) { (spot, grip) = (p, nil); fingers += 1 }
     /// How many came down so far.
     @ObservationIgnored private(set) var fingers = 0
@@ -292,7 +295,7 @@ final class Tab: NSObject, Identifiable {
             web.observe(\.hasOnlySecureContent) { [weak self] w, _ in MainActor.assumeIsolated { self?.secure = w.hasOnlySecureContent && w.url?.scheme == "https" } },
             web.observe(\.fullscreenState) { w, _ in MainActor.assumeIsolated { if let w = w as? PageView { Cinema.shared.screen(w) } } },
             web.observe(\.title) { [weak self] w, _ in MainActor.assumeIsolated { self?.named(w) } },
-            web.scrollView.observe(\.contentOffset) { [weak self] _, _ in MainActor.assumeIsolated { self?.tasteSoon(); (self?.web as? PageView)?.rest(); if Phone.on { self?.flow() } } },
+            web.scrollView.observe(\.contentOffset) { [weak self] _, _ in MainActor.assumeIsolated { self?.tasteSoon(); (self?.web as? PageView)?.rest() } },
             web.observe(\.url) { [weak self] w, _ in MainActor.assumeIsolated { self?.moved(w) } },
         ]
         self.web = web
@@ -436,6 +439,7 @@ final class Tab: NSObject, Identifiable {
 
     func back() {
         trouble = nil
+        if inner { inner = false; return full(["out": true]) }
         if canBack { if !turner.arrow(-1) { web?.goBack() }; return }
         guard blank, let url else { return }
         // The page stays as it is behind the one for new tabs, and quiet.
@@ -480,6 +484,9 @@ final class Tab: NSObject, Identifiable {
             add("globalThis.tsugiTempo = \(tempo(of: site));", .tsugi)
         }
         add(Shield.shared.script("sound.js").replacingOccurrences(of: "/*TUNE*/''", with: "'\(tune)'"), .page)
+        // tube.js has a way of its own to fill a pane.
+        if Phone.on || site != "youtube.com" { add(Shield.shared.script("full.js").replacingOccurrences(of: "/*FULL*/{}", with: ShieldCore.json(["key": tune, "on": paned] as [String: Any])), .page) }
+        inner = false
         add(Shield.shared.script("video.js"), .tsugi)
         if Wish.songs > 0 || Wish.on(Wish.marked, true) {
             if Wish.songs > 0 { add(Shield.shared.script("hear.js").replacingOccurrences(of: "/*TUNE*/''", with: "'\(tune)'"), .page) }
@@ -659,6 +666,19 @@ final class Tab: NSObject, Identifiable {
             guard Wish.on(Wish.twice, true), web?.window != nil else { return nil }
             let to = (m["href"] as? String).flatMap(URL.init(string:))
             if to != answered.url || answered.at < .now - (to == nil ? 1 : 3) { twice(to) }
+        case "went": went = .now
+        case "inner":
+            let on = m["on"] as? Bool == true, w = (m["w"] as? NSNumber)?.doubleValue ?? 0, h = (m["h"] as? NSNumber)?.doubleValue ?? 0
+            guard w.isFinite, h.isFinite, !on || paned else { return nil }
+            inner = on
+            // In a frame: that frame fills the one around it, and so on up to the page.
+            if !frame.isMainFrame, !on || w > 40 && h > 40 { full(on ? ["frame": [w, h]] : ["free": true], but: frame) }
+        case "more":
+            // A third tap on the same link: the tab behind wasn't meant, and the page goes there itself.
+            guard let to = (m["href"] as? String).flatMap(URL.init(string:)), to == answered.url, answered.at > .now - 3 else { return nil }
+            (answered, went) = ((nil, .distantPast), .now)
+            if let id = behind, let t = browser.tabs.first(where: { $0.id == id }), t.web?.window == nil { browser.close(t) }
+            behind = nil
         case "sound":
             sounds = m["on"] as? Bool == true
             browser.conduct()
@@ -739,6 +759,7 @@ final class Tab: NSObject, Identifiable {
     func doubled(_ p: CGPoint) {
         // A code in a picture, which the page took too long over to count the taps itself.
         if Wish.on(Wish.twice, true), !hovering, rapid == nil, let g = grip, g.url == nil, g.said != nil, answered.url != nil || answered.at < .now - 1 { return twice(nil) }
+        guard went < .now - 0.9 else { return }
         guard Wish.on(Wish.twice, true), !hovering, rapid == nil, let t = tapped, t.at > .now - 2, hypot(t.spot.x - p.x, t.spot.y - p.y) < 34, t.url != answered.url || answered.at < .now - 1 else { return }
         twice(t.url)
     }
@@ -777,7 +798,7 @@ final class Tab: NSObject, Identifiable {
         }
         tapped = nil
         Buzz.hit(.light)
-        browser.open(url, secret: secret, behind: true)
+        behind = browser.open(url, secret: secret, behind: true).id
     }
 
     /// Only a picture that a finger rests on or has just tapped is looked through for a code.
@@ -894,19 +915,6 @@ final class Tab: NSObject, Identifiable {
 
     func code(_ code: String) async -> Bool { await call("globalThis.tsugiCode ? tsugiCode.fill(\(ShieldCore.json(code))) : false", in: nil) as? Bool ?? false }
 
-    /// For when nothing may wait for the answer.
-    @ObservationIgnored private var stream = 0.0
-    /// Read downwards the row below becomes small, and with the first move up it is back.
-    private func flow() {
-        let browser = Browser.shared
-        guard let s = web?.scrollView, browser.current == id, !Panes.plain else { return }
-        let y = Double(s.contentOffset.y), top = -Double(s.contentInset.top)
-        if y <= top + 8 { stream = y; if browser.slim { browser.slim = false }; return }
-        guard s.isTracking || s.isDecelerating, y < s.contentSize.height - s.bounds.height + s.contentInset.bottom - 4 else { stream = y; return }
-        if browser.slim ? y > stream : y < stream { stream = y }
-        if !browser.slim, y - stream > 26 { browser.slim = true; stream = y } else if browser.slim, stream - y > 14 { browser.slim = false; stream = y }
-    }
-
     /// What the key for the small window has just been asked for; its look follows the finger, not the film.
     private(set) var shrinking: Bool?
     func shrink() {
@@ -1009,16 +1017,28 @@ final class Tab: NSObject, Identifiable {
     /// Points of the sheet to one of the screen.
     var grain: Double { narrow && room.width > 0 ? (web.map { Double($0.bounds.width) } ?? room.width) / room.width : 1 }
 
+    /// Something of the page fills its pane (full.js).
+    @ObservationIgnored private(set) var inner = false
+    private func full(_ m: [String: Any], but: WKFrameInfo? = nil) {
+        let said = ShieldCore.json(ShieldCore.json(m))
+        for f in frames where f != but { Task { await call("(document.dispatchEvent(new CustomEvent('\(tune)i', { detail: \(said) })), 0)", in: f) } }
+    }
+
     /// For a page that isn't on screen yet.
     func place(_ room: CGSize, narrow: Bool) {
         (self.room, self.narrow) = (room, narrow)
         web?.bounds.size = sheet(for: room, narrow: narrow)
     }
 
+    /// While the line between two pages is pulled there is so much more of this one below, already drawn. The
+    /// page itself doesn't know: for it that part is covered, as by a bar.
+    @ObservationIgnored private(set) var reach = 0.0
+    private func tall(_ s: CGSize, _ room: CGSize) -> CGSize { CGSize(width: s.width, height: (s.height + reach * (room.width > 0 ? s.width / room.width : 1)).rounded()) }
+
     private func spread() {
         // Elsewhere for a while (watching lying down) it has the size of that place.
         guard let web, room.width > 0, stand == nil || web.superview === stand else { return }
-        let new = sheet(for: room, narrow: narrow)
+        let new = tall(sheet(for: room, narrow: narrow), room)
         guard web.bounds.size != new else { return }
         Pulse.shared.at("ページの大きさ")
         web.bounds.size = new
@@ -1027,8 +1047,12 @@ final class Tab: NSObject, Identifiable {
     }
 
     /// Gives the page a new size once. What was being read stays in sight.
-    func resize(_ room: CGSize, narrow: Bool) async {
-        guard let web, room.width > 0, room != self.room || narrow != self.narrow || web.bounds.size != sheet(for: room, narrow: narrow) else { return }
+    func resize(_ room: CGSize, narrow: Bool, reach more: Double = 0) async {
+        let same = more == reach
+        reach = more
+        guard let web, room.width > 0, room != self.room || narrow != self.narrow || web.bounds.size != tall(sheet(for: room, narrow: narrow), room) else { return }
+        // Only more or less of it kept ready.
+        if !same, more > 0, room == self.room, narrow == self.narrow { return spread() }
         sizing += 1
         let mine = sizing, turn = !narrow && !self.narrow
         (self.room, self.narrow) = (room, narrow)
