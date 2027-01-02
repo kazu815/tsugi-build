@@ -138,7 +138,8 @@
         corner = [true, true];
         b.style.setProperty('--tsugi-w', `${r.width}px`); b.style.setProperty('--tsugi-h', `${r.height}px`);
         show(b, v, fold); mark(b, v); settle(); key(); keep(0);
-        if (steps > 0) history.go(-steps); else (document.querySelector('ytm-home-logo button,ytm-home-logo a') ?? document.querySelector(`${BAR} .pivot-w2w`))?.click();
+        const home = () => (document.querySelector('ytm-home-logo button,ytm-home-logo a') ?? document.querySelector(`${BAR} .pivot-w2w`))?.click();
+        if (steps > 0) history.go(-steps); else home();
         const mine = fold;
         mine.watch = setInterval(() => {
             if (fold !== mine) return;
@@ -154,7 +155,14 @@
             if (!young && (now.readyState < 1 || !now.currentSrc && !now.srcObject || !mine.left)) return undo();
             keep(mine.moving ? 0 : 200);
         }, 120);
-        for (let i = 0; i < 60; i++) { await sleep(40); if (fold !== mine) return null; if (mine.left && i > 4) break; }
+        for (let i = 0; i < 60; i++) {
+            await sleep(40);
+            if (fold !== mine) { globalThis.tsugiWhy += ' undone ' + i; return null; }
+            if (mine.left && i > 4) break;
+            // The way back led nowhere: then to the first page.
+            if (!mine.left && i === 20 && mine.steps > 0) { globalThis.tsugiWhy += ' no way back ' + history.length; mine.steps = 0; home(); }
+        }
+        globalThis.tsugiWhy += ' ' + (mine.left ? 'left' : 'stays') + ' ' + location.pathname;
         if (!mine.left) { undo(); return null; }
         await sleep(160); keep(0); areas();
         const q = mine.b.getBoundingClientRect();
