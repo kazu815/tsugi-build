@@ -232,7 +232,8 @@
         s.ran = 0;
         s.time = v.currentTime;
         // What the app shows while one waits: whose fault it is.
-        if (now - (s.first ??= s.since) > 4500 && now - (s.said || 0) > 4000) { s.said = now; tell({ wait: true, ...how(v, s) }); }
+        // (The last moment of a film is no reason to say anything.)
+        if (now - (s.first ??= s.since) > 4500 && now - (s.said || 0) > 4000 && !(v.duration - v.currentTime < 1)) { s.said = now; tell({ wait: true, ...how(v, s) }); }
         const step = STEPS[s.n];
         if (!step) { if (!s.gave && now - s.since > 9000) { s.gave = true; tell({ gave: true, n: s.n, ...how(v, s) }); } return; }
         // One that hasn't begun yet is still looking for its place, and has a little more time. A leap

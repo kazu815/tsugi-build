@@ -49,8 +49,11 @@ if ! xcrun simctl list devices booted | grep -q "$udid"; then
   # With [let] nothing is ended: what was ended came back at once, and that may have cost more.
   case "${WHAT:-}" in *'[let]'*) t 480 xcrun simctl bootstatus "$udid" >/dev/null; say "started";
     for i in $(seq 66); do sleep 10; n=$(sysctl -n vm.loadavg | awk '{print int($2)}'); [ $((i % 3)) = 0 ] && say "load $n"; [ "$n" -lt 14 ] && break; done;; *)
-  for i in $(seq 30); do
+  # The iPad takes longer: there, after a few rounds, nothing is ended any more and it is only waited for.
+  rounds=30; case "$*" in *PhoneTests*) ;; *) rounds=75;; esac
+  for i in $(seq $rounds); do
     sleep 5
+    if [ $rounds = 75 ] && [ $i -gt 12 ]; then sleep 5; n=$(sysctl -n vm.loadavg | awk '{print int($2)}'); [ $((i % 3)) = 0 ] && say "load $n"; [ "$n" -lt 20 ] && break; continue; fi
     # One look at all processes for all names: a look for each took longer than what it ended.
     t 20 pkill -9 -x 'maild|homed|sharingd|ScreenTimeAgent|photoanalysisd|mediaanalysisd|photolibraryd|healthd|assistantd|siriknowledged|siriactionsd|suggestd|searchd|spotlightknowledged|corespotlightd|duetexpertd|biomed|biomesyncd|intelligenceplatformd|intelligencecontextd|modelcatalogd|generativeexperiencesd|modelmanagerd|knowledgeconstructiond|proactived|newsd|weatherd|stocksd|remindd|calaccessd|dataaccessd|contactsd|passd|wcd|nanoregistryd|cloudd|bird|itunesstored|appstored|storekitd|translationd|routined|navd|findmydeviced|searchpartyd|gamed|familycircled|financed|tipsd|DockFolderViewService|amsengagementd|contactsd|NewsScoringService|BackgroundShortcutRunner|apsd|axassetsd' 2>/dev/null
     # It gathers what all of them write down, and takes the most of all; it comes back when asked.

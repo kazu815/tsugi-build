@@ -26,7 +26,9 @@ final class LinkPhoneTests: XCTestCase {
             e.tap(); sleep(3); tell("went \(step)")
         }
         dump(all, "ours")
-        let s = all.switches.firstMatch; if s.exists, s.value as? String != "1" { s.switches.firstMatch.exists ? s.switches.firstMatch.tap() : s.tap(); sleep(2) }; tell("switch \(s.exists ? "\(s.value ?? "-")" : "none")")
+        let s = all.switches.firstMatch
+        for k in 0..<5 where s.exists && s.value as? String != "1" { if k % 2 == 0 { s.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap() } else if s.switches.firstMatch.exists { s.switches.firstMatch.tap() } else { s.tap() }; sleep(3) }
+        tell("switch \(s.exists ? "\(s.value ?? "-")" : "none")"); guard s.value as? String == "1" else { dump(all, "no-switch"); return XCTFail("not switched on") }
         if let e = find(all, ["すべてのWebサイト", "その他のWebサイト", "All Websites", "Other Websites"], 4) { e.tap(); sleep(2); if let y = find(all, ["許可", "Allow"], 2) { y.tap(); sleep(2); tell("allowed") }; dump(all, "allow") } else { tell("no permission row"); dump(all, "on") }
         let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari"), board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         for k in 0..<4 {
@@ -34,7 +36,7 @@ final class LinkPhoneTests: XCTestCase {
             let began = Date.now
             XCUIDevice.shared.system.open(URL(string: "http://127.0.0.1:8099/\(["stone", "news", "shop", "head"][k])")!)
             var line = "open \(k)", came = false, asked = 0
-            while Date.now < began + 45 {
+            while Date.now < began + 30 {
                 if app.state == .runningForeground { came = true; break }
                 for a in [safari, board] { for n in ["開く", "Open"] { let b = a.buttons[n].firstMatch; if b.exists, b.isHittable { if asked == 0 { shot("ask\(k)") }; b.tap(); asked += 1; sleep(1) } } }
                 usleep(200_000)

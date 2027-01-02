@@ -108,8 +108,7 @@ struct PhoneBar: View {
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { f in
             browser.row = f
             // The whole of it, down to the lower border of the screen: that is what is torn.
-            let all = Tear.shared.window?.bounds ?? .zero, top = f.minY - (browser.lying ? 0 : Phone.tabs) - 10
-            if !typing, all.height > 0, top > 0, top < all.height { Tear.shared.zone = CGRect(x: 0, y: top, width: all.width, height: all.height - top) }
+            if !typing { Tear.shared.rows(from: f.minY - (browser.lying ? 0 : Phone.tabs) - 10) }
         }
         .overlay(alignment: .top) { LoadingCrack(progress: tab?.progress ?? 0, active: tab?.loading == true) }
         .contentShape(.rect)

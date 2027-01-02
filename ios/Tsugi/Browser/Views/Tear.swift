@@ -14,6 +14,13 @@ final class Tear {
     @ObservationIgnored weak var window: UIWindow?
     /// The bar, in the window, from its upper border.
     @ObservationIgnored var zone = CGRect.zero
+    /// On an iPhone: where its rows begin. They may be there before the window is known.
+    @ObservationIgnored private var top = 0.0
+    func rows(from y: Double) { top = y; measure() }
+    func measure() {
+        guard Phone.on, let all = window?.bounds, top > 0, top < all.height else { return }
+        zone = CGRect(x: 0, y: top, width: all.width, height: all.height - top)
+    }
     @ObservationIgnored private var turn = 0
     @ObservationIgnored private var lid: UIWindow?
     @ObservationIgnored private var link: CADisplayLink?
@@ -336,7 +343,9 @@ struct TearHands: UIViewRepresentable {
                 window?.addGestureRecognizer(g)
             }
             sweep.maximumNumberOfTouches = 1
+            guard let window else { return }
             Tear.shared.window = window
+            Tear.shared.measure()
         }
 
         @objc private func spreading(_ g: Spread) {
