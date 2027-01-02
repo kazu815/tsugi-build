@@ -50,6 +50,35 @@ import WebKit
             await go("https://www.youtube.com/", 8); await look(browser.tab, "home", "body", 200)
             tell("done"); return
         }
+        if show == "mini" {
+            // A film opened from a list, made small, and the next one opened from there: what stands on the page all the while.
+            let stands = "const D=document,H=D.documentElement,R=e=>{if(!e)return null;const r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(Math.round).join()},n=e=>e?e.localName+(e.id?'#'+e.id:''):'-',pl=D.querySelector('#movie_player'),chain=[];for(let e=pl;e&&chain.length<14;e=e.parentElement){const c=getComputedStyle(e);if(c.display==='none'||c.visibility==='hidden'||c.opacity!=='1')chain.push(n(e)+':'+[c.display,c.visibility,c.opacity].join('/'))}return [location.pathname,'y'+Math.round(scrollY),[...H.attributes].map(a=>a.name.replace('data-tsugi-','~')+(a.name.startsWith('data-tsugi')&&a.value?'='+a.value:'')).filter(x=>!/^(style|lang|class|system|typography|standard)/.test(x)).join(' '),'body '+R(D.body)+' '+getComputedStyle(D.body).overflow,'browse '+R(D.querySelector('ytd-browse:not([hidden])')),'flexy '+R(D.querySelector('ytd-watch-flexy'))+(D.querySelector('ytd-watch-flexy')?.hidden?' hidden':''),'player '+R(pl)+' in '+(pl?.closest('ytd-miniplayer')?'mini':pl?.closest('ytd-watch-flexy')?'watch':'-')+' '+chain.join(' '),'mini '+R(D.querySelector('ytd-miniplayer'))+(D.querySelector('ytd-miniplayer')?.hasAttribute('active')?' active':''),'h1 '+R(D.querySelector('ytd-watch-metadata h1')),'on top '+[...H.children].filter(e=>e.localName==='div').map(e=>(e.className||'plain')+' '+R(e)).join('; '),[[.2,.3],[.5,.3],[.3,.6],[.6,.75],[.85,.5]].map(([x,y])=>n(D.elementFromPoint(innerWidth*x,innerHeight*y))).join(' ')].join(' | ')"
+            func follow(_ name: String, _ seconds: Double) async {
+                let start = Date.now; var was = ""
+                while Date.now.timeIntervalSince(start) < seconds {
+                    let got = await ask(browser.tab, stands)
+                    if got != was { was = got; tell("\(name) \(Int(Date.now.timeIntervalSince(start) * 1000)) \(Cinema.shared.stand) \(got)") }
+                    await wait(0.06)
+                }
+            }
+            func aim(_ k: Int, _ which: Int) async {
+                let got = await ask(browser.tab, "const a=[...document.querySelectorAll('ytd-browse a[href*=\"/watch\"]')].map(a=>[a,a.getBoundingClientRect()]).filter(([a,r])=>r.width>120&&r.height>80&&r.top>60&&r.bottom<innerHeight-70)[\(which)];if(!a)return null;const r=a[1];return [r.left+r.width*.4,r.top+r.height*.5]")
+                guard let p = try? JSONDecoder().decode([Double].self, from: Data(got.utf8)), p.count == 2, let w = browser.tab?.web as? PageView else { tell("nothing to tap \(got)"); return }
+                let at = w.convert(CGPoint(x: p[0], y: p[1] + w.lift), to: nil)
+                tell("aim \(k) \(Int(at.x)) \(Int(at.y))"); try? "\(k) \(Int(at.x)) \(Int(at.y))".write(toFile: shots + "aim.txt", atomically: true, encoding: .utf8)
+                let start = Date.now
+                while Date.now < start + 40, (try? String(contentsOfFile: shots + "tapped.txt", encoding: .utf8)).map({ $0.hasPrefix("\(k) ") }) != true { await wait(0.02) }
+            }
+            await go("https://www.youtube.com/@YouTube/videos", 8); _ = await ask(browser.tab, "scrollTo(0,420);return 0"); await wait(2)
+            await aim(1, 0); await follow("open", 9)
+            tell("film \((browser.tab?.web as? PageView)?.film != nil)")
+            if let t = browser.tab { Cinema.shared.go("small", t) }
+            await follow("small", 4)
+            tell("said \(Cinema.shared.said)")
+            await aim(2, 1); await follow("second", 9)
+            await look(browser.tab, "second", "body", 260)
+            tell("done"); return
+        }
         if show == "acts" {
             // The row of buttons below a film: what changes it, and how often; and how YouTube's own page fills it.
             await go("https://www.youtube.com/watch?v=aqz-KE-bpKQ", 9)
