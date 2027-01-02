@@ -141,19 +141,8 @@ struct Read {
     dz: f32,
     d3: f32,
     theta: f32,
-    open: f32,
     /// Above zero it is a face at all, around ten one that is seen well.
     sure: f32,
-    mouth: Mouth,
-}
-
-/// The gap between the lips by the mouth's width, and what is seen in it: how bright and how
-/// much redder than the cheeks.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Mouth {
-    pub gap: f32,
-    pub light: f32,
-    pub red: f32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -162,9 +151,6 @@ pub struct Seen {
     pub eye: [f32; 3],
     /// From the left eye to the right one, as the person has them.
     pub line: [f32; 3],
-    /// How far the eyes are open: height by width, the wider one.
-    pub open: f32,
-    pub mouth: Mouth,
     /// Between the outer corners of the eyes, in points of the picture.
     pub size: f32,
 }
@@ -435,38 +421,8 @@ impl Faces {
             d3: far(p(33), p(263)).hypot(deep) * scale,
             corners: [self.to_frame(p(33), v), self.to_frame(p(263), v)],
             dz: deep * scale,
-            open: one.max(two),
             sure,
-            mouth: self.mouth(),
         })
-    }
-
-    /// Looked up in the upright piece that the points were read from.
-    fn mouth(&self) -> Mouth {
-        let out = self.marks.out(0);
-        let p = |i: usize| -> P { [out[i * 3], out[i * 3 + 1]] };
-        let look = |c: P, r: f32| -> [f32; 3] {
-            let (mut sum, mut n) = ([0.0; 3], 0.0);
-            let r = r.max(1.0) as i32;
-            for dy in -r..=r {
-                for dx in -r..=r {
-                    let (x, y) = (c[0] as i32 + dx, c[1] as i32 + dy);
-                    if (0..256).contains(&x) && (0..256).contains(&y) {
-                        let i = (y * 256 + x) as usize * 3;
-                        (0..3).for_each(|k| sum[k] += self.input[i + k]);
-                        n += 1.0;
-                    }
-                }
-            }
-            sum.map(|x| x / f32::max(n, 1.0))
-        };
-        let (up, low, wide) = (p(13), p(14), far(p(78), p(308)).max(1.0));
-        let gap = far(up, low);
-        let inside = look(mid(up, low), gap * 0.3);
-        let (l, r) = (look(p(205), wide * 0.1), look(p(425), wide * 0.1));
-        let cheek = [0, 1, 2].map(|k| (l[k] + r[k]) / 2.0);
-        let light = |c: [f32; 3]| (c[0] + c[1] + c[2]).max(0.01);
-        Mouth { gap: gap / wide, light: light(inside) / light(cheek), red: inside[0] / light(inside) - cheek[0] / light(cheek) }
     }
 
     /// From points of the picture to millimetres. A wide lens draws things out at its edge, so the
@@ -482,7 +438,7 @@ impl Faces {
         let half = deep * dist / 2.0 * apart(p, q) / wide;
         let line = unit([0, 1, 2].map(|i| p[i] * (dist + half) - q[i] * (dist - half)));
         let eye = m.map(|x| x * dist);
-        (dist.is_finite() && eye[2] > 80.0).then_some(Seen { eye, line, open: r.open, mouth: r.mouth, size: r.d3 })
+        (dist.is_finite() && eye[2] > 80.0).then_some(Seen { eye, line, size: r.d3 })
     }
 }
 

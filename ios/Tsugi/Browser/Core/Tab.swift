@@ -184,6 +184,8 @@ final class Tab: NSObject, Identifiable {
 
     var site: String { ShieldCore.site(url) }
     var host: String { url.map(Self.name) ?? "" }
+    /// Whether a line shows how far the page has come. On YouTube the page itself shows it.
+    var coming: Bool { loading && site != "youtube.com" }
     /// Whether a Short is being watched.
     var short: Bool { site == "youtube.com" && url?.path().hasPrefix("/shorts/") == true }
     static func name(_ url: URL) -> String { (url.host() ?? "").replacing(#/^www\./#, with: "") }
@@ -751,7 +753,7 @@ final class Tab: NSObject, Identifiable {
             if hushed { await call("tsugiVideo.mute(true)", in: frame) }
             if loud < 1 { await call("tsugiVideo.level(\(loud))", in: frame) }
             if browser.follows(self) { await call("tsugiVideo.mix('ambient')", in: frame) }
-            if narrow, frame.isMainFrame { beside() }
+            if narrow || paned, frame.isMainFrame { beside() }
         case "stage":
             // The buttons on the film. The page only asks; a tap on something of its own is not enough.
             guard frame.isMainFrame, ShieldCore.site(web?.url) == "youtube.com", web?.window != nil, let to = m["go"] as? String else { return nil }

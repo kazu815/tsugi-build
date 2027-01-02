@@ -58,6 +58,7 @@
         [data-tsugi-home] :is(ytd-rich-shelf-renderer[is-shorts],ytd-rich-shelf-renderer:has(ytm-shorts-lockup-view-model)) #contents>ytd-rich-item-renderer{display:block!important;flex:0 0 calc((100% - 60px)/(var(--tsugi-shorts,6) + .3))!important;width:auto!important;max-width:none!important;margin:0 12px 0 0!important}
         [data-tsugi-home] :is(ytd-rich-shelf-renderer[is-shorts],ytd-rich-shelf-renderer:has(ytm-shorts-lockup-view-model)) :is(.expand-collapse-button,#show-more-button,#show-less-button,.button-container){display:none!important}
         [data-tsugi-film] #masthead-container,[data-tsugi-film] ytd-masthead{display:none!important}
+        [data-tsugi-paned] ytd-masthead :is(#logo,ytd-topbar-logo-renderer,#country-code){display:none!important}
         [data-tsugi-foot] ytd-mini-guide-renderer,[data-tsugi-foot] #guide[persistent]{display:none!important}
         [data-tsugi-foot] ytd-page-manager{margin-left:0!important;padding-bottom:64px!important}
         [data-tsugi-foot] ytd-app{--ytd-mini-guide-width:0px!important;--ytd-persistent-guide-width:0px!important}
@@ -2015,7 +2016,7 @@
         if (n) { d.setAttribute('data-tsugi-cols', n); d.style.setProperty('--tsugi-cols', n); } else { d.removeAttribute('data-tsugi-cols'); d.style.removeProperty('--tsugi-cols'); }
     };
     globalThis.tsugiTalk = open => talkTo(open);
-    globalThis.tsugiPaned = (on, w = 0) => { wide = w; if (document.documentElement.getAttribute('data-tsugi-film') === 'short') { fit(); pin(); } if (on === paned) return columns(); paned = on; columns(); divide(); };
+    globalThis.tsugiPaned = (on, w = 0) => { wide = w; if (document.documentElement.getAttribute('data-tsugi-film') === 'short') { fit(); pin(); } if (on === paned) return columns(); paned = on; document.documentElement.toggleAttribute('data-tsugi-paned', on); row(); columns(); divide(); };
     // The title opens the description, as in the app, and as soon as the finger leaves it.
     const onTitle = e => {
         if (!real(e) || !split) return false;
@@ -2138,16 +2139,17 @@
         if (!foot) {
             const host = el('div'), tree = host.attachShadow({ mode: 'closed' }), look = new CSSStyleSheet(), bar = el('nav');
             look.replaceSync(`:host{all:initial;position:fixed;left:0;right:0;bottom:0;z-index:2015;pointer-events:none}
-                nav{position:relative;display:flex;height:52px;pointer-events:auto;color:var(--fg);font:500 10px/1.1 -apple-system,system-ui,sans-serif}
+                nav{position:relative;display:flex;justify-content:center;height:52px;pointer-events:auto;color:var(--fg);font:500 10px/1.1 -apple-system,system-ui,sans-serif}
                 nav::before{content:"";position:absolute;inset:0 0 -40px;background:var(--bg);opacity:.96}
                 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){nav::before{opacity:1;background:color-mix(in srgb,var(--bg) 58%,#0000);-webkit-backdrop-filter:blur(26px) saturate(1.8);backdrop-filter:blur(26px) saturate(1.8)}}
-                button{all:unset;position:relative;flex:1 1 0;min-width:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;-webkit-tap-highlight-color:#0000;opacity:.78;white-space:nowrap}
+                button{all:unset;position:relative;flex:0 1 134px;min-width:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;-webkit-tap-highlight-color:#0000;opacity:.78;white-space:nowrap}
                 button.at{opacity:1;font-weight:700}button:active{transform:scale(.94)}
                 svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}.s{fill:currentColor;stroke:none}.at .o{fill:currentColor}.at .s{fill:var(--bg)}
+                img{display:none;width:24px;height:24px;border-radius:50%;object-fit:cover;pointer-events:none}.me img{display:block}.me svg{display:none}.me.at img{box-shadow:0 0 0 1.5px var(--bg),0 0 0 3px currentColor}
                 button.new::after{content:"";position:absolute;top:7px;left:calc(50% + 9px);width:7px;height:7px;border-radius:50%;background:#f03}`);
             tree.adoptedStyleSheets = [look];
             const keys = PLACES.map((place, i) => {
-                const [name, way] = place, b = el('button', '', sign(place), el('span', '', name));
+                const [name, way] = place, b = el('button', '', sign(place), ...(i === 3 ? [el('img')] : []), el('span', '', name));
                 b.setAttribute('aria-label', name);
                 b.addEventListener('click', e => { if (!(e.isTrusted || e.bench)) return; e.preventDefault(); e.stopPropagation(); footGo(i, way); });
                 return b;
@@ -2162,6 +2164,10 @@
         const v = at === 3 ? 'you' : 'on';
         if (root.getAttribute('data-tsugi-foot') !== v) root.setAttribute('data-tsugi-foot', v);
         const fresh = !!document.querySelector('ytd-guide-entry-renderer[line-end-style="dot"],ytd-guide-entry-renderer #newness-dot:not([hidden])');
+        // One's own picture, where the page shows it above.
+        const face = document.querySelector('ytd-masthead #avatar-btn img')?.src ?? '', me = foot.keys[3], img = me.querySelector('img');
+        if (/^https:/.test(face) && img.src !== face) img.src = face;
+        me.classList.toggle('me', !!face && /^https:/.test(img.src));
         foot.keys.forEach((b, i) => { b.classList.toggle('at', i === at); b.classList.toggle('new', i === 2 && fresh && at !== 2); });
     };
     const footGo = (i, way) => {

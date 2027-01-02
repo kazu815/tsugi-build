@@ -102,16 +102,13 @@ struct TabsView: View {
                 .labelStyle(.iconOnly).font(.system(size: 13, weight: .black)).foregroundStyle(Theme.light)
                 .frame(width: 44, height: 40).contentShape(.rect)
         }
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames[t.id] = $0 }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames[t.id] = $0; browser.cards[t.id] = $0 }
+        .onDisappear { browser.cards[t.id] = nil }
         .modifier(Fling(able: !t.pinned) { browser.close(t) })
         .contextMenu {
             TabMenu(tab: t, close: { smash(t) })
         }
-        .draggable(t.id.uuidString)
-        .dropDestination(for: String.self) { ids, _ in
-            if let id = ids.first.flatMap(UUID.init) { withAnimation(.spring) { browser.move(id, before: t.id) } }
-            return true
-        }
+        .opacity(browser.lifted == t.id ? 0.5 : 1)
         .scrollTransition(.interactive, axis: .vertical) { v, phase in
             v.rotation3DEffect(.degrees(phase.value * -14), axis: (x: 1, y: 0, z: 0), perspective: 0.5).scaleEffect(1 - abs(phase.value) * 0.07)
         }

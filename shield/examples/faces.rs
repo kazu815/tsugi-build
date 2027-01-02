@@ -14,7 +14,7 @@ fn main() {
         }
         let n = found.iter().flatten().count();
         match found.last().unwrap() {
-            Some(s) => println!("{} {n} {:.1} {:.1} {:.1} {:.4} {:.4} {:.4} {:.3} {:.3} {:.3} {:.3} {:.0}", x[0], s.eye[0], s.eye[1], s.eye[2], s.line[0], s.line[1], s.line[2], s.open, s.mouth.gap, s.mouth.light, s.mouth.red, t.elapsed().as_millis() / 6),
+            Some(s) => println!("{} {n} {:.1} {:.1} {:.1} {:.4} {:.4} {:.4} {:.0}", x[0], s.eye[0], s.eye[1], s.eye[2], s.line[0], s.line[1], s.line[2], t.elapsed().as_millis() / 6),
             None => println!("{} {n} none {}", x[0], t.elapsed().as_millis() / 6),
         }
     }

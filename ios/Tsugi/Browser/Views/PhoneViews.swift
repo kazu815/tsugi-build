@@ -113,7 +113,7 @@ struct PhoneBar: View {
             // The whole of it, down to the lower border of the screen: that is what is torn.
             if !typing { Tear.shared.rows(from: f.minY - (browser.lying ? 0 : Phone.tabs) - 10) }
         }
-        .overlay(alignment: .top) { LoadingCrack(progress: tab?.progress ?? 0, active: tab?.loading == true) }
+        .overlay(alignment: .top) { LoadingCrack(progress: tab?.progress ?? 0, active: tab?.coming == true) }
         .contentShape(.rect)
         .onTapGesture {}
         .transition(.opacity.combined(with: .offset(y: 20)))

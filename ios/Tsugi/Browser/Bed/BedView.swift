@@ -69,7 +69,6 @@ struct BedKeys: View {
                 .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { bed.keys.toggle() } }
                 .accessibilityLabel("操作を出す").accessibilityAddTraits(.isButton).accessibilityIdentifier("bedfilm")
             if bed.keys { keys(p).transition(.opacity) }
-            VStack { Spacer(); Gauge() }.padding(.bottom, 90)
             if bed.lost { Text("顔が見えません。カメラに顔が入ると、向きが合います").font(.headline).padding(16).background(.black.opacity(0.7), in: .rect(cornerRadius: 12)).allowsHitTesting(false) }
         }
         .foregroundStyle(.white)
@@ -116,27 +115,4 @@ struct BedKeys: View {
     }
     private func run(_ call: String) { Task { await tab.video(call) } }
     private func clock(_ s: Int) -> String { s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60) }
-}
-
-/// Fills for a second before what the tongue asks for is done. Tongue in, and it doesn't happen.
-struct Gauge: View {
-    private var bed: Bed { .shared }
-    var body: some View {
-        if let act = bed.holding.act {
-            HStack(spacing: 14) {
-                ZStack {
-                    Circle().stroke(.white.opacity(0.25), lineWidth: 5)
-                    Circle().trim(from: 0, to: bed.holding.part).stroke(.white, style: StrokeStyle(lineWidth: 5, lineCap: .round)).rotationEffect(.degrees(-90))
-                }
-                .frame(width: 34, height: 34)
-                Text(act == .back ? "10秒戻る" : "次に再生: \(bed.near.first?.title ?? "")").font(.headline).lineLimit(1)
-            }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 18).padding(.vertical, 12)
-            .background(.black.opacity(0.75), in: .capsule)
-            .frame(maxWidth: 560)
-            .allowsHitTesting(false)
-            .accessibilityIdentifier("gauge")
-        }
-    }
 }

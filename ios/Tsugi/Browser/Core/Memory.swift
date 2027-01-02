@@ -241,9 +241,8 @@ enum Wish {
     /// The tabs in a column on the left, and whether it is open.
     static let side = "browser.side"
     static let sideOpen = "browser.sideOpen"
-    /// Watching while lying down: videos beside the film, the tongue, how strongly it turns.
+    /// Watching while lying down: videos beside the film, how strongly it turns.
     static let near = "browser.bedNear"
-    static let tongue = "browser.bedTongue"
     static let lean = "browser.bedLean"
     /// Pages reach up behind the bar.
     static let roof = "browser.roof"

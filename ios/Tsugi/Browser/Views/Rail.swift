@@ -101,6 +101,7 @@ struct Rail: View {
                     .animation(.spring(duration: 0.35, bounce: 0.2), value: browser.shown.map(\.id))
                 }
                 .scrollIndicators(.hidden)
+                .modifier(Reel(.rail))
                 .modifier(Outside())
                 .onChange(of: browser.current, initial: true) { withAnimation(.spring(duration: 0.3)) { way.scrollTo(browser.current) } }
             }

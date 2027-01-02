@@ -193,7 +193,8 @@ private struct Pane: View {
             }
             .padding(.leading, 6).frame(maxHeight: .infinity).contentShape(.rect)
             .onTapGesture { browser.focus(tab) }
-            .onDrag { browser.carry(.tab(tab.id)); return NSItemProvider(object: tab.id.uuidString as NSString) }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { browser.heads[tab.id] = $0 }
+            .onDisappear { browser.heads[tab.id] = nil }
             .accessibilityIdentifier("panehead")
             Speaker(tab: tab)
             if size.width > 330 { Button("入れ替える", systemImage: "arrow.left.arrow.right") { browser.swap(tab) } }
@@ -361,7 +362,7 @@ private struct Landing: View {
     }
 }
 
-/// Lies over the pages and lets every touch through. Only while a tab or a link is being carried
+/// Lies over the pages and lets every touch through. Only while iOS carries a link
 /// does it catch the drop, because a page would take it for itself.
 private struct DropCatcher: UIViewRepresentable {
     var browser: Browser

@@ -373,8 +373,9 @@ struct TearHands: UIViewRepresentable {
             }
         }
 
-        /// The borders, but only their upper part, on an iPhone the lower one: elsewhere they lead to the pages before and after.
-        static func corner(_ p: CGPoint, _ all: CGSize) -> Bool { (Phone.on ? p.y > all.height - 170 : p.y < 150) && (p.x < 30 || p.x > all.width - 30) }
+        /// The borders, but only their upper part, on an iPhone the lower one: elsewhere they lead to the pages before
+        /// and after. At the right the memo lies right above it.
+        static func corner(_ p: CGPoint, _ all: CGSize) -> Bool { Phone.on ? p.x < 30 && p.y > all.height - 170 || p.x > all.width - 30 && p.y > all.height - EdgePull.end : p.y < 150 && (p.x < 30 || p.x > all.width - 30) }
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             let p = touch.location(in: nil)
