@@ -583,6 +583,7 @@ extension Demo {
             for t in browser.tabs { browser.show(t); await wait(4); await t.snap() }
             browser.overview = true
             try? browser.tabs.map { t in t.title + " " + (t.picture.map { "\(Int($0.size.width))x\(Int($0.size.height)) shine \(Int((UIColor(mean: $0)?.shine ?? -1) * 100))" } ?? "none") }.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/phonetabs.txt", atomically: true, encoding: .utf8)
+        case "probe": await Probe.run(browser, UserDefaults.standard.string(forKey: "probe") ?? "")
         case "phonesplit": open(film); await wait(3); browser.beside(URL(string: stone)!)
         case "phonetube":
             // YouTube's own page for telephones, in numbers.
