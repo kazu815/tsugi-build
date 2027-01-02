@@ -341,6 +341,9 @@ struct TearHands: UIViewRepresentable {
 
         @objc private func spreading(_ g: Spread) {
             let t = Tear.shared
+            #if targetEnvironment(simulator)
+            try? "state \(g.state.rawValue) gap \(Int(g.gap)) speed \(Int(g.speed)) on \(t.on)\n".write(toFile: "/tmp/tsugi-shots/tear.txt", atomically: true, encoding: .utf8)
+            #endif
             switch g.state {
             case .began: t.begin(); t.pull(g.gap)
             case .changed: t.pull(g.gap)

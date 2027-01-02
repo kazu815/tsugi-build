@@ -45,7 +45,7 @@ final class TelePhoneTests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).press(forDuration: 0.03, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)), withVelocity: 900, thenHoldForDuration: 0); sleep(4); note("upright"); shot("back")
         XCTAssertFalse(alone.exists); XCTAssertLessThan(app.frame.width, f.width, "upright again")
         // The arrow does the same as pulling.
-        at(wide / 2, 60).tap(); sleep(1); note("keys"); at(26, 26).tap(); sleep(3); note("by the arrow"); XCTAssert(path.hasPrefix("/tele"), "the list")
+        if !said.contains("fadein") { at(wide / 2, 60).tap(); sleep(1) }; note("keys"); at(26, 26).tap(); sleep(3); note("by the arrow"); XCTAssert(path.hasPrefix("/tele"), "the list")
         guard box.count == 4 else { return }
         at(Double(box[0] + box[2]) - 20, Double(box[1]) + 20).tap(); sleep(2); note("closed"); XCTAssertEqual(box.count > 2 ? box[2] : -1, 0, "gone")
     }

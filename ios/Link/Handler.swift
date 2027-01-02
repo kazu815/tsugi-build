@@ -6,10 +6,21 @@ import os
 final class Handler: NSObject, NSExtensionRequestHandling {
     func beginRequest(with context: NSExtensionContext) {
         let said = (context.inputItems.first as? NSExtensionItem)?.userInfo?[SFExtensionMessageKey] as? [String: Any]
-        let done = (said?["open"] as? String).flatMap(Self.link).map(Self.open) ?? false
+        guard let url = (said?["open"] as? String).flatMap(Self.link) else { return Self.say(false, context) }
+        if Self.open(url) { Self.note("list yes"); return Self.say(true, context) }
+        // What is meant for it; iOS grants it to few kinds of extensions.
+        context.open(url) { yes in Self.note("context \(yes)"); Self.say(yes, context) }
+    }
+    private static func say(_ done: Bool, _ context: NSExtensionContext) {
         let answer = NSExtensionItem()
         answer.userInfo = [SFExtensionMessageKey: ["done": done]]
         context.completeRequest(returningItems: [answer])
+    }
+    private static func note(_ s: String) {
+        #if targetEnvironment(simulator)
+        let f = "/tmp/tsugi-shots/link-asked.txt", old = (try? String(contentsOfFile: f, encoding: .utf8)) ?? ""
+        try? (old + s + "\n").write(toFile: f, atomically: true, encoding: .utf8)
+        #endif
     }
 
     static func link(_ s: String) -> URL? {

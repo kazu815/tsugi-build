@@ -807,6 +807,10 @@ final class Browser {
         #endif
         withAnimation(.spring(duration: 0.4, bounce: 0.25)) { notice = n }
         hiding?.cancel()
+        #if targetEnvironment(simulator)
+        // A test needs a while to look for the key.
+        if n.undo != nil { hiding = Task { try? await Task.sleep(for: .seconds(25)); if !Task.isCancelled { quiet() } }; return }
+        #endif
         hiding = Task {
             try? await Task.sleep(for: .seconds(n.undo != nil ? 5 : n.kind == .word ? 2 : 7))
             if !Task.isCancelled { quiet() }

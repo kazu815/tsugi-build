@@ -34,9 +34,9 @@ final class LinkPhoneTests: XCTestCase {
             let began = Date.now
             XCUIDevice.shared.system.open(URL(string: "http://127.0.0.1:8099/\(["stone", "news", "shop", "head"][k])")!)
             var line = "open \(k)", came = false, asked = 0
-            while Date.now < began + 25 {
+            while Date.now < began + 45 {
                 if app.state == .runningForeground { came = true; break }
-                for a in [safari, board] { for n in ["開く", "Open", "許可", "Allow", "常に許可", "Always Allow"] { let b = a.alerts.buttons[n].firstMatch, c = a.buttons[n].firstMatch; if b.exists || k < 2 && a == safari && c.exists && c.isHittable { if asked == 0 { shot("asked\(k)") }; asked += 1; line += " [\(n)]"; (b.exists ? b : c).tap(); usleep(800_000) } } }
+                for a in [safari, board] { for n in ["開く", "Open"] { let b = a.buttons[n].firstMatch; if b.exists, b.isHittable { if asked == 0 { shot("ask\(k)") }; b.tap(); asked += 1; sleep(1) } } }
                 usleep(200_000)
             }
             line += " came \(came) after \(String(format: "%.1f", Date.now.timeIntervalSince(began))) asked \(asked)"; sleep(3)

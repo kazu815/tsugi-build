@@ -208,7 +208,7 @@ final class PlainPhoneTests: PlainBase {
     func testSole() {
         for skin in ["obsidian", "plain"] {
             let app = start("foot", more: "stone", skin: skin, phone: true); shot("sole-" + skin + "-with")
-            if skin == "plain" { any(app, "plainhide").tap() } else { any(app, "phonetabs").pinch(withScale: 4, velocity: 4) }
+            if skin == "plain" { any(app, "plainhide").tap() } else { Fingers.tear(app, any(app, "phonetabs").frame) }
             sleep(6); XCTAssertFalse(any(app, "menu").exists, skin); shot("sole-" + skin)
             let row = app.webViews.staticTexts["ショート"].firstMatch.frame, all = app.windows.firstMatch.frame; print("note row", skin, row, all); XCTAssertGreaterThan(row.maxY, all.maxY - 62, "at the end"); XCTAssertLessThan(row.maxY, all.maxY - 30, "over the home line")
             if skin == "plain" { any(app, "plainhide").tap() } else { let y = 0.93; app.coordinate(withNormalizedOffset: CGVector(dx: 0.003, dy: y)).press(forDuration: 0.02, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: y)), withVelocity: 700, thenHoldForDuration: 0.1) }
