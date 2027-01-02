@@ -148,8 +148,12 @@ extension PlainBase {
 extension PlainBase {
     /// While the line between two pages is pulled there is page everywhere, and what one reads doesn't move.
     func pulling(_ phone: Bool) {
-        let app = start("drift", more: "stone", skin: phone ? "obsidian" : "plain", phone: phone), all = app.windows.firstMatch.frame
-        pull(app, tabs(app, phone ? "phonetab" : "plaintab")[1], phone ? point(app, all, 0.5, 0.2) : point(app, all, 0.92, 0.5)); XCTAssert(wait("panes", "2")); sleep(6)
+        // (The plain look has no line to pull.)
+        let app = start("drift", more: phone ? "stone" : "", skin: "obsidian", phone: phone), all = app.windows.firstMatch.frame
+        if phone { pull(app, tabs(app, "phonetab")[1], point(app, all, 0.5, 0.2)) } else {
+            any(app, "menu").tap(); let b = app.buttons.matching(NSPredicate(format: "label BEGINSWITH '画面を分ける'")).firstMatch; XCTAssert(b.waitForExistence(timeout: 10)); b.tap()
+        }
+        XCTAssert(wait("panes", "2")); sleep(6)
         for away in phone ? [CGVector(dx: 0, dy: -130), CGVector(dx: 0, dy: 130)] : [CGVector(dx: -230, dy: 0), CGVector(dx: 230, dy: 0)] {
             let g = any(app, "grip").frame, n = lines.count; print("note grip", g)
             point(app, g).press(forDuration: 0.1, thenDragTo: point(app, CGRect(x: g.midX + away.dx, y: g.midY + away.dy, width: 1, height: 1)), withVelocity: 140, thenHoldForDuration: 1); sleep(2)
