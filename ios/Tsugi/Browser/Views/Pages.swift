@@ -5,12 +5,16 @@ import WebKit
 /// Bookmarks, history and downloads.
 struct Library: View {
     var flat = false
+    /// What is shown first.
+    var first = Part.marks
     @Environment(Browser.self) private var browser
     @Environment(\.dismiss) private var dismiss
     enum Part: String, CaseIterable { case marks = "ブックマーク", visits = "履歴", loads = "ダウンロード"
         var icon: String { switch self { case .marks: "star.fill"; case .visits: "clock"; case .loads: "arrow.down.circle" } }
     }
-    @State private var part = Part.marks
+    @State private var chosen: Part?
+    private var part: Part { get { chosen ?? first } nonmutating set { chosen = newValue } }
+    @FocusState private var typing: Bool
     @State private var words = ""
     @State private var clearing = false
     @State private var look: URL?
@@ -37,48 +41,67 @@ struct Library: View {
                     }
                     .frame(width: 210).padding(.leading, 20).padding(.top, 18)
                 } else {
-                    Picker("", selection: $part) { ForEach(Part.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented).padding(16)
+                    Picker("", selection: Binding { part } set: { part = $0 }) { ForEach(Part.allCases, id: \.self) { Text($0.rawValue) } }.pickerStyle(.segmented).padding(16)
                 }
-                List {
-                    switch part {
-                    case .marks:
-                        ForEach(memory.marks) { m in row(m.title, m.url.host() ?? "", "star.fill") { go(m.url) } }
-                            .onDelete { memory.marks.remove(atOffsets: $0) }
-                            .onMove { memory.marks.move(fromOffsets: $0, toOffset: $1) }
-                    case .visits:
-                        let found = memory.visits.filter { words.isEmpty || ($0.title + $0.url.absoluteString).localizedCaseInsensitiveContains(words) }.prefix(600)
-                        ForEach(days(Array(found)), id: \.0) { day, visits in
-                            Section(day) {
-                                ForEach(visits) { v in row(v.title.isEmpty ? v.url.absoluteString : v.title, v.url.host() ?? "", "clock") { go(v.url) } }
-                                    .onDelete { for i in $0 { memory.forget(visits[i]) } }
-                            }
-                        }
-                    case .loads:
-                        ForEach(browser.loads.all) { l in
-                            HStack {
-                                Button { if l.state == .done { look = l.file } } label: {
+                VStack(spacing: 0) {
+                    if part == .visits { Seek(hint: "履歴を検索", words: $words, typing: $typing).padding(.horizontal, 16).padding(.top, flat ? 18 : 0).padding(.bottom, 10) }
+                    List {
+                        switch part {
+                        case .marks:
+                            if Phone.on, let t = browser.tab, let url = t.url {
+                                let has = memory.marked(url)
+                                Button { memory.mark(url, t.title) } label: {
                                     HStack(spacing: 14) {
-                                        Image(systemName: l.state == .failed ? "exclamationmark.triangle" : "doc.fill").foregroundStyle(Theme.gold).frame(width: 26)
-                                        VStack(alignment: .leading, spacing: 5) {
-                                            Text(l.name).lineLimit(1)
-                                            if l.state == .running { ProgressView(value: l.fraction).tint(Theme.gold) }
-                                            if l.state == .failed { Text("受け取れませんでした").font(.caption).foregroundStyle(Theme.warning) }
+                                        Image(systemName: has ? "star.slash" : "plus").fontWeight(.bold).foregroundStyle(Theme.gold).frame(width: 26)
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(has ? "ブックマークから外す" : "このページを追加").fontWeight(.semibold)
+                                            Text(t.title.isEmpty ? t.host : t.title).font(.caption).foregroundStyle(Theme.quiet).lineLimit(1)
                                         }
                                         Spacer()
                                     }
-                                    .contentShape(.rect)
+                                    .frame(minHeight: 50).contentShape(.rect)
                                 }
-                                .buttonStyle(.plain)
-                                if let f = l.file, l.state == .done { ShareLink(item: f) { Image(systemName: "square.and.arrow.up") }.buttonStyle(.borderless) }
+                                .buttonStyle(.plain).accessibilityIdentifier("markthis")
                             }
-                            .frame(minHeight: 48)
+                            ForEach(memory.marks) { m in row(m.title, m.url.host() ?? "", "star.fill") { go(m.url) } }
+                                .onDelete { memory.marks.remove(atOffsets: $0) }
+                                .onMove { memory.marks.move(fromOffsets: $0, toOffset: $1) }
+                        case .visits:
+                            let found = memory.visits.filter { words.isEmpty || ($0.title + $0.url.absoluteString).localizedCaseInsensitiveContains(words) }.prefix(600)
+                            ForEach(days(Array(found)), id: \.0) { day, visits in
+                                Section(day) {
+                                    ForEach(visits) { v in row(v.title.isEmpty ? v.url.absoluteString : v.title, v.url.host() ?? "", "clock") { go(v.url) } }
+                                        .onDelete { for i in $0 { memory.forget(visits[i]) } }
+                                }
+                            }
+                        case .loads:
+                            ForEach(browser.loads.all) { l in
+                                HStack {
+                                    Button { if l.state == .done { look = l.file } } label: {
+                                        HStack(spacing: 14) {
+                                            Image(systemName: l.state == .failed ? "exclamationmark.triangle" : "doc.fill").foregroundStyle(Theme.gold).frame(width: 26)
+                                            VStack(alignment: .leading, spacing: 5) {
+                                                Text(l.name).lineLimit(1)
+                                                if l.state == .running { ProgressView(value: l.fraction).tint(Theme.gold) }
+                                                if l.state == .failed { Text("受け取れませんでした").font(.caption).foregroundStyle(Theme.warning) }
+                                            }
+                                            Spacer()
+                                        }
+                                        .contentShape(.rect)
+                                    }
+                                    .buttonStyle(.plain)
+                                    if let f = l.file, l.state == .done { ShareLink(item: f) { Image(systemName: "square.and.arrow.up") }.buttonStyle(.borderless) }
+                                }
+                                .frame(minHeight: 48)
+                            }
+                            .onDelete { let all = browser.loads.all; for i in $0 { browser.loads.remove(all[i]) } }
                         }
-                        .onDelete { let all = browser.loads.all; for i in $0 { browser.loads.remove(all[i]) } }
                     }
+                    .listRowBackground(Color.clear)
+                    .scrollContentBackground(.hidden)
+                    .hushing()
+                    .overlay { if none { Text(part == .marks ? Phone.on ? "まだブックマークはありません。" : "メニューの星で、開いているページを入れられます。" : part == .visits ? "まだ履歴はありません。" : "受け取ったファイルがここに並びます。「ファイル」アプリのTsugiの中にもあります。").foregroundStyle(Theme.quiet).multilineTextAlignment(.center).padding(40) } }
                 }
-                .listRowBackground(Color.clear)
-                .scrollContentBackground(.hidden)
-                .overlay { if none { Text(part == .marks ? "メニューの星で、開いているページを入れられます。" : part == .visits ? "まだ履歴はありません。" : "受け取ったファイルがここに並びます。「ファイル」アプリのTsugiの中にもあります。").foregroundStyle(Theme.quiet).multilineTextAlignment(.center).padding(40) } }
             }
             .background { Backdrop().ignoresSafeArea() }
             .navigationTitle(part.rawValue)
@@ -94,20 +117,9 @@ struct Library: View {
                 Button("全部", role: .destructive) { memory.forgetVisits(since: nil) }
             }
         }
-        .modifier(Searching(on: part == .visits, words: $words))
         .quickLookPreview($look)
         .foregroundStyle(Theme.text)
         .tint(Theme.gold)
-    }
-
-    private struct Searching: ViewModifier {
-        var on: Bool
-        @Binding var words: String
-        func body(content: Content) -> some View {
-            content.safeAreaInset(edge: .bottom) {
-                if on { TextField("履歴を検索", text: $words).textFieldStyle(.roundedBorder).textInputAutocapitalization(.never).padding(16) }
-            }
-        }
     }
 
     private var none: Bool {
@@ -115,6 +127,7 @@ struct Library: View {
     }
 
     private func go(_ url: URL) {
+        guard !Hush.shared.took() else { return }
         dismiss()
         browser.open(url)
     }

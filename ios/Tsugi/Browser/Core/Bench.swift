@@ -412,7 +412,7 @@ extension Demo {
             open(film); await ready()
             for small in [false, true] {
                 for (p, name) in [(BrowserView.Panel.menu, "menu"), (.shield, "shield"), (.video, "video")] {
-                    if small { Seat(form: p == .video ? .dial : .small).save(name, true) } else { UserDefaults.standard.removeObject(forKey: Seat.key(name, true)) }
+                    if small { Seat(form: p == .video ? .dial : .small, scale: p == .video ? 0.85 : 1).save(name, true) } else { UserDefaults.standard.removeObject(forKey: Seat.key(name, true)) }
                     panel(p); await wait(2); sheet((small ? "small-" : "panel-") + name, [snap()])
                 }
             }
@@ -596,8 +596,20 @@ extension Demo {
                 let js = "const b=document.getElementById('player-container-id'),r=b.getBoundingClientRect(),v=b.querySelector('video'),a=document.querySelector('.tsugi-away');return [location.pathname+location.search,...[r.left,r.top,r.width,r.height].map(Math.round),v.paused?'still':'plays',v.currentTime.toFixed(1),document.getElementById('player-control-overlay').className||'-',a?(a.hasAttribute('off')?'off':'on'):'none',stops,loads.length,full,v.readyState,v.videoWidth].join(' ')"
                 let got = (try? await browser.tab?.web?.callAsyncJavaScript(js, arguments: [:], in: nil, contentWorld: .page)) as? String ?? "none"
                 let t = browser.tab, w = t?.web as? PageView
-                try? "\(k) \(got) | film \(w?.film.map { "\(Int($0.at.minY)) \(Int($0.at.width))" } ?? "-") playing \(t?.playing.map { "\($0.playing) \($0.big)" } ?? "-") stand \(Cinema.shared.stand) turned \(PhoneFilm.shared.tab != nil)".write(toFile: "/tmp/tsugi-shots/tele.txt", atomically: true, encoding: .utf8)
+                let why = (try? await browser.tab?.web?.callAsyncJavaScript("return String(globalThis.tsugiWhy??'-')", arguments: [:], in: nil, contentWorld: .tsugi)) as? String ?? "none"
+                try? "\(k) \(got) | film \(w?.film.map { "\(Int($0.at.minY)) \(Int($0.at.width))" } ?? "-") playing \(t?.playing.map { "\($0.playing) \($0.big)" } ?? "-") stand \(Cinema.shared.stand) turned \(PhoneFilm.shared.tab != nil) why \(why) said \(Cinema.shared.said)".write(toFile: "/tmp/tsugi-shots/tele.txt", atomically: true, encoding: .utf8)
                 await wait(0.3)
+            }
+        case "short":
+            // Shorts of our own where YouTube's are, each four seconds long.
+            guard let (page, _) = try? await URLSession.shared.data(from: URL(string: own + "/reels-page")!) else { return }
+            open("about:blank"); await wait(1)
+            browser.tab?.web?.loadSimulatedRequest(URLRequest(url: URL(string: "https://\(Phone.on ? "m" : "www").youtube.com/shorts/s3")!), responseHTML: String(decoding: page, as: UTF8.self).replacingOccurrences(of: "'http://cdn.video-ima.com/v.mp4?'", with: "'\(own)/brief.mp4?'"))
+            await wait(3)
+            for k in 0..<900 {
+                let t = browser.tab, w = t?.web as? PageView, p = t?.reel ?? t?.playing
+                try? "\(k) at \(t?.web?.url?.path() ?? "-") rate \(p?.rate ?? 0) playing \(p?.playing == true) reels \(w?.reels == true) onward \(Wish.on(Wish.onward, false)) stand \(Cinema.shared.stand) said \(Cinema.shared.said)".write(toFile: "/tmp/tsugi-shots/short.txt", atomically: true, encoding: .utf8)
+                await wait(0.25)
             }
         case "phonetube":
             // YouTube's own page for telephones, in numbers.

@@ -413,5 +413,8 @@ struct TearHands: UIViewRepresentable {
             if state == .began || state == .changed { state = how } else { held.removeAll(where: touches.contains); if held.isEmpty { state = .failed } }
         }
         override func reset() { super.reset(); held = []; (start, gap, speed) = (0, 0, 0) }
+        /// Two fingers that move apart on the bar mean nothing else; the tabs there would be scrolled by them.
+        override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
+        override func canPrevent(_ other: UIGestureRecognizer) -> Bool { true }
     }
 }

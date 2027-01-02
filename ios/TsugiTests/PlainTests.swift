@@ -13,6 +13,8 @@ class PlainBase: XCTestCase {
         app.launch()
         if open.hasPrefix("http") { sleep(40); return app }
         XCTAssert(wait("at", "/" + (open.split(separator: "?").first.map(String.init) ?? ""), 280)); sleep(more.isEmpty ? 2 : 5)
+        // A simulated machine sometimes says at first that there is no net.
+        for _ in 0..<3 { let b = app.buttons["もう一度試す"].firstMatch; if b.exists { print("note no net"); b.tap(); sleep(4) } }
         return app
     }
     /// On the slow simulated iPad a picture can take minutes, and then the test ends with it.

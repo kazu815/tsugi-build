@@ -45,7 +45,9 @@ struct Sheet<Content: View>: View {
                     .padding(24)
                     .frame(maxWidth: width)
                     .frame(maxWidth: .infinity)
+                    .hushed()
             }
+            .scrollDismissesKeyboard(.immediately)
             .background { Backdrop().ignoresSafeArea() }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)

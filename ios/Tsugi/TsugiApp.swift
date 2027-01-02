@@ -29,7 +29,7 @@ struct TsugiApp: App {
                 .environment(Model.shared)
                 .modifier(Dressed())
                 .onOpenURL { url in
-                    guard url.isFileURL else { return }
+                    guard url.isFileURL else { return Link.take(url) }
                     // A page is waiting for a file: it's for that page.
                     if Hand.shared.wanted != nil { return Hand.shared.receive(url) }
                     Browser.shared.signer = true
@@ -53,5 +53,25 @@ private struct Dressed: ViewModifier {
     private struct Follow: View {
         @Environment(\.colorScheme) private var now
         var body: some View { Color.clear.onChange(of: now, initial: true) { Look.shared.device(now) } }
+    }
+}
+
+/// A link that Safari hands over: a web address and nothing else, into a tab of its own.
+@MainActor enum Link {
+    private static var last: (url: URL, at: Date)?
+    static func web(_ url: URL) -> URL? {
+        guard url.scheme?.lowercased() == "tsugi", url.host()?.lowercased() == "open",
+              let s = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "url" })?.value, s.count < 8000,
+              let to = URL(string: s), ["http", "https"].contains(to.scheme?.lowercased() ?? ""), to.host()?.isEmpty == false, to.user() == nil, to.password() == nil else { return nil }
+        return to
+    }
+    static func take(_ url: URL) {
+        guard let to = web(url) else { return }
+        // Both ways of handing it over may come through.
+        if let last, last.url == to, last.at > .now - 3 { return }
+        last = (to, .now)
+        Browser.shared.signer = false
+        Browser.shared.overview = false
+        Browser.shared.open(to, secret: false)
     }
 }

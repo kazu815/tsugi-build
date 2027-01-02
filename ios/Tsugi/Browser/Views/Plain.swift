@@ -474,6 +474,7 @@ private struct PlainMeter: View {
                 Label(small ? "小窓から戻す" : "小窓で再生", systemImage: small ? "pip.exit" : "pip.enter").font(.system(size: 15)).frame(maxWidth: .infinity).frame(height: 46).plainFill(Theme.stone, 12)
             }
             .buttonStyle(Soft()).disabled(!p.can)
+            if tab.short { Onward().padding(.horizontal, 4) }
         }
         .padding(18).frame(maxWidth: .infinity).plainPanel(20)
         .accessibilityElement(children: .contain).accessibilityIdentifier("plainmeter")
@@ -507,6 +508,7 @@ private struct PlainMenu: View {
     var close: () -> Void
     @State private var page = Page.root
     @State private var words = ""
+    @FocusState private var typing: Bool
     @State private var clearing = false
     @State private var file: URL?
     @State private var tall = 300.0
@@ -515,10 +517,10 @@ private struct PlainMenu: View {
         VStack(spacing: 0) {
             if page != .root { head }
             ScrollView {
-                VStack(spacing: 0) { inside }.padding(page == .root ? 6 : 10).padding(.top, page == .root ? 0 : -10)
+                VStack(spacing: 0) { inside }.hushed().padding(page == .root ? 6 : 10).padding(.top, page == .root ? 0 : -10)
                     .onGeometryChange(for: Double.self) { $0.size.height } action: { tall = $0 }
             }
-            .scrollBounceBehavior(.basedOnSize).scrollIndicators(.hidden)
+            .scrollBounceBehavior(.basedOnSize).scrollIndicators(.hidden).scrollDismissesKeyboard(.immediately)
             .frame(height: min(tall, max(120, room - (page == .root ? 0 : 60))))
         }
         .frame(width: Phone.on ? nil : page == .root ? 250 : 420).frame(maxWidth: Phone.on ? 480 : nil)
@@ -553,18 +555,14 @@ private struct PlainMenu: View {
             ForEach(memory.marks) { m in row(m.title, m.url) { go(m.url) }.contextMenu { Button("外す", systemImage: "trash", role: .destructive) { memory.marks.removeAll { $0.id == m.id } } } }
         case .visits:
             if memory.visits.isEmpty { none("履歴はありません") } else {
-                HStack(spacing: 12) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(Theme.quiet)
-                    TextField("履歴をさがす", text: $words).font(.system(size: 16)).textInputAutocapitalization(.never).autocorrectionDisabled().tint(Theme.text)
-                }
-                .padding(.horizontal, 14).frame(height: 44).background { RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.stone) }.padding(.horizontal, 4)
+                Seek(hint: "履歴を検索", words: $words, typing: $typing).padding(.horizontal, 4)
                 let found = Array(memory.visits.filter { words.isEmpty || ($0.title + $0.url.absoluteString).localizedCaseInsensitiveContains(words) }.prefix(300))
                 LazyVStack(spacing: 0) {
                     ForEach(Array(found.enumerated()), id: \.element.id) { i, v in
                         if i == 0 || !Calendar.current.isDate(found[i - 1].date, inSameDayAs: v.date) {
                             Text(day(v.date)).font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.quiet).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 14).padding(.top, 16).padding(.bottom, 4)
                         }
-                        row(v.title.isEmpty ? v.url.host() ?? "" : v.title, v.url, v.date.formatted(.dateTime.hour().minute().locale(Locale(identifier: "ja_JP")))) { go(v.url) }
+                        row(v.title.isEmpty ? v.url.host() ?? "" : v.title, v.url, v.date.formatted(.dateTime.hour().minute().locale(Locale(identifier: "ja_JP")))) { if !Hush.shared.took() { go(v.url) } }
                             .contextMenu { Button("消す", systemImage: "trash", role: .destructive) { memory.forget(v) } }
                     }
                 }

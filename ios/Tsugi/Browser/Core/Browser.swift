@@ -10,6 +10,9 @@ struct Notice: Identifiable, Equatable {
     var url: URL?
     var tab: UUID?
     var words = ""
+    /// For a moment what was done can be taken back.
+    var undo: (@MainActor () -> Void)?
+    static func == (a: Notice, b: Notice) -> Bool { a.id == b.id }
 }
 
 /// A page's own box: alert, confirm or prompt.
@@ -805,7 +808,7 @@ final class Browser {
         withAnimation(.spring(duration: 0.4, bounce: 0.25)) { notice = n }
         hiding?.cancel()
         hiding = Task {
-            try? await Task.sleep(for: .seconds(n.kind == .word ? 2 : 7))
+            try? await Task.sleep(for: .seconds(n.undo != nil ? 5 : n.kind == .word ? 2 : 7))
             if !Task.isCancelled { quiet() }
         }
     }

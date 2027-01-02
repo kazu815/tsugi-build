@@ -82,6 +82,23 @@ final class HandsTests: XCTestCase {
         XCTAssert(any(app, "memopicture").waitForExistence(timeout: 8), "and stays after Tsugi was closed"); shot("memo-again")
     }
 
+    /// A picture in the memo goes when it is held and "消す" is pressed, comes back once, and goes by the keyboard.
+    func test7Drop() { drop(phone: false) }
+    func drop(phone: Bool) {
+        let app = start(phone: phone); XCTAssert(wait("at", "/links", 200)); sleep(3)
+        let w = app.windows.firstMatch.frame
+        point(app, w, 0.998, 0.72).press(forDuration: 0.05, thenDragTo: point(app, w, 0.7, 0.72), withVelocity: 900, thenHoldForDuration: 0.1)
+        XCTAssert(any(app, "memo").waitForExistence(timeout: 8))
+        let words = any(app, "memowords"); words.tap(); sleep(2); app.typeText("kaimono"); sleep(1)
+        let had = Int(now("memo")) ?? 0
+        any(app, "memoshot").tap(); sleep(3); let picture = any(app, "memopicture"); XCTAssert(picture.waitForExistence(timeout: 8)); XCTAssertEqual(now("memo"), "\(had + 2)")
+        picture.press(forDuration: 0.9); let out = any(app, "memodrop"); XCTAssert(out.waitForExistence(timeout: 5), "held, it can be wiped away"); sleep(1); shot("memo-held")
+        out.tap(); XCTAssert(wait("memo", "\(had)", 5), "gone"); XCTAssertFalse(picture.exists); XCTAssert((any(app, "memowords").value as? String ?? "").contains("kaimono"), "the words stay"); shot("memo-gone")
+        any(app, "undo").tap(); XCTAssert(picture.waitForExistence(timeout: 5), "taken back"); sleep(2)
+        let after = app.descendants(matching: .any).matching(identifier: "memowords").allElementsBoundByIndex.last!; after.tap(); sleep(2); app.typeText(XCUIKeyboardKey.delete.rawValue); sleep(1)
+        XCTAssertFalse(picture.exists, "the keyboard wipes it away, too")
+    }
+
     /// The sound of a game, the menu with its volume, and the sheet that reads codes.
     func test5Sound() { sound(phone: false) }
     func sound(phone: Bool) {
@@ -144,6 +161,7 @@ final class HandsTests: XCTestCase {
 /// The same on an iPhone.
 @MainActor
 final class HandsPhoneTests: XCTestCase {
+    func test7Drop() { HandsTests().drop(phone: true) }
     func test1Links() { HandsTests().links(phone: true) }
     func test2Code() { HandsTests().code(phone: true) }
     func test5Sound() { HandsTests().sound(phone: true) }

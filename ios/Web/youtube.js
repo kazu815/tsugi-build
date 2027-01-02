@@ -378,4 +378,54 @@
         addEventListener('load', prompts);
         setInterval(() => { if (!document.hidden && performance.now() - moved > 400) prompts(); }, 4000);
     }
+
+    // ---- Answers to a comment ----
+    // "Show more replies" and its like stand alone in their row, at the left. There the whole row counts
+    // as the button, so that it can be reached with either thumb. Nothing about its looks changes.
+    const TALK = 'ytd-comments,ytm-engagement-panel,ytd-engagement-panel-section-list-renderer,bottom-sheet-container,[class*="omment"]';
+    const PART = 'a[href],button,input,textarea,select,[role="button"],[role="link"],[role="tab"],[contenteditable="true"]';
+    const alone = (at, x, y) => {
+        const talk = at?.closest(TALK);
+        if (!talk || at.closest(PART) || !/^yt[dm]?-|omment|heet|anel/i.test(talk.localName + ' ' + talk.className)) return null;
+        // On words that somebody wrote nothing is pressed.
+        if ([...at.childNodes].some(n => n.nodeType === 3 && n.data.trim())) return null;
+        // From the place outwards, until something to press is in the same row.
+        for (let box = at; box; box = box.parentElement) {
+            const row = [...box.querySelectorAll(PART)].filter(e => { const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4 && y > r.top - 10 && y < r.bottom + 10 && r.right > 0 && r.left < innerWidth && getComputedStyle(e).visibility !== 'hidden'; });
+            const own = row.filter(e => !row.some(o => o !== e && o.contains(e)));
+            if (own.length > 1) return null;
+            if (own.length) {
+                const b = own[0].matches('button') ? own[0] : own[0].querySelector('button') ?? own[0], r = b.getBoundingClientRect();
+                // One with words on it, in the list itself: not the cross or the heading above.
+                const list = b.closest('ytd-comments,ytd-comment-thread-renderer,ytm-comment-thread-renderer,[class*="omment"],ytm-item-section-renderer,ytd-item-section-renderer,ytd-continuation-item-renderer,ytm-continuation-item-renderer');
+                return b.matches('button,[role="button"]') && list && b.innerText?.trim().length > 1 && r.height < 70 && !b.disabled && !b.closest('[id*="header" i],[class*="header" i],form') ? b : null;
+            }
+            if (box === talk) return null;
+        }
+        return null;
+    };
+    if (window === window.top) {
+        let down = null;
+        addEventListener('touchstart', e => {
+            const t = e.touches?.[0];
+            down = e.isTrusted && e.touches?.length === 1 ? { x: t.clientX, y: t.clientY, at: performance.now(), on: e.composedPath()[0] } : null;
+        }, { capture: true, passive: true });
+        addEventListener('touchmove', e => { const t = e.touches?.[0]; if (down && t && Math.hypot(t.clientX - down.x, t.clientY - down.y) > 9) down = null; }, { capture: true, passive: true });
+        addEventListener('scroll', () => { down = null; }, { capture: true, passive: true });
+        addEventListener('touchcancel', () => { down = null; }, { capture: true, passive: true });
+        let pressed = -1e9;
+        addEventListener('touchend', e => {
+            const d = down; down = null;
+            if (!d || !e.isTrusted || performance.now() - d.at > 600 || !(d.on instanceof Element)) return;
+            const b = alone(d.on, d.x, d.y); if (!b) return;
+            if (e.cancelable) e.preventDefault();
+            e.stopPropagation(); pressed = performance.now(); b.click();
+        }, { capture: true, passive: false });
+        // With a pointer.
+        addEventListener('click', e => {
+            if (!e.isTrusted || performance.now() - pressed < 1500 || !(e.target instanceof Element)) return;
+            const b = alone(e.target, e.clientX, e.clientY); if (!b) return;
+            e.preventDefault(); e.stopPropagation(); b.click();
+        }, true);
+    }
 })();
