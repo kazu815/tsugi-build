@@ -5,6 +5,9 @@ import WebKit
 /// How a real page takes a real finger, in numbers and in the names of its parts. Nothing of what it
 /// shows or says is written down.
 @MainActor enum Probe {
+    nonisolated static let hears = UserDefaults.standard.string(forKey: "probe") == "taps"
+    /// For finding out which part of Tsugi has a hand in something: a test runs without it.
+    nonisolated static func without(_ name: String) -> Bool { (UserDefaults.standard.string(forKey: "without") ?? "").split(separator: ",").contains { $0 == name } }
     static let shots = "/tmp/tsugi-shots/"
     private static var said: [String] = []
     static func tell(_ s: String) { said.append(s); try? said.joined(separator: "\n").write(toFile: shots + "probe.txt", atomically: true, encoding: .utf8) }
@@ -21,7 +24,7 @@ import WebKit
         try? list.joined(separator: "\n").write(toFile: shots + "outline-\(name).txt", atomically: true, encoding: .utf8)
     }
     /// What becomes of a finger: each event as it comes in and as the page leaves it.
-    static let ears = "if(window.probed)return 0;window.probed=[];const t0=performance.now(),n=e=>{const t=e.composedPath().find(x=>x instanceof Element);return t?t.localName+(t.id?'#'+t.id:'')+(typeof t.className==='string'&&t.className?'.'+t.className.split(/\\s+/)[0]:''):'-'};for(const k of ['touchstart','touchend','touchcancel','mousemove','pointerdown','pointerup','click'])for(const c of [true,false])window.addEventListener(k,e=>{if(window.probed.length<400)window.probed.push(Math.round(performance.now())+(c?' > ':' < ')+k+(e.isTrusted?'':' made')+(e.defaultPrevented?' stopped':'')+(c?' '+n(e):''))},{capture:c,passive:true});return 1"
+    static let ears = "(()=>{if(window.probed||window!==window.top)return 0;window.probed=[];const t0=performance.now(),n=e=>{const t=e.composedPath().find(x=>x instanceof Element);return t?t.localName+(t.id?'#'+t.id:'')+(typeof t.className==='string'&&t.className?'.'+t.className.split(/\\s+/)[0]:''):'-'};for(const k of ['touchstart','touchend','touchcancel','mousemove','mouseover','mousedown','mouseup','pointerdown','pointercancel','pointermove','click','dblclick'])for(const c of [true,false])window.addEventListener(k,e=>{if(window.probed.length<400)window.probed.push(Math.round(performance.now())+(c?' > ':' < ')+k+(e.isTrusted?'':' made')+(e.defaultPrevented?' stopped':'')+(c?' '+n(e):''))},{capture:c,passive:true});return 1})()"
     static let heard = "const p=window.probed||[];window.probed=p.length?[]:p;return p.slice(0,60)"
     static let code = "const words=WORDS,out=[];const js=[...new Set(performance.getEntriesByType('resource').filter(e=>/\\.js(\\?|$)|\\/js\\//.test(e.name)).map(e=>e.name).concat([...document.scripts].map(s=>s.src).filter(Boolean)))];for(const u of js){let t='';try{t=await(await fetch(u)).text()}catch(e){out.push('no '+u.split('/').pop().slice(0,40));continue}out.push('== '+u.split('/').slice(-2).join('/').slice(0,80)+' '+t.length);for(const w of words){let i=-1,n=0;while((i=t.indexOf(w,i+1))>=0&&n<ROUNDS){n++;out.push('-- '+w+' @'+i+'\\n'+t.slice(Math.max(0,i-BEFORE),i+AFTER));i+=AFTER}}}return out"
     static func read(_ tab: Tab?, _ name: String, _ words: [String], rounds: Int = 5, before: Int = 350, after: Int = 700) async {
@@ -39,16 +42,19 @@ import WebKit
             await go("https://www.youtube.com/watch?v=aqz-KE-bpKQ", 9)
             await look(browser.tab, "watch", "body", 420, hidden: true)
             tell("play " + (await ask(browser.tab, "const p=window.ytInitialPlayerResponse?.playabilityStatus;return [p?.status,document.querySelectorAll('video').length]")))
-            await read(browser.tab, "player", ["player-control-overlay", "ytm-custom-control", "player-controls-content", "webkitEnterFullscreen", "webkitEnterFullScreen", "fadein", "inline-playback", "webkit-playsinline"])
+            await read(browser.tab, "player", ["player-control-overlay player-controls-middle", "\"on:pointermove\":b", "class:\"player-controls-content"], rounds: 1, before: 6500, after: 6500)
+            await read(browser.tab, "more", ["playerState===-1", "toggleFullscreen", "fullscreenrequest", "player-controls-top", "sticky-player"], rounds: 4, before: 700, after: 900)
+            for id in ["jNQXAC9IVRw", "9bZkp7q19f0"] { await go("https://www.youtube.com/watch?v=" + id, 6); tell("play " + (await ask(browser.tab, "const p=window.ytInitialPlayerResponse?.playabilityStatus;return [p?.status,document.querySelectorAll('video').length]"))) }
             await go("https://www.youtube.com/shorts", 9); await look(browser.tab, "short", "body", 320)
+            tell("short " + (await ask(browser.tab, "const v=document.querySelector('video'),p=window.ytInitialPlayerResponse?.playabilityStatus;return [p?.status,v?.readyState,v?.currentTime,v?.paused,v?.error?.code]")))
             await go("https://www.youtube.com/", 8); await look(browser.tab, "home", "body", 200)
             tell("done"); return
         }
         // Taps: the app says where, the test puts a finger there, and the app says what came of it.
         await go(list, 7)
         for k in 0..<60 {
-            _ = await ask(browser.tab, ears); _ = await ask(browser.tab, "window.scrollTo(0,\(k % 5 * 500));return 0"); await wait(2.5); _ = await ask(browser.tab, heard)
-            let got = await ask(browser.tab, "const a=[...document.querySelectorAll('a[href*=\"/watch\"]')].map(a=>[a,a.getBoundingClientRect()]).filter(([a,r])=>r.width>120&&r.height>80&&r.top>70&&r.bottom<innerHeight-70)[0];if(!a)return null;const r=a[1];return [r.left+scrollX+r.width*.4,r.top+scrollY+r.height*.5]")
+            _ = await ask(browser.tab, ears); _ = await ask(browser.tab, "window.scrollTo(0,\(k % 4 * 330));return 0"); await wait(2.5); _ = await ask(browser.tab, heard)
+            let got = await ask(browser.tab, "const a=[...document.querySelectorAll('a[href*=\"/watch\"]')].map(a=>[a,a.getBoundingClientRect()]).filter(([a,r])=>r.width>120&&r.height>80&&r.top>56&&r.top+r.height*.5<innerHeight-90)[0];if(!a)return null;const r=a[1];return [r.left+scrollX+r.width*.4,r.top+scrollY+r.height*.5]")
             guard let p = try? JSONDecoder().decode([Double].self, from: Data(got.utf8)), p.count == 2, let s = browser.tab?.web?.scrollView else { tell("\(k) nothing to tap \(got.prefix(60))"); await wait(1); continue }
             let at = s.convert(CGPoint(x: p[0] * s.zoomScale, y: p[1] * s.zoomScale), to: nil), tabs = browser.tabs.count
             try? "\(k) \(Int(at.x)) \(Int(at.y))".write(toFile: shots + "aim.txt", atomically: true, encoding: .utf8)

@@ -70,7 +70,10 @@ struct BrowserView: View {
                 if browser.bare, !even { if Phone.on { pill } else { marks } }
                 if !Phone.on, !even, typing || browser.typing { typed }
                 if let t = PhoneFilm.shared.tab { PhoneFilmKeys(tab: t) { panel = .video }.transition(.opacity) }
-                if even, !alone { PlainLayer(size: space.size, low: low) } else if Phone.on, !browser.bare, !alone, !browser.overview { PhoneBar(panel: $panel, typing: $typing, text: $text, low: low).zIndex(typing ? 3 : 0) }
+                if even, !alone { PlainLayer(size: space.size, low: low) } else if Phone.on, !browser.bare, !alone, !browser.overview { PhoneBar(panel: $panel, typing: $typing, text: $text, low: low)
+                    .opacity(Tear.shared.on ? 0 : 1).animation(nil, value: Tear.shared.on)
+                    .transition(.asymmetric(insertion: Tear.shared.quiet ? .identity : .opacity.combined(with: .offset(y: 30)), removal: .identity))
+                    .zIndex(typing ? 3 : 0) }
                 if panel != nil, panel != .video { shade }
                 panels(wide, flat, space.size)
                 if browser.overview { TabsView(falling: $falling).transition(.scale(scale: 1.12).combined(with: .opacity)) }
@@ -184,7 +187,7 @@ struct BrowserView: View {
     private var pill: some View {
         VStack {
             Spacer()
-            Button { withAnimation(.spring(duration: 0.35)) { browser.bare = false } } label: {
+            Button { Tear.shared.back() } label: {
                 Capsule().fill(Theme.goldFill).frame(width: 46, height: 4).opacity(0.8).shadow(color: .black.opacity(0.5), radius: 2).frame(width: 110, height: 44, alignment: .bottom).contentShape(.rect)
             }
             .accessibilityLabel("バーを出す").accessibilityIdentifier("mark")
@@ -273,7 +276,7 @@ struct BrowserView: View {
         case .mobile:
             Memory.shared.change(tab.site) { $0.mobile = Phone.on ? ($0.mobile == false ? nil : false) : ($0.mobile == true ? nil : true) }
             tab.reload()
-        case .bare: if Phone.on { withAnimation(.spring(duration: 0.35)) { browser.bare = true } } else { Tear.shared.alone() }
+        case .bare: Tear.shared.alone()
         case .bed: Bed.shared.toggle()
         case .copy:
             let on = Memory.shared.site(tab.site).copy != true

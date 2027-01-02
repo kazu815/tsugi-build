@@ -36,7 +36,7 @@ struct PanesView: View {
                         let f = now[t.id] ?? still[t.id] ?? .zero, whole = still[t.id]?.size ?? f.size
                         let high = (still[t.id] ?? f).minY < 1
                         let next = high && roof > 0 ? shown.filter { $0.id != t.id && !$0.empty && (still[$0.id]?.minY ?? 9) < 1 } : []
-                        Pane(tab: t, split: set.split, tight: room != nil || set.split && whole.width < aim.width - 2, size: whole, roof: high ? roof : 0, crowned: !grounded,
+                        Pane(tab: t, split: set.split, tight: room != nil || set.split && whole.width < aim.width - 2, size: whole, reach: reach(t.id, kept, size), pulled: line == .upright, roof: high ? roof : 0, crowned: !grounded,
                              left: next.first { (still[$0.id]?.minX ?? 0) < f.minX }?.roof?.color, right: next.first { (still[$0.id]?.minX ?? 0) > f.minX }?.roof?.color,
                              search: { browser.focus(t); search() })
                             .environment(\.foot, f.maxY >= size.height - 2 ? foot : 0)
@@ -82,6 +82,13 @@ struct PanesView: View {
         return l.after
     }
 
+    /// How much taller than now a page can become while the line above or below it is pulled. So much more
+    /// of it is there from the first moment on, and what the line uncovers isn't empty.
+    private func reach(_ t: UUID, _ kept: Panes, _ size: CGSize) -> Double {
+        guard case .level(let c)? = line, kept.columns.indices.contains(c), kept.columns[c].tabs.contains(t), let now = kept.frames(in: size)[t] else { return 0 }
+        return [0, size.height].map { y in var p = kept; p.pull(.level(c), to: CGPoint(x: 0, y: y), in: size); return (p.frames(in: size)[t]?.height ?? 0) - now.height }.max().map { max(0, $0) } ?? 0
+    }
+
     private func pull(_ l: Panes.Line, _ at: CGPoint, _ done: Bool, _ size: CGSize) {
         guard var p = pulled ?? browser.panes else { return }
         p.pull(l, to: at, in: size)
@@ -119,6 +126,8 @@ private struct Pane: View {
     /// The column of tabs takes some of the width.
     var tight: Bool
     var size: CGSize
+    var reach = 0.0
+    var pulled = false
     var roof: Double
     /// The page's colour lies behind what stands above it.
     var crowned: Bool
@@ -135,7 +144,7 @@ private struct Pane: View {
             if split, Theme.skin != .plain { head(on).zIndex(1) }
             ZStack {
                 if tab.empty, Theme.skin == .plain { PlainStart(tab: tab) } else if tab.empty { StartPage(calm: split, search: search) } else {
-                    PageHost(tab: tab, size: CGSize(width: size.width, height: max(0, size.height - (split ? Self.head : 0)) + lift), lift: lift, foot: foot, narrow: tight)
+                    PageHost(tab: tab, size: CGSize(width: size.width, height: max(0, size.height - (split ? Self.head : 0)) + lift), lift: lift, foot: foot, reach: reach, pulled: pulled, narrow: tight)
                         .padding(.top, -lift)
                     if lift > 0 {
                         VStack(spacing: 0) { Crown(roof: tab.roof, left: left, right: right, width: size.width, secret: tab.secret).frame(height: lift); Spacer(minLength: 0) }
@@ -392,22 +401,27 @@ struct PageHost: UIViewRepresentable {
     var size: CGSize
     var lift = 0.0
     var foot = 0.0
+    /// So much more of the page is kept ready below.
+    var reach = 0.0
+    /// The line beside it is being pulled: the page never becomes smaller than it was, it is covered.
+    var pulled = false
     var narrow: Bool
 
     final class Stand: UIView {
         weak var web: WKWebView?
         weak var tab: Tab?
-        var lift = 0.0, foot = 0.0
+        var lift = 0.0, foot = 0.0, pulled = false
         override func safeAreaInsetsDidChange() { super.safeAreaInsetsDidChange(); setNeedsLayout() }
         override func layoutSubviews() {
             super.layoutSubviews()
             guard let web, web.superview === self, web.bounds.width > 0 else { return }
-            let s = bounds.width / web.bounds.width
+            var s = bounds.width / web.bounds.width
+            if pulled, let tab, tab.room.width > 0 { s = max(s, tab.room.width / web.bounds.width) }
             web.transform = abs(s - 1) < 0.002 ? .identity : CGAffineTransform(scaleX: s, y: s)
             web.center = CGPoint(x: web.frame.width / 2, y: web.frame.height / 2)
             // The page counts in the points of its own sheet.
             let k = tab?.grain ?? 1
-            (web as? PageView)?.lie(under: lift * k, foot: (Phone.on ? foot : lift > 0 ? safeAreaInsets.bottom : 0) * k)
+            (web as? PageView)?.lie(under: lift * k, foot: ((Phone.on ? foot : lift > 0 ? safeAreaInsets.bottom : 0) + (tab?.reach ?? 0)) * k)
         }
     }
 
@@ -450,8 +464,13 @@ struct PageHost: UIViewRepresentable {
         spy.delaysTouchesBegan = false
         v.addGestureRecognizer(spy)
         tab.turner.pan(on: v)
+        #if targetEnvironment(simulator)
+        if !Probe.without("rest") { v.addGestureRecognizer(Rest(tab)) }
+        if !Probe.without("twice") { v.addGestureRecognizer(Twice(tab)) }
+        #else
         v.addGestureRecognizer(Rest(tab))
         v.addGestureRecognizer(Twice(tab))
+        #endif
         v.tab = tab
         tab.stand = v
         return v
@@ -480,11 +499,11 @@ struct PageHost: UIViewRepresentable {
             v.web = web
             v.addSubview(web)
         }
-        (v.lift, v.foot) = (lift, foot)
+        (v.lift, v.foot, v.pulled) = (lift, foot, pulled)
         tab.lift = lift
-        let size = size, narrow = narrow
+        let size = size, narrow = narrow, reach = reach
         Task {
-            await tab.resize(size, narrow: narrow)
+            await tab.resize(size, narrow: narrow, reach: reach)
             v.setNeedsLayout()
         }
         v.setNeedsLayout()
