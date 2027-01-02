@@ -39,6 +39,11 @@ ok("動画は右下の隅で流れ続ける", t.js("!v.paused&&v.currentTime>1.5
 q = rect(t); ok("隅の場所と大きさ", abs(q[0] + q[2] - (W - 10)) <= 2 and abs(q[1] + q[3] - (H - 67)) <= 2 and 120 < q[2] <= 262, (q, W, H))
 ok("場所をアプリに返す", isinstance(r, list) and abs(r[0] * W - q[0]) < 3, r)
 h = w(t, "kind('hands')")[-1]; ok("小さい動画の場所も伝える", h["film"] is None and h["small"] is not None, h)
+BARS = "(()=>{const b=document.querySelector('ytm-pivot-bar-renderer'),r=b.getBoundingClientRect();return [r.top,r.height,b.firstElementChild.getBoundingClientRect().bottom].map(Math.round)})()"
+was = t.js(BARS); w(t, "tsugiSole(34);0"); spin(0.7); now, q2 = t.js(BARS), rect(t)
+ok("バーをしまうと、YouTubeの列と小窓はホームの線の上に立つ", now[0] == was[0] - 34 and now[2] == was[2] - 34 and abs(q2[1] - (q[1] - 34)) <= 2, (was, now, q, q2))
+ok("動いた先もアプリに伝える", abs(w(t, "kind('hands')")[-1]["small"][1] * H - q2[1]) < 4, (w(t, "kind('hands')")[-1], q2))
+w(t, "tsugiSole(0);0"); spin(0.7); ok("戻すと元どおり", t.js(BARS) == was and abs(rect(t)[1] - q[1]) <= 2, (t.js(BARS), rect(t)))
 x, y = q[0] + q[2] / 2, q[1] + q[3] * .6
 w(t, f"touch('touchstart',{x},{y});touch('touchmove',{x-60},{y-60});touch('touchmove',{x-400},{y-400});0"); spin(0.1); w(t, f"touch('touchend',{x-400},{y-400});0"); spin(0.6)
 q = rect(t); ok("指で別の隅へ動かせる", q[0] <= 12, q)

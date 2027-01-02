@@ -620,6 +620,12 @@ extension Demo {
             for s in ["https://www.youtube.com/", "https://www.youtube.com/results?search_query=nature", "https://www.youtube.com/watch?v=aqz-KE-bpKQ", "https://www.youtube.com/shorts"] {
                 open(s); await wait(14)
                 said.append("\(s.suffix(20)) " + (await ask(look)))
+                if s.hasSuffix(".com/") || s.hasSuffix("/shorts") {
+                    // With the bars away the page reaches the home line: does YouTube's own row keep off it?
+                    let low = "const b=document.querySelector('ytm-pivot-bar-renderer'),c=b&&getComputedStyle(b),l=b?.querySelector('.pivot-bar-item-title,[role=tab] span,span'),q=document.createElement('i');q.style.cssText='position:fixed;height:env(safe-area-inset-bottom);width:1px';document.body.append(q);const n=q.offsetHeight;q.remove();return {view:document.querySelector('meta[name=viewport]')?.content,high:innerHeight,env:n,row:b&&[Math.round(b.getBoundingClientRect().top),Math.round(b.getBoundingClientRect().bottom),c.paddingBottom],label:l&&Math.round(l.getBoundingClientRect().bottom),tags:!!document.querySelector('[data-tsugi-tagrow]'),chips:document.querySelectorAll('ytm-feed-filter-chip-bar-renderer,ytm-chip-cloud-chip-renderer').length}"
+                    said.append("bars " + (await ask(low)))
+                    browser.bare = true; await wait(3); said.append("bare " + (await ask(low))); browser.bare = false; await wait(2)
+                }
                 if s.contains("watch") { await browser.tab?.video("toggle()"); await wait(6); said.append("after play " + (await ask(look)) + " \(browser.tab?.playing.map { "\($0.playing) \($0.can) \($0.big)" } ?? "none")") }
             }
             try? said.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/phonetube.txt", atomically: true, encoding: .utf8)

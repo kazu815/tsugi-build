@@ -25,6 +25,7 @@
         html[data-tsugi-pocket] ytm-app{margin-top:var(--tsugi-up,0px)!important}
         @media (max-width:549px) and (orientation:portrait){html[data-tsugi-pocket] ytm-engagement-panel:not(.topbar-hidden){top:56.25vw!important}}
         html[data-tsugi-pocket]{scroll-padding-top:56.25vw!important}
+        html[data-tsugi-sole] ${BAR}{box-sizing:content-box!important;padding-bottom:max(var(--tsugi-sole),env(safe-area-inset-bottom))!important}
         [data-tsugi-folded]{position:fixed!important;display:block!important;visibility:visible!important;opacity:1!important;left:0!important;top:0!important;right:auto!important;bottom:auto!important;margin:0!important;width:var(--tsugi-w)!important;height:var(--tsugi-h)!important;min-height:0!important;max-width:none!important;overflow:hidden!important;transform-origin:0 0!important;z-index:2000!important;background:#000!important;box-shadow:0 10px 50px #000b!important}
         [data-tsugi-fold-way]{display:block!important;visibility:visible!important;opacity:1!important}
         [data-tsugi-folded] #player-control-container,[data-tsugi-folded] #player-endscreen-container{display:none!important}
@@ -82,10 +83,21 @@
     // YouTube's page goes back to where the film was chosen, and its player stays as it is: only its
     // place is another, and YouTube's wish to end the film waits (the app sees to that).
     let fold = null, corner = [true, true];
-    const foot = () => { const r = document.querySelector(BAR)?.getBoundingClientRect(); return r && r.height > 20 && r.top < innerHeight - 10 ? innerHeight - r.top : 0; };
+    // With Tsugi's bars away the page goes on under the home line. YouTube's row and the small film keep off it.
+    let sole = 0;
+    const foot = () => { const r = document.querySelector(BAR)?.getBoundingClientRect(); return Math.max(sole, r && r.height > 20 && r.top < innerHeight - 10 ? innerHeight - r.top : 0); };
     const roof = () => { const r = document.querySelector('#header-bar')?.getBoundingClientRect(); return r && r.height > 20 && r.bottom > 0 && r.top > -5 ? r.bottom : 0; };
     const shift = (x, y, ms) => { const b = fold.b; fold.x = x; fold.y = y; b.style.transition = ms ? `transform ${ms}ms cubic-bezier(.2,.8,.25,1)` : 'none'; b.style.transform = `translate3d(${x}px,${y}px,0) scale(${fold.k})`; };
     const keep = ms => { if (!fold || fold.grab) return; const w = fold.w * fold.k, h = fold.h * fold.k; shift(corner[0] ? innerWidth - w - 10 : 10, corner[1] ? innerHeight - foot() - h - 10 : roof() + 10, ms); };
+    globalThis.tsugiSole = n => {
+        n = Math.max(0, Math.min(60, Number(n) || 0));
+        if (n === sole) return;
+        sole = n;
+        document.documentElement.style.setProperty('--tsugi-sole', n + 'px');
+        document.documentElement.toggleAttribute('data-tsugi-sole', n > 0);
+        keep(220);
+    };
+    native.postMessage({ t: 'sole' }).then(globalThis.tsugiSole).catch(() => {});
     const beat = () => {
         const { play, bar, v } = fold.keys, d = v.duration;
         play.firstChild.firstChild.setAttribute('d', v.ended ? AGAIN : v.paused ? PLAY : PAUSE);
