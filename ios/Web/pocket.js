@@ -264,7 +264,10 @@
         pull.way ??= Math.hypot(dx, dy) < 9 ? null : Math.abs(dy) > Math.abs(dx) * 1.2 ? 'upright' : 'other';
         pull.dy = dy;
         if (pull.way !== 'upright' || whole()) return;
-        e.stopImmediatePropagation(); if (e.cancelable) e.preventDefault();
+        e.stopImmediatePropagation();
+        // What the page refuses, the app doesn't get either: so a finger going down is only kept from YouTube.
+        if (dy > 0) return;
+        if (e.cancelable) e.preventDefault();
         // It grows a little with the finger, as a sign of where that leads.
         if (wide()) lean(Math.min(1, Math.max(0, -dy / 160)));
     }, { capture: true, passive: false });

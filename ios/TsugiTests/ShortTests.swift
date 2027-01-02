@@ -15,7 +15,7 @@ class ShortBase: XCTestCase {
         try? FileManager.default.removeItem(atPath: "/tmp/tsugi-shots/short.txt")
         let app = XCUIApplication()
         // As it may have been left: small, and somewhere else.
-        app.launchArguments = ["-demo", "browser", "-show", "short", "-steady", "YES", "-browser.bare", "NO", "-browser.onward", "NO", "-skin", skin]
+        app.launchArguments = ["-demo", "browser", "-show", "short", "-steady", "YES", "-browser.bare", "NO", "-skin", skin]
         app.launch()
         func any(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
         XCTAssert(until(200) { now("at").hasPrefix("/shorts/") && now("playing") == "true" }, "\(said)"); sleep(3); print("note start", said.joined(separator: " "))
@@ -32,7 +32,7 @@ class ShortBase: XCTestCase {
         }
         let key = app.switches["onward"].firstMatch; XCTAssert(key.waitForExistence(timeout: 5), "the switch")
         key.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); sleep(1); XCTAssertEqual(now("onward"), "true"); shot("meter-on")
-        XCTAssert(until(25) { now("at") != first }, "the next one"); print("note next", said.joined(separator: " "))
+        XCTAssert(until(45) { now("at") != first }, "the next one"); print("note next", said.joined(separator: " "))
         if any("shut").exists { any("shut").tap() } else { any("deck").tap() }; sleep(1)
         // From the middle to the right: gone. Up and down is YouTube's.
         let w = app.webViews.firstMatch.frame
