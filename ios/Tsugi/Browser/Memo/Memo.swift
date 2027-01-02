@@ -79,12 +79,13 @@ final class Memo {
             if last == after.id { last = all[i - 1].id }
         }
         if !all.contains(where: { !$0.picture }) { all.append(Piece()) }
-        withAnimation(.spring(duration: 0.3)) { pieces = all }
+        let after = all
+        withAnimation(.spring(duration: 0.3)) { pieces = after }
         gone.insert(p.id)
         Browser.shared.say(Notice(kind: .word, words: "画像を消しました") { [weak self] in
             guard let self, gone.remove(p.id) != nil else { return }
             // What was written since then stays; then only the picture comes back.
-            withAnimation(.spring(duration: 0.3)) { if self.pieces == all { self.pieces = before } else { self.pieces.insert(p, at: min(i, self.pieces.count)) } }
+            withAnimation(.spring(duration: 0.3)) { if self.pieces == after { self.pieces = before } else { self.pieces.insert(p, at: min(i, self.pieces.count)) } }
         })
         Task { try? await Task.sleep(for: .seconds(6)); if gone.remove(p.id) != nil { drop(p) } }
     }
