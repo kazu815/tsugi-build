@@ -12,7 +12,7 @@ def open_(on=True):
     t = Tab("off"); t.view.load_uri("http://ok-player.com/links"); spin(8, lambda: not t.moving and not t.view.is_loading()); spin(0.4)
     t.js(BODY); t.js((scripts / "full.js").read_text().replace("/*FULL*/{}", json.dumps({"key": "KEY", "on": on})) + "\n0"); spin(0.2); return t
 rect = lambda t, s: t.js(f"(()=>{{const r=document.querySelector('{s}').getBoundingClientRect();return [Math.round(r.left),Math.round(r.top),Math.round(r.width-innerWidth),Math.round(r.height-innerHeight)]}})()")
-say = lambda t, m: t.js(f"document.dispatchEvent(new CustomEvent('KEYi',{{detail:{json.dumps(json.dumps(m))}}}));0")
+say = lambda t, m: t.js(f"document.dispatchEvent(new CustomEvent('KEYi',{{detail:{json.dumps(json.dumps(m))}}}));0", WORLD)
 
 t = open_(); was = t.js("JSON.stringify([...document.querySelectorAll('#out,#box,#v,#h')].map(e=>{const r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height]}))")
 t.js("box.requestFullscreen().then(()=>heard.push('then'));0"); spin(0.7)

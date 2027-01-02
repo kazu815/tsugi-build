@@ -81,7 +81,8 @@ final class Cinema {
         let p = g.location(in: page), t = g.translation(in: page), began = CGPoint(x: p.x - t.x, y: p.y - t.y)
         if page.reels { return v.x > 0 && abs(v.x) > abs(v.y) * 1.4 && tab.web?.canGoBack == true && began.x > 26 }
         guard let f = page.film, f.at.contains(began) else { return false }
-        return up
+        // On an iPhone a film that goes up is turned with the telephone (pocket.js).
+        return up && (!Phone.on || v.y > 0)
     }
 
     func moved(_ g: UIPanGestureRecognizer, _ page: PageView?) {
@@ -225,6 +226,7 @@ final class Cinema {
         guard let room, let from else { return start }
         let p = from.convert(CGRect(x: 0, y: from.lift, width: from.bounds.width, height: from.bounds.height - from.lift), to: room)
         if let c = corner { return CGRect(x: p.minX + c.minX * p.width, y: p.minY + c.minY * p.height, width: c.width * p.width, height: c.height * p.height) }
+        if Phone.on { let w = min(260, p.width * 0.52), h = w * film.height / max(1, film.width); return CGRect(x: p.maxX - w - 10, y: p.maxY - h - 67, width: w, height: h) }
         let w = min(400, p.width * 0.4), h = w * film.height / max(1, film.width)
         return CGRect(x: p.maxX - w - 16, y: p.maxY - h - 16, width: w, height: h)
     }
