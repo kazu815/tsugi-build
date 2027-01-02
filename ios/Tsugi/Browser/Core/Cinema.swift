@@ -619,8 +619,9 @@ final class FilmPull: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
         return page.reels || Cinema.shared.full || page.film?.at.contains(touch.location(in: page)) == true
     }
     func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { page.map { Cinema.shared.takes(self, $0) } ?? false }
-    /// The page's own scrolling waits for it: it knows after a few points whether it is meant.
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { page?.reels != true && other is UIPanGestureRecognizer }
+    /// The page's own scrolling waits for it: it knows after a few points whether it is meant. Also among Shorts, whose
+    /// column otherwise took a finger that went off to the right about every second time.
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool { other is UIPanGestureRecognizer }
 }
 
 struct CinemaView: UIViewRepresentable {

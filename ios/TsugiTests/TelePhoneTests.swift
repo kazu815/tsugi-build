@@ -21,7 +21,7 @@ final class TelePhoneTests: XCTestCase {
         XCTAssert(web.waitForExistence(timeout: 90))
         for _ in 0..<40 where !path.hasPrefix("/tele") { sleep(1) }
         sleep(2); note("list"); shot("list")
-        func at(_ x: Double, _ y: Double) -> XCUICoordinate { let f = web.frame; return app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.minX + x, dy: f.minY + y)) }
+        func at(_ x: Double, _ y: Double) -> XCUICoordinate { let f = web.frame, top = f.minY < 20 ? 59 : f.minY; return app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.minX + x, dy: top + y)) }
         let wide = Double(web.frame.width)
         at(wide / 2, 400).tap(); sleep(4); note("film")
         XCTAssert(path.hasPrefix("/watch"), "opened"); XCTAssertEqual(box.count > 1 ? box[1] : -1, 0, "at the very top")
