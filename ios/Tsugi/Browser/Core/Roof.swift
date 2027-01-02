@@ -7,7 +7,7 @@ final class PageView: WKWebView {
     private(set) var lift = 0.0
     private var foot = 0.0
     /// The home line's place, when the page goes on behind it: a page with a row of its own below leaves room for it there.
-    private var sole = 0.0
+    private(set) var sole = 0.0
     private var told = false
 
     /// Where a finger belongs to a film on the page, in parts of what is seen of the page. With
@@ -57,7 +57,7 @@ final class PageView: WKWebView {
 
     /// What is on screen stays where it is.
     func lie(under new: Double, foot low: Double, sole deep: Double = 0) {
-        if deep != sole { sole = deep; told = false; safeAreaInsetsDidChange() }
+        if deep != sole { sole = deep; told = false; safeAreaInsetsDidChange(); tab?.soles(deep) }
         guard new != lift || low != foot || ((new > 0 || Phone.on) && !told) else { return }
         // The bars only go or come over the page: nothing that can be seen moves, unless it is the page's very beginning.
         let s = scrollView, over = Browser.shared.turning && told && s.contentOffset.y > -lift + 1
