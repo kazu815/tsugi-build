@@ -50,6 +50,20 @@ import WebKit
             await go("https://www.youtube.com/", 8); await look(browser.tab, "home", "body", 200)
             tell("done"); return
         }
+        if show == "acts" {
+            // The row of buttons below a film: what changes it, and how often; and how YouTube's own page fills it.
+            await go("https://www.youtube.com/watch?v=aqz-KE-bpKQ", 9)
+            let row = "const row=document.querySelector('ytd-watch-metadata #actions');if(!row)return 'no row';const sig=()=>[...row.querySelectorAll('button')].filter(b=>b.offsetWidth).map(b=>Math.round(b.getBoundingClientRect().width)+(b.textContent.trim()?'t':'')+(b.hasAttribute('data-tsugi-word')?'w':'')).join(' ')+' | '+['#actions-inner','#menu','ytd-menu-renderer'].map(q=>Math.round(row.querySelector(q)?.getBoundingClientRect().width??-1))+' in '+Math.round(row.getBoundingClientRect().width);"
+            for k in 0..<3 {
+                tell("row \(k) " + (await ask(browser.tab, row + "const out=[];let was='',n=0;const t0=performance.now(),seen={};const o=new MutationObserver(l=>{for(const m of l){const k=m.type+' '+m.target.localName+(m.target.id?'#'+m.target.id:'')+' '+(m.attributeName??[...m.addedNodes].map(e=>e.localName??'text').join()+'/'+[...m.removedNodes].map(e=>e.localName??'text').join());seen[k]=(seen[k]??0)+1}});o.observe(row,{subtree:true,childList:true,attributes:true,characterData:true});while(performance.now()-t0<2500){const s=sig();if(s!==was){was=s;n++;if(out.length<14)out.push(Math.round(performance.now()-t0)+': '+s)}await new Promise(r=>requestAnimationFrame(r))}o.disconnect();return {n,out,seen}")))
+                if k == 0 { _ = await ask(browser.tab, "document.querySelector('#movie_player')?.focus();return innerWidth") }
+                await wait(2)
+            }
+            await look(browser.tab, "acts", "ytd-watch-metadata #actions", 200, hidden: true)
+            tell("gear " + (await ask(browser.tab, "const p=document.querySelector('#movie_player');return p&&{pops:[...p.querySelectorAll('.ytp-popup')].map(e=>e.className+' '+getComputedStyle(e).display+' '+e.offsetHeight),gear:!!p.querySelector('.ytp-settings-button')}")))
+            await read(browser.tab, "flexible", ["has-flexible-items", "flexibleItems", "lexibleMenu", "flexible-item-buttons"], rounds: 4, before: 900, after: 1600)
+            tell("done"); return
+        }
         if show == "code" {
             // Only what the test asks for: how YouTube's own page does a thing.
             await go("https://www.youtube.com/watch?v=aqz-KE-bpKQ", 7)
