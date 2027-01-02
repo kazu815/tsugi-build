@@ -682,6 +682,10 @@ final class Tab: NSObject, Identifiable {
             guard frame.isMainFrame, site == "youtube.com" else { return nil }
             web?.callAsyncJavaScript("const p=document.getElementById('movie_player'),v=p?.querySelector('video');if(v&&!v.paused&&!v.ended&&typeof p.playVideo==='function')p.playVideo()", arguments: [:], in: nil, in: .page) { _ in }
         case "went": went = .now
+        case "sole":
+            // pocket.js: how much of the page's lower end lies under the home line.
+            guard Phone.on, frame.isMainFrame, site == "youtube.com" else { return nil }
+            return (web as? PageView)?.sole ?? 0
         case "fold":
             // pocket.js: the film goes on in a corner while YouTube's page shows something else. YouTube
             // ends a film whose page is left; its player doesn't hear that until the corner is empty.
@@ -877,6 +881,11 @@ final class Tab: NSObject, Identifiable {
         // It has to be there before the page is. From then on it follows at once.
         guard hasted else { return reload() }
         Task { for f in frames { await call("(globalThis.tsugiTempo = \(r), document.dispatchEvent(new CustomEvent('\(tune)t', { detail: \(r) })), globalThis.tsugiVideo?.tempo(\(r)), 0)", in: f) } }
+    }
+    /// How much of the page's lower end lies under the home line: YouTube's own row keeps off it (pocket.js).
+    func soles(_ deep: Double) {
+        guard Phone.on, site == "youtube.com" else { return }
+        web?.callAsyncJavaScript("globalThis.tsugiSole?.(n)", arguments: ["n": deep], in: nil, in: .tsugi) { _ in }
     }
     /// Everything on this site may be marked and copied.
     func unlock(_ on: Bool) {
