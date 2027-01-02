@@ -24,9 +24,14 @@ final class PhoneTests: XCTestCase {
         for id in ["back", "place", "tabs", "menu"] {
             let f = any(app, id).frame
             print("row", id, f)
-            XCTAssert(f.minX >= 0 && f.maxX <= all.maxX && f.maxY <= all.maxY - 20 && f.minY > all.height * 0.8, "\(id) \(f)")
+            XCTAssert(f.minX >= 0 && f.maxX <= all.maxX && f.maxY <= all.maxY - 17 && f.maxY > all.maxY - 20 && f.minY > all.height * 0.8, "\(id) \(f)")
             XCTAssertGreaterThan(f.width, 40, id)
         }
+        // The round keys clear the round corners of the screen (55 on this iPhone).
+        for id in ["back", "menu"] { let f = any(app, id).frame, x = id == "back" ? f.midX : all.maxX - f.midX, y = all.maxY - f.midY; XCTAssertLessThan(hypot(max(0, 55 - x), max(0, 55 - y)) + 22, 55, "\(id) in the corner") }
+        // And the one for a new tab stays off the page.
+        let plus = any(app, "plus").frame, page = app.webViews.firstMatch.frame; print("note plus", plus, "menu", any(app, "menu").frame, "page", page, "covered", all.maxY - plus.minY + 4)
+        XCTAssertLessThanOrEqual(plus.maxY, any(app, "menu").frame.minY - 3, "apart from the row below")
         // Reading on doesn't move the row.
         let web = app.webViews.firstMatch, was = any(app, "menu").frame
         web.swipeUp(); sleep(2); XCTAssertEqual(any(app, "menu").frame, was, "it stays"); shot("read"); web.swipeDown(); sleep(1)
@@ -39,7 +44,42 @@ final class PhoneTests: XCTestCase {
         XCTAssert(any(app, "menu").exists, "back by a sweep"); shot("back")
         any(app, "menu").tap(); sleep(3); shot("menu")
         let p = any(app, "menupanel").frame
+        // A sweep up from the home line still leaves, and a tap right above it is the key's.
         print("panel", p); XCTAssert(p.minX >= 0 && p.maxX <= all.maxX && p.minY >= 0 && p.maxY <= all.maxY, "\(p)")
+    }
+    /// The menu: two rows of keys, the marks and what was loaded each by itself, and the memo from the side also where no page is.
+    func test9Menu() {
+        let app = start("phone"); XCTAssert(any(app, "menu").waitForExistence(timeout: 60)); sleep(6)
+        any(app, "menu").tap(); sleep(3); shot("menu-two")
+        let want = ["ブックマーク", "ページ内検索", "ダウンロード", "日本語に", "暗くする", "PC版で表示", "QRコード", "連打"], f = want.map { app.buttons[$0].firstMatch.frame }; print("note menu", f)
+        XCTAssertEqual(Set(f.map { Int($0.midY) }).count, 2, "two rows"); for n in ["メモ", "コピー可にする", "選んで消す", "バーを隠す", "読みやすく"] { XCTAssertFalse(app.buttons[n].exists, n) }
+        XCTAssert(app.buttons["履歴"].firstMatch.exists); XCTAssertFalse(app.buttons["ブックマーク・履歴・ダウンロード"].exists)
+        app.buttons["ブックマーク"].firstMatch.tap(); let add = app.buttons["markthis"].firstMatch; XCTAssert(add.waitForExistence(timeout: 8), "this page can be added"); let was = add.label; add.tap(); sleep(1); XCTAssertNotEqual(add.label, was, "and taken out"); shot("marks"); add.tap(); app.buttons["閉じる"].firstMatch.tap(); sleep(2)
+        any(app, "menu").tap(); sleep(2); app.buttons["ダウンロード"].firstMatch.tap(); XCTAssert(app.navigationBars["ダウンロード"].firstMatch.waitForExistence(timeout: 8)); app.buttons["閉じる"].firstMatch.tap(); sleep(2)
+        // A word is looked for; a tap on a page below only puts the keyboard away.
+        any(app, "menu").tap(); sleep(2); app.buttons["履歴"].firstMatch.tap(); let seek = app.textFields["seek"].firstMatch; XCTAssert(seek.waitForExistence(timeout: 8)); shot("history")
+        seek.tap(); XCTAssert(app.keyboards.firstMatch.waitForExistence(timeout: 8)); sleep(1); shot("history-typing")
+        let row = app.cells.firstMatch.frame; print("note seek", seek.frame, "row", row); XCTAssertGreaterThanOrEqual(row.minY, seek.frame.maxY, "not over the list")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: row.midX, dy: row.midY)).tap(); sleep(2); XCTAssertFalse(app.keyboards.firstMatch.exists, "away"); XCTAssert(seek.exists, "and nothing was opened")
+        app.buttons["閉じる"].firstMatch.tap(); sleep(2)
+        any(app, "plus").tap(); sleep(3); let w = app.windows.firstMatch.frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: w.width - 2, dy: w.height * 0.7)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: w.width * 0.6, dy: w.height * 0.7)), withVelocity: 900, thenHoldForDuration: 0.1)
+        XCTAssert(any(app, "memo").waitForExistence(timeout: 8), "the memo on a new tab"); shot("memo-start")
+    }
+    /// The lowered row and the way home don't take each other's fingers.
+    func test8Edge() {
+        let app = start("phone"); XCTAssert(any(app, "menu").waitForExistence(timeout: 60)); sleep(6)
+        let all = app.windows.firstMatch.frame, m = any(app, "menu").frame, b = any(app, "place").frame
+        func at(_ x: Double, _ y: Double) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: x, dy: y)) }
+        print("note edge row ends", all.maxY - m.maxY, "field ends", all.maxY - b.maxY)
+        at(m.midX, m.maxY - 3).tap(); sleep(2); XCTAssert(any(app, "menupanel").exists, "the lowest part of a key"); XCTAssertEqual(app.state, .runningForeground)
+        at(m.midX, m.maxY - 3).tap(); sleep(2); XCTAssertFalse(any(app, "menupanel").exists)
+        // Up from the field: all tabs, and not out of Tsugi.
+        at(b.midX - 40, b.midY + 6).press(forDuration: 0.02, thenDragTo: at(b.midX - 40, b.midY - 160), withVelocity: 900, thenHoldForDuration: 0); sleep(3)
+        print("note edge up from the field", app.state.rawValue, any(app, "menu").exists); XCTAssertEqual(app.state, .runningForeground); shot("edge-up")
+        app.activate(); sleep(1)
+        at(all.midX, all.maxY - 1).press(forDuration: 0.02, thenDragTo: at(all.midX, all.midY), withVelocity: 1600, thenHoldForDuration: 0); sleep(3)
+        print("note edge up from the line", app.state.rawValue); XCTAssertNotEqual(app.state, .runningForeground, "home")
     }
     func test2Typing() {
         let app = start("phone")

@@ -69,7 +69,7 @@
         down = null;
         if (e.touches.length !== 1 || globalThis.tsugiRapid?.busy) { first = null; go(); return; }
         const path = e.composedPath(), p = e.touches[0], a = linkOf(path), pic = a ? null : pictureOf(path), now = performance.now();
-        if (conf.copy && !youtube) free(path);
+        if (conf.copy) free(path, !!a, p);
         // More than two: nobody does that to open a tab. The page seemed not to answer, and the link is
         // to be opened right here.
         const more = a && now - eat < 1100 && a.href === ate || now - again < 900;
@@ -131,13 +131,21 @@
     };
     const own = e => { let s = ''; for (const n of e.childNodes) if (n.nodeType === 3) s += n.data; return s.trim().length; };
     let reading = false;
-    const free = path => {
+    // On YouTube only what somebody wrote: a finger on a film, a Short or a card of the list moves those.
+    const WRITTEN = '[class*="omment"],ytd-comments,ytd-comment-thread-renderer,ytm-comment-thread-renderer,ytd-watch-metadata,ytd-text-inline-expander,[class*="escription"]', FILM = '.html5-video-player,#player-container-id,shorts-page,ytd-shorts,ytd-reel-video-renderer,ytm-reel-player-overlay-renderer';
+    // A game: what is drawn lies under the finger, or the page moves things itself.
+    const played = (t, p) => !!globalThis.tsugiRapid?.busy || getComputedStyle(t).touchAction === 'none' || document.elementsFromPoint(p.clientX, p.clientY).some(e => e.localName === 'canvas' && e.offsetWidth > 200 && e.offsetHeight > 150);
+    const free = (path, link, p) => {
         const t = path.find(n => n instanceof Element);
         reading = false;
         if (!t || !(t instanceof HTMLElement) || t.closest(NOT)) return;
+        if (youtube && (link || !t.closest(WRITTEN) || t.closest(FILM))) return;
+        if (played(t, p)) return;
+        // Short words are read as well, but not where they name a link or something to press.
+        const least = link || getComputedStyle(t).cursor === 'pointer' ? 12 : 2;
         if (t.localName === 'img') { if (getComputedStyle(t).webkitTouchCallout === 'none') { dress(); t.setAttribute(MARK, ''); } return; }
         let block = t;
-        while (block && own(block) < 12) { block = block.parentElement; if (!block || block === document.body || t.textContent.length > 4000 || block.textContent.length > 20000) { block = null; } }
+        while (block && own(block) < least) { block = block.parentElement; if (!block || block === document.body || t.textContent.length > 4000 || block.textContent.length > 20000) { block = null; } }
         if (!block) return;
         reading = true;
         if (getComputedStyle(block).webkitUserSelect !== 'none' || block.closest(`[${MARK}]`)) return;
@@ -157,7 +165,7 @@
     // A page that forbids it listens for the moment and says no. It isn't told.
     for (const n of ['selectstart', 'copy', 'contextmenu']) {
         addEventListener(n, e => {
-            if (!e.isTrusted || !(conf.open || conf.copy && !youtube) || typed()) return;
+            if (!e.isTrusted || !(conf.open || conf.copy && (!youtube || reading)) || typed()) return;
             const t = e.composedPath().find(x => x instanceof Element) ?? e.target?.parentElement;
             if (!conf.open && (n === 'contextmenu' ? t?.localName !== 'img' && !reading : n === 'selectstart' && (!reading || t?.closest?.(NOT)))) return;
             if (n === 'copy' && !String(getSelection())) return;

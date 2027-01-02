@@ -14,12 +14,15 @@ struct Seat: Codable, Equatable {
 
     static func key(_ name: String, _ flat: Bool) -> String { "browser.seat.\(name).\(flat ? "flat" : "upright")" }
     static func load(_ name: String, _ flat: Bool, among forms: [Form]) -> Seat? {
-        guard let d = UserDefaults.standard.data(forKey: key(name, flat)), let s = try? JSONDecoder().decode(Seat.self, from: d), forms.contains(s.form), s.scale.isFinite else { return nil }
+        guard let d = UserDefaults.standard.data(forKey: key(name, flat)), var s = try? JSONDecoder().decode(Seat.self, from: d), forms.contains(s.form), s.scale.isFinite else { return nil }
+        // The ring alone was once used at sizes where everything has room.
+        if s.form == .dial, s.scale > range(.dial).upperBound { (s.form, s.scale) = (.stack, 0.7) }
         return s
     }
     func save(_ name: String, _ flat: Bool) { if let d = try? JSONEncoder().encode(self) { UserDefaults.standard.set(d, forKey: Self.key(name, flat)) } }
 
-    static func range(_ f: Form) -> ClosedRange<Double> { f == .dial ? 0.6...1.25 : f == .small ? 0.8...1.35 : 0.88...1.3 }
+    /// A panel that also has the ring keeps all its keys down to where they can just still be pressed.
+    static func range(_ f: Form, _ ring: Bool = false) -> ClosedRange<Double> { f == .dial ? 0.6...0.85 : f == .small ? 0.8...1.35 : ring && f == .stack ? 0.68...1.3 : 0.88...1.3 }
 
     /// Past its ends a pull goes on, but less and less.
     static func soft(_ want: Double, _ low: Double, _ high: Double) -> Double {
@@ -36,7 +39,7 @@ struct Seat: Codable, Equatable {
     static func nearest(_ want: CGSize, _ sizes: [Form: CGSize], in room: CGSize) -> (form: Form, scale: Double) {
         var best = (form: Form.stack, scale: 1.0, off: Double.infinity)
         for (f, s) in sizes.sorted(by: { $0.key.rawValue < $1.key.rawValue }) where s.width > 0 && s.height > 0 {
-            let r = range(f), most = min(r.upperBound, room.width / s.width)
+            let r = range(f, sizes[.dial] != nil), most = min(r.upperBound, room.width / s.width)
             let k = min(max(most, r.lowerBound), max(r.lowerBound, (want.width / s.width * want.height / s.height).squareRoot()))
             let off = abs(log(max(20, want.width) / (s.width * k))) + abs(log(max(20, want.height) / (s.height * k)))
             if off < best.off { best = (f, k, off) }

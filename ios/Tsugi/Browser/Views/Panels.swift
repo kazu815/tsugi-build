@@ -94,6 +94,7 @@ struct VideoDeck: View {
             .buttonStyle(GoldButton())
             .disabled(!p.can)
             .arrive(3, shown)
+            if tab.short { Onward().arrive(4, shown) }
     }
 
     private func run(_ call: String) { Task { await tab.video(call) } }
@@ -150,6 +151,14 @@ struct VideoDeck: View {
     private func clock(_ p: Playing) -> String {
         func f(_ s: Int) -> String { s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60) }
         return p.length > 0 ? "\(f(p.time)) / \(f(p.length))" : p.playing ? "ライブ" : "--:--"
+    }
+}
+
+/// By the speed of a Short: whether the next one comes by itself when it has run to its end.
+struct Onward: View {
+    @AppStorage(Wish.onward) private var on = false
+    var body: some View {
+        Toggle("終わったら次のショートへ", isOn: $on).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.text).tint(Theme.gold).frame(minHeight: 32).accessibilityIdentifier("onward")
     }
 }
 
@@ -353,7 +362,7 @@ struct HasteMark: View {
 enum Small { static let size = CGSize(width: 330, height: 206) }
 
 struct MenuPanel: View {
-    enum Act: CaseIterable { case mark, find, read, translate, dark, pick, mobile, bare, bed, rapid, copy, memo, scan, band, beside, library, settings, signer }
+    enum Act: CaseIterable { case mark, marks, visits, loads, find, read, translate, dark, pick, mobile, bare, bed, rapid, copy, memo, scan, band, beside, library, settings, signer }
     @Environment(Browser.self) private var browser
     @Environment(Model.self) private var model
     var tab: Tab
@@ -390,25 +399,27 @@ struct MenuPanel: View {
         return ScrollView {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
                 tile("新しいタブ", "plus") { close(); browser.open(nil) }
-                tile("ブックマーク", Memory.shared.marked(tab.url) ? "star.fill" : "star", lit: Memory.shared.marked(tab.url), on: here) { act(.mark) }
+                if Phone.on { tile("ブックマーク", Memory.shared.marked(tab.url) ? "star.fill" : "star", lit: Memory.shared.marked(tab.url)) { act(.marks) } } else { tile("ブックマーク", Memory.shared.marked(tab.url) ? "star.fill" : "star", lit: Memory.shared.marked(tab.url), on: here) { act(.mark) } }
                 tile("検索", "text.magnifyingglass", on: here) { act(.find) }
                 tile("画面を分ける", "rectangle.split.2x1") { act(.beside) }
                 if browser.panes?.split == true { tile("並びを保存", "square.grid.2x2") { act(.band) } }
-                tile("メモ", "note.text", lit: Memo.shared.open) { act(.memo) }
+                if Phone.on { tile("ダウンロード", "arrow.down.circle") { act(.loads) } } else { tile("メモ", "note.text", lit: Memo.shared.open) { act(.memo) } }
                 tile("QRコード", "qrcode.viewfinder") { act(.scan) }
-                tile("コピー可に", "doc.on.doc", lit: s.copy == true, on: here) { act(.copy) }
+                if !Phone.on { tile("コピー可に", "doc.on.doc", lit: s.copy == true, on: here) { act(.copy) } }
                 tile("速さ \(speed(tab.tempo))", "hare.fill", lit: tab.tempo != 1, on: here) { tab.haste(tab.tempo == 1 ? 2 : tab.tempo == 2 ? 3 : tab.tempo == 3 ? 5 : 1) }
                 tile("連打", "bolt.fill", lit: tab.rapid != nil, on: here) { act(.rapid) }
                 if !Phone.on { tile("寝ながら", "bed.double.fill", lit: Bed.shared.on) { act(.bed) } }
                 tile(tab.translated ? "原文" : "日本語に", "character.bubble", lit: tab.translated, on: here) { act(.translate) }
-                tile("バーを隠す", "arrow.up.to.line", on: here) { act(.bare) }
-                tile("読みやすく", "text.justify.left", lit: tab.readable, on: here) { act(.read) }
+                if !Phone.on {
+                    tile("バーを隠す", "arrow.up.to.line", on: here) { act(.bare) }
+                    tile("読みやすく", "text.justify.left", lit: tab.readable, on: here) { act(.read) }
+                }
                 tile("暗くする", "moon.fill", lit: dark, on: here) { act(.dark) }
                 tile("いま止まってる", "exclamationmark.arrow.circlepath", on: here) { close(); tab.stuck() }
-                tile("選んで消す", "scissors", on: here) { act(.pick) }
+                if !Phone.on { tile("選んで消す", "scissors", on: here) { act(.pick) } }
                 if Phone.on { tile("PC版", "desktopcomputer", lit: s.mobile == false, on: here) { act(.mobile) } } else { tile("モバイル", "iphone", lit: s.mobile == true, on: here) { act(.mobile) } }
                 tile("プライベート", "eyeglasses") { close(); browser.open(nil, secret: true) }
-                tile("履歴など", "books.vertical") { act(.library) }
+                if Phone.on { tile("履歴", "clock") { act(.visits) } } else { tile("履歴など", "books.vertical") { act(.library) } }
                 tile("設定", "gearshape") { act(.settings) }
                 tile("署名", "signature") { act(.signer) }
             }
@@ -438,18 +449,30 @@ struct MenuPanel: View {
         let s = Memory.shared.site(tab.site), here = !tab.empty
         let dark = s.dark ?? UserDefaults.standard.bool(forKey: "browser.dark")
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: form == .tall ? 2 : 4), spacing: 10) {
-                    item(0, .mark, "ブックマーク", Memory.shared.marked(tab.url) ? "star.fill" : "star", lit: Memory.shared.marked(tab.url), on: here)
-                    item(1, .find, "ページ内検索", "text.magnifyingglass", on: here)
-                    item(2, .read, "読みやすく", "text.justify.left", lit: tab.readable, on: here)
-                    item(3, .translate, tab.translated ? "原文に戻す" : "日本語に", "character.bubble", lit: tab.translated, on: here)
-                    item(4, .dark, "暗くする", "moon.fill", lit: dark, on: here)
-                    item(5, .pick, "選んで消す", "scissors", on: here)
-                    if Phone.on { item(6, .mobile, "PC版で表示", "desktopcomputer", lit: s.mobile == false, on: here) } else { item(6, .mobile, "モバイル表示", "iphone", lit: s.mobile == true, on: here) }
-                    item(7, .bare, "バーを隠す", "arrow.up.to.line", on: here)
-                    item(8, .copy, "コピー可にする", "doc.on.doc", lit: s.copy == true, on: here)
-                    item(8, .memo, "メモ", "note.text", lit: Memo.shared.open, on: true)
-                    item(8, .scan, "QRコード", "qrcode.viewfinder", on: true)
-                    item(8, .rapid, tab.rapid == nil ? "連打" : "連打をやめる", "bolt.fill", lit: tab.rapid != nil, on: here)
+                    if Phone.on {
+                        // Two rows: what is here is used, the rest has a place of its own or needs none.
+                        item(0, .marks, "ブックマーク", Memory.shared.marked(tab.url) ? "star.fill" : "star", lit: Memory.shared.marked(tab.url), on: true)
+                        item(1, .find, "ページ内検索", "text.magnifyingglass", on: here)
+                        item(2, .loads, "ダウンロード", "arrow.down.circle", on: true)
+                        item(3, .translate, tab.translated ? "原文に戻す" : "日本語に", "character.bubble", lit: tab.translated, on: here)
+                        item(4, .dark, "暗くする", "moon.fill", lit: dark, on: here)
+                        item(5, .mobile, "PC版で表示", "desktopcomputer", lit: s.mobile == false, on: here)
+                        item(6, .scan, "QRコード", "qrcode.viewfinder", on: true)
+                        item(7, .rapid, tab.rapid == nil ? "連打" : "連打をやめる", "bolt.fill", lit: tab.rapid != nil, on: here)
+                    } else {
+                        item(0, .mark, "ブックマーク", Memory.shared.marked(tab.url) ? "star.fill" : "star", lit: Memory.shared.marked(tab.url), on: here)
+                        item(1, .find, "ページ内検索", "text.magnifyingglass", on: here)
+                        item(2, .read, "読みやすく", "text.justify.left", lit: tab.readable, on: here)
+                        item(3, .translate, tab.translated ? "原文に戻す" : "日本語に", "character.bubble", lit: tab.translated, on: here)
+                        item(4, .dark, "暗くする", "moon.fill", lit: dark, on: here)
+                        item(5, .pick, "選んで消す", "scissors", on: here)
+                        item(6, .mobile, "モバイル表示", "iphone", lit: s.mobile == true, on: here)
+                        item(7, .bare, "バーを隠す", "arrow.up.to.line", on: here)
+                        item(8, .copy, "コピー可にする", "doc.on.doc", lit: s.copy == true, on: here)
+                        item(8, .memo, "メモ", "note.text", lit: Memo.shared.open, on: true)
+                        item(8, .scan, "QRコード", "qrcode.viewfinder", on: true)
+                        item(8, .rapid, tab.rapid == nil ? "連打" : "連打をやめる", "bolt.fill", lit: tab.rapid != nil, on: here)
+                    }
                 }
                 if here { Loudness(tab: tab).arrive(8, shown); Haste(tab: tab).arrive(8, shown) }
                 HStack(spacing: 10) {
@@ -472,7 +495,7 @@ struct MenuPanel: View {
                     line(11, "画面を分ける", "rectangle.split.2x1", note: Phone.on ? "2つまで" : "最大4つ") { act(.beside) }
                     if browser.panes?.split == true { line(11, "いまの並びを保存", "square.grid.2x2", note: "1回で開き直せる") { act(.band) } }
                     if !Memory.shared.sets.isEmpty { SetRow(done: close).padding(.horizontal, 8).padding(.vertical, 4).arrive(11, shown) }
-                    line(11, "ブックマーク・履歴・ダウンロード", "books.vertical") { act(.library) }
+                    if Phone.on { line(11, "履歴", "clock") { act(.visits) } } else { line(11, "ブックマーク・履歴・ダウンロード", "books.vertical") { act(.library) } }
                     line(12, "ブラウザの設定", "gearshape") { act(.settings) }
                     line(13, "アプリの期限（署名）", "signature", note: model.status.soonest.map { $0.left > 0 ? "残り\($0.days)日" : "期限切れ" }) { act(.signer) }
                 }

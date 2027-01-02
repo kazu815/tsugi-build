@@ -19,6 +19,47 @@
 		A00000000000000000000015 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000014, A00000000000000000000024, ); runOnlyForDeploymentPostprocessing = 0; };
 		A00000000000000000000016 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		A00000000000000000000017 = {isa = PBXContainerItemProxy; containerPortal = A0000000000000000000000B; proxyType = 1; remoteGlobalIDString = A00000000000000000000008; remoteInfo = Tsugi; };
+		/* What Safari has of Tsugi: hands links over. */
+		A00000000000000000000030 = {isa = PBXFileSystemSynchronizedRootGroup; path = Link; sourceTree = "<group>"; };
+		A00000000000000000000031 = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = TsugiLink.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		A00000000000000000000032 = {isa = PBXBuildFile; fileRef = A00000000000000000000031; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A00000000000000000000033 = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (A00000000000000000000032, ); name = "Embed Foundation Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+		A00000000000000000000034 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A00000000000000000000035 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A00000000000000000000036 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		A00000000000000000000037 = {isa = PBXContainerItemProxy; containerPortal = A0000000000000000000000B; proxyType = 1; remoteGlobalIDString = A00000000000000000000038; remoteInfo = TsugiLink; };
+		A00000000000000000000038 = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A00000000000000000000039;
+			buildPhases = (A00000000000000000000034, A00000000000000000000035, A00000000000000000000036, );
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (A00000000000000000000030, );
+			name = TsugiLink;
+			productName = TsugiLink;
+			productReference = A00000000000000000000031;
+			productType = "com.apple.product-type.app-extension";
+		};
+		A00000000000000000000039 = {isa = XCConfigurationList; buildConfigurations = (A0000000000000000000003A, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		A0000000000000000000003A = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_STYLE = Manual;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = "Link-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks", );
+				MARKETING_VERSION = 2.5;
+				PRODUCT_BUNDLE_IDENTIFIER = com.kazu815.renewer.link;
+				PRODUCT_NAME = TsugiLink;
+				SKIP_INSTALL = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A0000000000000000000003B = {isa = PBXTargetDependency; target = A00000000000000000000038; targetProxy = A00000000000000000000037; };
 		A00000000000000000000018 = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A00000000000000000000019;
@@ -46,17 +87,17 @@
 			name = Release;
 		};
 		A0000000000000000000001B = {isa = PBXTargetDependency; target = A00000000000000000000008; targetProxy = A00000000000000000000017; };
-		A00000000000000000000003 = {isa = PBXGroup; children = (A00000000000000000000001, A00000000000000000000020, A00000000000000000000011, A00000000000000000000013, A00000000000000000000023, A00000000000000000000004, ); sourceTree = "<group>"; };
-		A00000000000000000000004 = {isa = PBXGroup; children = (A00000000000000000000002, A00000000000000000000012, ); name = Products; sourceTree = "<group>"; };
+		A00000000000000000000003 = {isa = PBXGroup; children = (A00000000000000000000001, A00000000000000000000030, A00000000000000000000020, A00000000000000000000011, A00000000000000000000013, A00000000000000000000023, A00000000000000000000004, ); sourceTree = "<group>"; };
+		A00000000000000000000004 = {isa = PBXGroup; children = (A00000000000000000000002, A00000000000000000000031, A00000000000000000000012, ); name = Products; sourceTree = "<group>"; };
 		A00000000000000000000005 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		A00000000000000000000006 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 		A00000000000000000000007 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000021, ); runOnlyForDeploymentPostprocessing = 0; };
 		A00000000000000000000008 = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A00000000000000000000009;
-			buildPhases = (A00000000000000000000005, A00000000000000000000006, A00000000000000000000007, );
+			buildPhases = (A00000000000000000000005, A00000000000000000000006, A00000000000000000000007, A00000000000000000000033, );
 			buildRules = ();
-			dependencies = ();
+			dependencies = (A0000000000000000000003B, );
 			fileSystemSynchronizedGroups = (A00000000000000000000001, );
 			name = Tsugi;
 			productName = Tsugi;
@@ -100,7 +141,7 @@
 			productRefGroup = A00000000000000000000004;
 			projectDirPath = "";
 			projectRoot = "";
-			targets = (A00000000000000000000008, A00000000000000000000018, );
+			targets = (A00000000000000000000008, A00000000000000000000038, A00000000000000000000018, );
 		};
 		A0000000000000000000000C = {isa = XCConfigurationList; buildConfigurations = (A0000000000000000000000D, ); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 		A0000000000000000000000D = {

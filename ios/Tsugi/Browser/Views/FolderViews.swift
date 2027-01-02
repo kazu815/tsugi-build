@@ -327,6 +327,7 @@ struct FolderCard: View {
                     }
                     Toggle("上に固定", isOn: Binding { f.pinned } set: { browser.pin(folder: id, $0) }).foregroundStyle(Theme.text).tint(Theme.gold)
                 }
+                .hushed()
                 .padding(24)
             }
             .onAppear { name = f.name; if f.icon?.hasPrefix("e:") == true { emoji = String(f.icon!.dropFirst(2)) } }

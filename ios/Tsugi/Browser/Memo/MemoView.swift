@@ -10,6 +10,8 @@ struct MemoView: View {
     @FocusState private var writing: UUID?
     @State private var wiping = false
     @State private var large: Memo.Piece?
+    /// The picture that was held, with its keys on it.
+    @State private var held: UUID?
 
     var body: some View {
         let w = min(room.width - (Phone.on ? 40 : 0), 340), h = min(room.height * (Phone.on ? 0.55 : 0.62), 460)
@@ -54,9 +56,16 @@ struct MemoView: View {
         .labelStyle(.iconOnly).buttonStyle(Key()).padding(.trailing, 6).padding(.top, 6).frame(height: 52)
     }
 
+    /// Behind a picture a line begins with a sign that can't be seen: only so does the keyboard tell
+    /// that something before its first letter was to be wiped away, and that is the picture.
+    private static let mark = "\u{200B}"
     private func words(_ p: Memo.Piece) -> some View {
-        TextField(memo.pieces.count == 1 ? "ここに書く" : "", text: Binding { memo.pieces.first { $0.id == p.id }?.words ?? "" } set: { new in
-            if let i = memo.pieces.firstIndex(where: { $0.id == p.id }) { memo.pieces[i].words = new }
+        let at = memo.pieces.firstIndex { $0.id == p.id } ?? 0, above = at > 0 && memo.pieces[at - 1].picture ? memo.pieces[at - 1] : nil
+        return TextField(memo.pieces.count == 1 ? "ここに書く" : "", text: Binding { (above == nil ? "" : Self.mark) + (memo.pieces.first { $0.id == p.id }?.words ?? "") } set: { new in
+            guard let i = memo.pieces.firstIndex(where: { $0.id == p.id }) else { return }
+            if let above, !new.contains(Self.mark), new == memo.pieces[i].words { memo.remove(above); return }
+            let plain = new.replacingOccurrences(of: Self.mark, with: "")
+            if plain != memo.pieces[i].words { memo.pieces[i].words = plain }
         }, axis: .vertical)
             .focused($writing, equals: p.id)
             .font(.body).foregroundStyle(Theme.text).tint(Theme.gold)
@@ -64,24 +73,38 @@ struct MemoView: View {
             .accessibilityIdentifier("memowords")
     }
 
+    /// Held, it shows its keys on itself, with "消す" as the largest.
     @ViewBuilder private func picture(_ p: Memo.Piece) -> some View {
         if let i = memo.image(p) {
-            Image(uiImage: i).resizable().scaledToFit().clipShape(.rect(cornerRadius: 10, style: .continuous))
+            let on = held == p.id
+            Image(uiImage: i).resizable().scaledToFit().frame(minHeight: on ? 128 : nil)
+                .overlay { if on { Color.black.opacity(0.62) } }
+                .clipShape(.rect(cornerRadius: 10, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.edge.opacity(0.5), lineWidth: 1) }
-                .overlay(alignment: .topTrailing) {
-                    Button { memo.remove(p) } label: { Image(systemName: "xmark").font(.system(size: 11, weight: .black)).foregroundStyle(.white).frame(width: 26, height: 26).background(.black.opacity(0.55), in: .circle).frame(width: 42, height: 42).contentShape(.rect) }
-                        .buttonStyle(.plain).accessibilityLabel("この画像を消す").accessibilityIdentifier("memodrop")
+                .contentShape(.rect)
+                .onTapGesture { if on { hold(nil) } else if held != nil { hold(nil) } else { large = p } }
+                .onLongPressGesture(minimumDuration: 0.4) { Buzz.hit(.medium); hold(p.id) }
+                .accessibilityElement().accessibilityLabel("貼った画像").accessibilityIdentifier("memopicture")
+                .overlay {
+                    if on {
+                        VStack(spacing: 12) {
+                            Button { hold(nil); memo.remove(p) } label: {
+                                Label("消す", systemImage: "trash").font(.body.weight(.bold)).foregroundStyle(.white).padding(.horizontal, 30).frame(height: 50).background(Color(red: 0.86, green: 0.2, blue: 0.2), in: .capsule).contentShape(.capsule)
+                            }
+                            .accessibilityIdentifier("memodrop")
+                            HStack(spacing: 10) {
+                                Button { hold(nil); save(i) } label: { small("square.and.arrow.down") }.accessibilityLabel("写真に保存")
+                                Button { hold(nil); UIPasteboard.general.image = i } label: { small("doc.on.doc") }.accessibilityLabel("コピー")
+                                ShareLink(item: Image(uiImage: i), preview: SharePreview("メモの画像", image: Image(uiImage: i))) { small("square.and.arrow.up") }.accessibilityLabel("共有")
+                            }
+                        }
+                        .buttonStyle(.plain).transition(.scale(scale: 0.85).combined(with: .opacity))
+                    }
                 }
-                .onTapGesture { large = p }
-                .contextMenu {
-                    Button("写真に保存", systemImage: "square.and.arrow.down") { save(i) }
-                    Button("コピー", systemImage: "doc.on.doc") { UIPasteboard.general.image = i }
-                    ShareLink(item: Image(uiImage: i), preview: SharePreview("メモの画像", image: Image(uiImage: i))) { Label("共有", systemImage: "square.and.arrow.up") }
-                    Button("消す", systemImage: "trash", role: .destructive) { memo.remove(p) }
-                }
-                .accessibilityElement(children: .contain).accessibilityLabel("貼った画像").accessibilityIdentifier("memopicture")
         }
     }
+    private func small(_ name: String) -> some View { Image(systemName: name).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white).frame(width: 44, height: 44).background(.white.opacity(0.2), in: .circle).contentShape(.circle) }
+    private func hold(_ id: UUID?) { withAnimation(.spring(duration: 0.28, bounce: 0.25)) { held = id } }
 
     private func save(_ i: UIImage) {
         Task {

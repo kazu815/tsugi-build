@@ -59,8 +59,14 @@ final class Cinema {
 
     // MARK: What starts it
 
+    #if targetEnvironment(simulator)
+    var said = ""
+    #endif
     /// The buttons on the film.
     func go(_ where_: String, _ tab: Tab) {
+        #if targetEnvironment(simulator)
+        said = "go \(where_) run \(run != nil) leaving \(leaving) room \(room?.window != nil) stand \(type(of: tab.stand)) lifts \(tab.web?.superview === tab.stand) film \((tab.web as? PageView)?.film != nil)"
+        #endif
         guard run == nil, !leaving else { return }
         if stand == .real { if where_ != "full" { out() }; return }
         switch where_ {
@@ -79,13 +85,16 @@ final class Cinema {
         if full { return up && page === web }
         guard stand == .page, let tab = page.tab, page.superview === tab.stand else { return false }
         let p = g.location(in: page), t = g.translation(in: page), began = CGPoint(x: p.x - t.x, y: p.y - t.y)
-        if page.reels { return v.x > 0 && abs(v.x) > abs(v.y) * 1.4 && tab.web?.canGoBack == true && began.x > 26 }
+        if page.reels { return v.x > 0 && abs(v.x) > abs(v.y) * 1.4 && began.x > 26 }
         guard let f = page.film, f.at.contains(began) else { return false }
         // On an iPhone a film that goes up is turned with the telephone (pocket.js).
         return up && (!Phone.on || v.y > 0)
     }
 
     func moved(_ g: UIPanGestureRecognizer, _ page: PageView?) {
+        #if targetEnvironment(simulator)
+        if g.state == .began { said = "pulled" } else if g.state != .changed { said += " let go \(g.state.rawValue) \(way) \(part)" }
+        #endif
         guard let room else { return }
         if stand == .real { return slip(g) }
         let t = g.translation(in: room), v = g.velocity(in: room), high = stand == .page ? room.bounds.height : area.height
@@ -490,6 +499,9 @@ final class Cinema {
     /// At rest where it was going. Only now is YouTube asked for the change of its page: until the film
     /// lies in the same place there, a picture of it does.
     private func land(up: Bool = false) {
+        #if targetEnvironment(simulator)
+        said += " land"
+        #endif
         guard let room, let tab, let web, let picture = clip.snapshotView(afterScreenUpdates: false), let from else { return lower() }
         let at = pane.convert(clip.frame, to: room), pane = from.convert(from.bounds, to: room)
         picture.frame = at
@@ -538,7 +550,10 @@ final class Cinema {
         lower()
         stand = .moving
         // However many were looked at since: back to where the first one was opened.
-        if let b = web.backForwardList.backList.last(where: { !$0.url.path().hasPrefix("/shorts") }) { web.go(to: b) } else { web.goBack() }
+        if let b = web.backForwardList.backList.last(where: { !$0.url.path().hasPrefix("/shorts") }) { web.go(to: b) } else if web.canGoBack, web.backForwardList.backItem?.url.path().hasPrefix("/shorts") != true { web.goBack() } else {
+            // Opened by itself, with nothing before it: then YouTube's first page.
+            web.load(URLRequest(url: URL(string: "https://\(gone?.host() ?? "www.youtube.com")/")!))
+        }
         Task {
             for _ in 0..<30 { try? await Task.sleep(for: .milliseconds(40)); if web.url != gone { break } }
             // YouTube puts the page together again after its address has changed.

@@ -5,7 +5,7 @@ import WebKit
 /// Tsugi's first screen: a browser. Everything else opens over it.
 struct BrowserView: View {
     enum Panel: Equatable { case shield, menu, video }
-    enum Page: String, Identifiable { case library, settings, reader; var id: String { rawValue } }
+    enum Page: String, Identifiable { case marks, visits, loads, library, settings, reader; var id: String { rawValue } }
 
     @State private var browser = Browser.shared
     @Environment(Model.self) private var model
@@ -31,7 +31,7 @@ struct BrowserView: View {
         GeometryReader { space in
             let wide = space.size.width > 620, flat = space.size.flat, side = Side(on: column && Theme.skin != .plain && !browser.bare && !Phone.on, open: columnOpen, in: space.size.width)
             let high = max(0, space.frame(in: .global).minY), alone = PhoneFilm.shared.tab != nil, low = space.safeAreaInsets.bottom
-            let even = Theme.skin == .plain, sill = even ? PlainLayer.height(start: browser.start, lying: browser.lying) : Phone.height(browser.lying)
+            let even = Theme.skin == .plain, sill = even ? PlainLayer.height(start: browser.start, lying: browser.lying) : Phone.height(browser.lying, low)
             // With the bars away the page has the screen down to its lower edge; only the home line's place is said to it.
             let foot = !Phone.on || alone || browser.bare ? 0 : sill + low, sole = Phone.on && !alone && browser.bare ? low : 0, colored = dynamic || even, over = even ? sill : ledge
             ZStack(alignment: .top) {
@@ -77,7 +77,7 @@ struct BrowserView: View {
                     .transition(.asymmetric(insertion: Tear.shared.quiet ? .identity : .opacity.combined(with: .offset(y: 30)), removal: .identity))
                     .zIndex(typing ? 3 : 0) }
                 if panel != nil, panel != .video { shade }
-                panels(wide, flat, space.size)
+                panels(wide, flat, space.size, low)
                 if browser.overview { TabsView(falling: $falling).transition(.scale(scale: 1.12).combined(with: .opacity)) }
                 ForEach(falling.map { [$0] } ?? []) { f in Shatter(image: f.image, frame: f.frame) { falling = nil }.ignoresSafeArea() }
                 Torn().ignoresSafeArea()
@@ -139,6 +139,9 @@ struct BrowserView: View {
             Group {
                 switch p {
                 case .library: Library(flat: sideways)
+                case .marks: Library(flat: sideways, first: .marks)
+                case .visits: Library(flat: sideways, first: .visits)
+                case .loads: Library(flat: sideways, first: .loads)
                 case .settings: Settings(flat: sideways)
                 case .reader: if let article { Reader(article: article) }
                 }
@@ -200,11 +203,11 @@ struct BrowserView: View {
             .accessibilityAddTraits(.isButton)
     }
 
-    @ViewBuilder private func panels(_ wide: Bool, _ flat: Bool, _ size: CGSize) -> some View {
+    @ViewBuilder private func panels(_ wide: Bool, _ flat: Bool, _ size: CGSize, _ low: Double) -> some View {
         let close = { withAnimation(.easeOut(duration: 0.2)) { panel = nil } }
         if let tab = browser.tab, let panel {
             let top: CGFloat = browser.bare || Phone.on ? 10 : 64
-            let room = CGRect(x: 10, y: top, width: max(100, size.width - 20), height: max(100, size.height - top - 12 - (Phone.on && !browser.bare && PhoneFilm.shared.tab == nil ? Phone.height(browser.lying) : 0)))
+            let room = CGRect(x: 10, y: top, width: max(100, size.width - 20), height: max(100, size.height - top - 12 - (Phone.on && !browser.bare && PhoneFilm.shared.tab == nil ? Phone.height(browser.lying, low) : 0)))
             // On an iPhone they come up from the row below and are as wide as the screen, or go beside.
             let tall = Phone.on && size.height > size.width, stack = { (w: Double, h: Double) in CGSize(width: tall ? room.width : w, height: h) }
             Group {
@@ -216,7 +219,7 @@ struct BrowserView: View {
                 case .video:
                     // Sideways a film stands above; its controls go below it. The page stays in reach
                     // while they are open, so they have a key of their own to be shut.
-                    Floater(name: "video", forms: forms([.wide: CGSize(width: 680, height: 290), .stack: stack(370, 560), .dial: CGSize(width: 240, height: 240)]), room: room, flat: flat, home: flat || Phone.on ? .bottomTrailing : .topTrailing, close: close, content: { VideoDeck(tab: tab, form: $0) })
+                    Floater(name: "video", forms: forms([.wide: CGSize(width: 680, height: 290), .stack: stack(370, 560), .dial: CGSize(width: 240, height: 240)]), room: room, flat: flat, home: flat || Phone.on ? .bottomTrailing : .topTrailing, fixed: Phone.on, close: close, content: { VideoDeck(tab: tab, form: $0) })
                 }
             }
             .transition(.scale(scale: 0.8, anchor: Phone.on ? .bottom : panel == .shield ? .topLeading : flat && panel == .video ? .bottomTrailing : .topTrailing).combined(with: .opacity))
@@ -228,7 +231,7 @@ struct BrowserView: View {
 
     /// Where windows over the page may stand: below the bar, above an iPhone's row.
     private func room(_ size: CGSize, _ low: Double, _ alone: Bool) -> CGRect {
-        let even = Theme.skin == .plain, sill = even ? PlainLayer.height(start: browser.start, lying: browser.lying) : Phone.height(browser.lying)
+        let even = Theme.skin == .plain, sill = even ? PlainLayer.height(start: browser.start, lying: browser.lying) : Phone.height(browser.lying, low)
         let top: CGFloat = browser.bare || Phone.on ? 8 : even ? sill + 8 : 62, end: CGFloat = Phone.on && !browser.bare && !alone ? sill + 6 : 10
         return CGRect(x: 8, y: top, width: max(200, size.width - 16), height: max(200, size.height - top - end))
     }
@@ -277,6 +280,9 @@ struct BrowserView: View {
         case .scan: browser.scanning = true
         case .band: browser.keepSet()
         case .library: page = .library
+        case .marks: page = .marks
+        case .visits: page = .visits
+        case .loads: page = .loads
         case .settings: page = .settings
         case .signer: browser.signer = true
         }
@@ -402,6 +408,7 @@ private struct Notices: View {
                         Text(title(n)).font(.subheadline.weight(.semibold))
                         if !n.place.isEmpty { Text(n.place).font(.caption).foregroundStyle(Theme.quiet).lineLimit(1) }
                     }
+                    if let undo = n.undo { Button("元に戻す") { browser.quiet(); undo() }.buttonStyle(StoneButton()).accessibilityIdentifier("undo") }
                     if n.kind != .word {
                         Spacer(minLength: 8)
                         Button("開く") { go(n, false) }.buttonStyle(StoneButton())

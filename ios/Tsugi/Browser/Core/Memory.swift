@@ -236,6 +236,8 @@ enum Wish {
     static let pip = "browser.pip"
     /// YouTube handled the way its app is.
     static let tube = "browser.tube"
+    /// At the end of a Short the next one comes by itself.
+    static let onward = "browser.onward"
     /// The tabs in a column on the left, and whether it is open.
     static let side = "browser.side"
     static let sideOpen = "browser.sideOpen"

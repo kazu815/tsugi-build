@@ -12,6 +12,8 @@ struct Floater<C: View>: View {
     var home: UnitPoint
     /// The shape it has at first, where that isn't the one for how the iPad is held.
     var first: Form? = nil
+    /// Where and as large as it opens, and nothing else.
+    var fixed = false
     var close: (() -> Void)?
     @ViewBuilder var content: (Form) -> C
 
@@ -22,7 +24,7 @@ struct Floater<C: View>: View {
     @State private var from = CGSize.zero
 
     var body: some View {
-        let s = seat ?? Seat.load(name, flat, among: Array(forms.keys)) ?? start
+        let s = fixed ? start : seat ?? Seat.load(name, flat, among: Array(forms.keys)) ?? start
         let size = measured[s.form] ?? forms[s.form] ?? CGSize(width: 360, height: 400)
         // A window that has become smaller takes the panel along.
         let k = max(0.5, min(s.scale, room.width / size.width))
@@ -38,11 +40,11 @@ struct Floater<C: View>: View {
             .frame(width: now.width, height: now.height)
             .mask { if melt > 0 { Cut(corner: 26).frame(width: now.width, height: now.height) } else { Rectangle().padding(-300) } }
             .background { if melt > 0 { Color.clear.frame(width: now.width, height: now.height).panel().opacity(min(1, melt * 3)) } }
-            .overlay(alignment: .top) { handle(s, whole, at) }
+            .overlay(alignment: .top) { if !fixed { handle(s, whole, at) } }
             .overlay(alignment: .topTrailing) { if let close { shut(close).padding(s.form == .dial ? 0 : 6) } }
-            .overlay(alignment: .bottomTrailing) { corner(s, whole, at) }
+            .overlay(alignment: .bottomTrailing) { if !fixed { corner(s, whole, at) } }
             .position(at)
-            .environment(\.carry, Carry(move: { move($0, whole, s) }, done: { settle($0, whole, s) }))
+            .environment(\.carry, fixed ? Carry() : Carry(move: { move($0, whole, s) }, done: { settle($0, whole, s) }))
             .environment(\.reshape, Reshape { form in
                 var new = s
                 (new.form, new.scale) = (form, 1)
@@ -102,9 +104,9 @@ struct Floater<C: View>: View {
             .animation(.spring(duration: 0.25), value: held)
             .gesture(DragGesture(minimumDistance: 1, coordinateSpace: .global).onChanged { g in
                 if drawn == nil { from = whole; pin(s, whole, at) }
-                let all = forms.merging(measured) { $1 }
+                let all = forms.merging(measured) { $1 }, ring = forms[.dial] != nil
                 // The smallest and the largest that any shape can have; past that it gives a little.
-                let ends = all.map { f, z in (z.width * Seat.range(f).lowerBound, z.height * Seat.range(f).lowerBound, z.width * Seat.range(f).upperBound, z.height * Seat.range(f).upperBound) }
+                let ends = all.map { f, z in (z.width * Seat.range(f, ring).lowerBound, z.height * Seat.range(f, ring).lowerBound, z.width * Seat.range(f, ring).upperBound, z.height * Seat.range(f, ring).upperBound) }
                 let low = (ends.map(\.0).min() ?? 110, ends.map(\.1).min() ?? 110), high = (min(room.maxX - anchor.x, ends.map(\.2).max() ?? 800), min(room.maxY - anchor.y, ends.map(\.3).max() ?? 800))
                 let want = CGSize(width: Seat.soft(from.width + g.translation.width, low.0, max(low.0, high.0)), height: Seat.soft(from.height + g.translation.height, low.1, max(low.1, high.1)))
                 let old = seat ?? s, new = Seat.nearest(want, all, in: room.size)

@@ -25,6 +25,7 @@ final class Memo {
     var last: UUID?
     @ObservationIgnored private var images: [UUID: UIImage] = [:]
     @ObservationIgnored private var writing: Task<Void, Never>?
+    @ObservationIgnored private var gone: Set<UUID> = []
     @ObservationIgnored private let folder = Memory.folder.appending(path: "Memo", directoryHint: .isDirectory)
     private var list: URL { folder.appending(path: "memo.json") }
 
@@ -65,18 +66,27 @@ final class Memo {
         }
     }
 
+    /// Only this one picture. The file goes when the moment to take it back is over.
     func remove(_ p: Piece) {
         guard let i = pieces.firstIndex(where: { $0.id == p.id }) else { return }
-        withAnimation(.spring(duration: 0.3)) {
-            pieces.remove(at: i)
-            // The words before and after it are one again.
-            if i > 0, i < pieces.count, !pieces[i - 1].picture, !pieces[i].picture {
-                let after = pieces.remove(at: i)
-                pieces[i - 1].words += pieces[i - 1].words.isEmpty || after.words.isEmpty ? after.words : "\n" + after.words
-            }
-            if pieces.isEmpty { pieces = [Piece()] }
+        let before = pieces
+        var all = pieces
+        all.remove(at: i)
+        // The words before and after it are one again.
+        if i > 0, i < all.count, !all[i - 1].picture, !all[i].picture {
+            let after = all.remove(at: i)
+            all[i - 1].words += all[i - 1].words.isEmpty || after.words.isEmpty ? after.words : "\n" + after.words
+            if last == after.id { last = all[i - 1].id }
         }
-        drop(p)
+        if !all.contains(where: { !$0.picture }) { all.append(Piece()) }
+        withAnimation(.spring(duration: 0.3)) { pieces = all }
+        gone.insert(p.id)
+        Browser.shared.say(Notice(kind: .word, words: "画像を消しました") { [weak self] in
+            guard let self, gone.remove(p.id) != nil else { return }
+            // What was written since then stays; then only the picture comes back.
+            withAnimation(.spring(duration: 0.3)) { if self.pieces == all { self.pieces = before } else { self.pieces.insert(p, at: min(i, self.pieces.count)) } }
+        })
+        Task { try? await Task.sleep(for: .seconds(6)); if gone.remove(p.id) != nil { drop(p) } }
     }
     func wipe() {
         let old = pieces
@@ -154,7 +164,7 @@ final class EdgePull: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard Wish.on(Wish.memo, true), !Memo.shared.open, let w = view, (w as? UIWindow)?.rootViewController?.presentedViewController == nil, Bed.shared.stage == nil else { return false }
         let p = touch.location(in: w)
-        return p.x > w.bounds.width - 28 && p.y > w.bounds.height * 0.55 && p.y < w.bounds.height - (Phone.on ? 104 : 64)
+        return p.x > w.bounds.width - 28 && p.y > w.bounds.height * 0.55 && p.y < w.bounds.height - (Phone.on ? Browser.shared.bare ? 172 : 104 : 64)
     }
     func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { let v = velocity(in: nil); return v.x < 0 && -v.x > abs(v.y) * 1.2 }
     /// Everything else that moves waits for it; it knows after a few points whether it is meant.
