@@ -50,6 +50,81 @@ import WebKit
             await go("https://www.youtube.com/", 8); await look(browser.tab, "home", "body", 200)
             tell("done"); return
         }
+        if show == "mini" || show == "again" || show == "panels" {
+            // A film opened from a list, made small, and the next one opened from there: what stands on the page all the while.
+            let stands = "const D=document,H=D.documentElement,R=e=>{if(!e)return null;const r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(Math.round).join()},n=e=>e?e.localName+(e.id?'#'+e.id:''):'-',pl=D.querySelector('#movie_player'),chain=[];for(let e=pl;e&&chain.length<14;e=e.parentElement){const c=getComputedStyle(e);if(c.display==='none'||c.visibility==='hidden'||c.opacity!=='1')chain.push(n(e)+':'+[c.display,c.visibility,c.opacity].join('/'))}return [location.pathname,'y'+Math.round(scrollY),[...H.attributes].map(a=>a.name.replace('data-tsugi-','~')+(a.name.startsWith('data-tsugi')&&a.value?'='+a.value:'')).filter(x=>!/^(style|lang|class|system|typography|standard)/.test(x)).join(' '),'body '+R(D.body)+' '+getComputedStyle(D.body).overflow,'browse '+R(D.querySelector('ytd-browse:not([hidden])')),'flexy '+R(D.querySelector('ytd-watch-flexy'))+(D.querySelector('ytd-watch-flexy')?.hidden?' hidden':''),'player '+R(pl)+' in '+(pl?.closest('ytd-miniplayer')?'mini':pl?.closest('ytd-watch-flexy')?'watch':'-')+' '+chain.join(' '),'mini '+R(D.querySelector('ytd-miniplayer'))+(D.querySelector('ytd-miniplayer')?.hasAttribute('active')?' active':''),'h1 '+R(D.querySelector('ytd-watch-metadata h1')),'on top '+[...H.children].filter(e=>e.localName==='div').map(e=>(e.className||'plain')+' '+R(e)).join('; '),[[.2,.3],[.5,.3],[.3,.6],[.6,.75],[.85,.5]].map(([x,y])=>n(D.elementFromPoint(innerWidth*x,innerHeight*y))).join(' ')].join(' | ')"
+            func follow(_ name: String, _ seconds: Double) async {
+                let start = Date.now; var was = ""
+                while Date.now.timeIntervalSince(start) < seconds {
+                    let page = await ask(browser.tab, stands), v = browser.tab?.web, q = v?.scrollView
+                    let got = page + " view \(v.map { "\($0.frame.integral) in \($0.superview.map { String(describing: type(of: $0)) } ?? "-") hidden \($0.isHidden) alpha \($0.alpha) off \($0.transform.isIdentity ? "-" : "turned")" } ?? "-") roll \(Int(q?.contentOffset.y ?? 0)) of \(Int(q?.contentSize.height ?? 0)) zoom \(String(format: "%.2f", q?.zoomScale ?? 0)) layers \(Cinema.shared.room?.subviews.count ?? 0)"
+                    if got != was { was = got; tell("\(name) \(Int(Date.now.timeIntervalSince(start) * 1000)) \(Cinema.shared.stand) \(got)") }
+                    await wait(0.06)
+                }
+            }
+            func aim(_ k: Int, _ which: Int) async { await point(k, "const a=[...document.querySelectorAll('ytd-browse a[href*=\"/watch\"]')].map(a=>[a,a.getBoundingClientRect()]).filter(([a,r])=>r.width>120&&r.height>80&&r.top>60&&r.bottom<innerHeight-70)[\(which)];if(!a)return null;const r=a[1];return [r.left+r.width*.4,r.top+r.height*.5]") }
+            func point(_ k: Int, _ where_: String) async {
+                let got = await ask(browser.tab, where_)
+                guard let p = try? JSONDecoder().decode([Double].self, from: Data(got.utf8)), p.count == 2, let w = browser.tab?.web as? PageView else { tell("nothing to tap \(got)"); return }
+                let at = w.convert(CGPoint(x: p[0], y: p[1] + w.lift), to: nil)
+                tell("aim \(k) \(Int(at.x)) \(Int(at.y))"); try? "\(k) \(Int(at.x)) \(Int(at.y))".write(toFile: shots + "aim.txt", atomically: true, encoding: .utf8)
+                let start = Date.now
+                while Date.now < start + 40, (try? String(contentsOfFile: shots + "tapped.txt", encoding: .utf8)).map({ $0.hasPrefix("\(k) ") }) != true { await wait(0.02) }
+            }
+            if show == "panels" {
+                await go("https://www.youtube.com/watch?v=aqz-KE-bpKQ", 10)
+                let state = "const D=document,R=e=>{if(!e)return null;const r=e.getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(Math.round).join()},h=D.querySelector('.tsugi-head'),open=D.querySelector('[data-tsugi-talk=\"open\"]');const s=D.querySelector('#secondary'),q=s&&s.getBoundingClientRect();return [h?getComputedStyle(h).display:'none',open?open.localName+'#'+open.id+' '+R(open):'-','seen '+(open&&q?[.15,.4,.7].map(k=>open.contains(D.elementFromPoint(q.left+q.width*.4,Math.max(0,q.top)+120+(innerHeight-140)*k))?1:0).join(''):'-'),'owner '+R(D.querySelector('#owner #avatar'))+' '+R(D.querySelector('#owner #upload-info ytd-channel-name'))+' subs '+(D.querySelector('#owner-sub-count')?.getAttribute('data-tsugi-many')??'-'),'text '+(D.querySelector('ytd-comments')?.querySelectorAll('ytd-comment-thread-renderer').length??-1)+' '+(D.querySelector('ytd-watch-metadata #description')?.textContent.trim().length??-1)].join(' | ')"
+                let middle = { (q: String) in "const e=document.querySelector('\(q)');if(!e)return null;const r=e.getBoundingClientRect();return [r.left+Math.min(60,r.width/2),r.top+r.height/2]" }
+                var k = 0
+                for (name, q) in [("about", ".tsugi-meta"), ("shut", ""), ("title", "ytd-watch-metadata #title h1"), ("shut", ""), ("talk", ".tsugi-door"), ("shut", ""), ("talk", ".tsugi-door")] {
+                    k += 1
+                    // The cross is in the corner of the sheet.
+                    await point(k, q.isEmpty ? "const s=document.querySelector('#secondary').getBoundingClientRect();return [s.right-30,Math.max(0,s.top)+34]" : middle(q)); await wait(1.1)
+                    tell("\(name) \(await ask(browser.tab, state))")
+                }
+                tell("gear " + (await ask(browser.tab, "const m=document.querySelector('.ytp-settings-menu');return m?[getComputedStyle(m).display,getComputedStyle(m).opacity]:null")))
+                await go("https://www.youtube.com/results?search_query=python+full+course", 8)
+                let list = await ask(browser.tab, "return [...document.querySelectorAll('ytd-video-renderer a#video-title')].slice(0,4).map(a=>new URL(a.href).searchParams.get('v'))")
+                for id in (try? JSONDecoder().decode([String].self, from: Data(list.utf8))) ?? [] {
+                    await go("https://www.youtube.com/watch?v=\(id)", 6)
+                    let all = await browser.tab?.chapters(of: id) ?? []
+                    tell("chapters \(all.count) first \((all.first?["at"] as? Double) ?? -1) pictures \(all.filter { ($0["pic"] as? String)?.isEmpty == false }.count) line " + (await ask(browser.tab, "const b=document.querySelector('ytd-watch-metadata #actions');return b?[...b.querySelectorAll('button')].filter(x=>x.offsetWidth).map(x=>Math.round(x.getBoundingClientRect().width)):null")))
+                    if all.count > 1 { break }
+                }
+                tell("done"); return
+            }
+            await go("https://www.youtube.com/@YouTube/videos", 8); _ = await ask(browser.tab, "scrollTo(0,420);return 0"); await wait(2)
+            await aim(1, 0); await follow("open", 9)
+            tell("film \((browser.tab?.web as? PageView)?.film != nil)")
+            if let t = browser.tab { Cinema.shared.go("small", t) }
+            await follow("small", 4)
+            tell("said \(Cinema.shared.said)")
+            // Large and small over and over, as fast as it takes the keys.
+            if show == "again", let t = browser.tab {
+                for k in 0..<8 {
+                    Cinema.shared.go("grow", t); await follow("grow \(k)", 1.7)
+                    Cinema.shared.go("small", t); await follow("small \(k)", 1.7)
+                }
+                await follow("rest", 3)
+            }
+            await aim(2, 1); await follow("second", 9)
+            await look(browser.tab, "second", "body", 260)
+            tell("done"); return
+        }
+        if show == "acts" {
+            // The row of buttons below a film: what changes it, and how often; and how YouTube's own page fills it.
+            await go("https://www.youtube.com/watch?v=aqz-KE-bpKQ", 9)
+            let row = "const row=document.querySelector('ytd-watch-metadata #actions');if(!row)return 'no row';const sig=()=>[...row.querySelectorAll('button')].filter(b=>b.offsetWidth).map(b=>Math.round(b.getBoundingClientRect().width)+(b.textContent.trim()?'t':'')+(b.hasAttribute('data-tsugi-word')?'w':'')).join(' ')+' | '+['#actions-inner','#menu','ytd-menu-renderer'].map(q=>Math.round(row.querySelector(q)?.getBoundingClientRect().width??-1))+' in '+Math.round(row.getBoundingClientRect().width);"
+            for k in 0..<3 {
+                tell("row \(k) " + (await ask(browser.tab, row + "const out=[];let was='',n=0;const t0=performance.now(),seen={};const o=new MutationObserver(l=>{for(const m of l){const k=m.type+' '+m.target.localName+(m.target.id?'#'+m.target.id:'')+' '+(m.attributeName??[...m.addedNodes].map(e=>e.localName??'text').join()+'/'+[...m.removedNodes].map(e=>e.localName??'text').join());seen[k]=(seen[k]??0)+1}});o.observe(row,{subtree:true,childList:true,attributes:true,characterData:true});while(performance.now()-t0<2500){const s=sig();if(s!==was){was=s;n++;if(out.length<14)out.push(Math.round(performance.now()-t0)+': '+s)}await new Promise(r=>requestAnimationFrame(r))}o.disconnect();return {n,out,seen}")))
+                if k == 0 { _ = await ask(browser.tab, "document.querySelector('#movie_player')?.focus();return innerWidth") }
+                await wait(2)
+            }
+            await look(browser.tab, "acts", "ytd-watch-metadata #actions", 200, hidden: true)
+            tell("gear " + (await ask(browser.tab, "const p=document.querySelector('#movie_player');return p&&{pops:[...p.querySelectorAll('.ytp-popup')].map(e=>e.className+' '+getComputedStyle(e).display+' '+e.offsetHeight),gear:!!p.querySelector('.ytp-settings-button')}")))
+            await read(browser.tab, "flexible", ["has-flexible-items", "flexibleItems", "lexibleMenu", "flexible-item-buttons"], rounds: 4, before: 900, after: 1600)
+            tell("done"); return
+        }
         if show == "code" {
             // Only what the test asks for: how YouTube's own page does a thing.
             await go("https://www.youtube.com/watch?v=aqz-KE-bpKQ", 7)

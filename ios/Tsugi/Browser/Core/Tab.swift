@@ -367,6 +367,7 @@ final class Tab: NSObject, Identifiable {
         guard let new = w.url, new != url, new.scheme != "about" else { return }
         url = new
         gaze = .now + 6
+        lighten("ページが変わった")
         // Pages that change their address without loading.
         if !underway, !secret { Memory.shared.visited(new, w.title ?? "") }
         if !underway, narrow { pinched = false; Task { await refit([600, 1500]) } }
@@ -763,6 +764,12 @@ final class Tab: NSObject, Identifiable {
             if frame.isMainFrame, ShieldCore.site(web?.url) == "youtube.com", let name = m["name"] as? String { Diary.shared.note(.fresh, nil, m["mini"] as? Bool == true ? "ページ内の小窓が流れたので留め直した（\(name.prefix(120))）" : "YouTubeの丸い印を消した（\(name.prefix(120))）") }
         case "list":
             if frame.isMainFrame { remember(); filmPage = nil }
+        case "opened":
+            // tube.js: from the finger on a picture to the film, and to the page around it.
+            if frame.isMainFrame, let ms = (m["ms"] as? NSNumber)?.intValue, (0...20000).contains(ms) { Diary.shared.note(.opened, ms, m["what"] as? String == "film" ? "映像" : "題名と一覧") }
+        case "chapters":
+            guard frame.isMainFrame, ShieldCore.site(web?.url) == "youtube.com", let id = m["id"] as? String, id.wholeMatch(of: #/[\w-]{6,20}/#) != nil else { return nil }
+            return await chapters(of: id)
         case "type":
             if frame.isMainFrame { typist.till = .now + 1.5 }
         case "start":
@@ -950,6 +957,28 @@ final class Tab: NSObject, Identifiable {
         return got.compactMap { d in
             guard let id = d["id"] as? String, id.wholeMatch(of: #/[\w-]{6,20}/#) != nil, let title = d["title"] as? String else { return nil }
             return Bed.Near(id: id, title: String(title.prefix(200)), by: "", length: d["length"] as? String ?? "", picture: URL(string: "https://i.ytimg.com/vi/\(id)/mqdefault.jpg"))
+        }
+    }
+    /// The film's chapters, as YouTube's own page holds them. Only read there; what comes is taken for words, numbers and a picture of YouTube's.
+    func chapters(of id: String) async -> [[String: Any]] {
+        let look = """
+            const f=document.querySelector('ytd-watch-flexy'),p=document.querySelector('ytd-player'),tops=[f?.watchNextData,f?.data,f?.__data,f?.playerData,f?.inst,f?.polymerController,document.querySelector('ytd-app')?.data,p?.data,window.ytInitialData].filter(x=>x&&typeof x==='object');
+            for(const top of tops){const q=[[top,0]],seen=new Set();let n=0,all=null,mine=false;
+            while(q.length&&n++<90000){const [o,d]=q.shift();if(!o||typeof o!=='object'||seen.has(o)||o instanceof Node||o===window)continue;seen.add(o);
+            if(o.videoId===id||o.currentVideoId===id)mine=true;
+            if(!all&&Array.isArray(o)&&o.length>1&&o[0]?.chapterRenderer)all=o.map(x=>x.chapterRenderer).filter(Boolean);
+            if(all&&mine)break;
+            if(d<22)for(const k of Object.keys(o)){let v;try{v=o[k]}catch{continue}if(v&&typeof v==='object')q.push([v,d+1])}}
+            if(all&&mine)return all.slice(0,200).map(c=>({at:(c.timeRangeStartMillis??0)/1000,name:c.title?.simpleText??(c.title?.runs??[]).map(r=>r.text).join(''),pic:c.thumbnail?.thumbnails?.[0]?.url??''}))}
+            return []
+            """
+        guard let web, let got = await within(3, { try? await web.callAsyncJavaScript(look, arguments: ["id": id], in: nil, contentWorld: .page) as? [[String: Any]] }) else { return [] }
+        var last = -1.0
+        return got.compactMap { c in
+            guard let at = (c["at"] as? NSNumber)?.doubleValue, at.isFinite, at > last, let name = c["name"] as? String, !name.isEmpty else { return nil }
+            last = at
+            let pic = (c["pic"] as? String).flatMap { URL(string: $0) }.flatMap { $0.scheme == "https" && $0.host() == "i.ytimg.com" ? $0.absoluteString : nil } ?? ""
+            return ["at": at, "name": String(name.prefix(120)), "pic": pic]
         }
     }
     func play(near id: String) async { _ = try? await web?.callAsyncJavaScript("tsugiNear.go(id)", arguments: ["id": id], in: nil, contentWorld: .tsugi) }
@@ -1486,6 +1515,9 @@ extension Tab: WKNavigationDelegate {
         if to.scheme?.hasPrefix("http") == true, !same(to, web.url) || kind == "reload" { equip(to) }
         let s = Memory.shared.site(ShieldCore.site(to))
         preferences.preferredContentMode = s.mobile == true ? .mobile : s.mobile == false ? .desktop : .recommended
+        #if targetEnvironment(simulator)
+        if Demo.pad, s.mobile == nil { preferences.preferredContentMode = .desktop }
+        #endif
         web.pageZoom = s.zoom ?? 1
         if kind != "back", !same(to, web.url) { turner.leaving() }
         ahead = to.scheme == "https" && (action.request.httpMethod ?? "GET") == "GET" ? to : nil
@@ -1837,6 +1869,7 @@ extension Tab: WKNavigationDelegate {
         return "画像は届いた\(n[0])、途中\(n[1])、失敗\(n[2])、番地なし\(n[3])" + (n.count == 8 ? "、動画は準備\(n[4])、幅\(n[5])、映像\(n[6])枚、\(n[7])秒" : "")
     }
 
+    @ObservationIgnored private var lighting: Task<Void, Never>?
     private struct Sight { var how = "", pictures = 0, flat = 0, film: Bool?, sure = false }
 
     /// Looks at the screen where the page says that pictures are, and whether anything but one colour
@@ -1872,6 +1905,66 @@ extension Tab: WKNavigationDelegate {
         let seen = pictures.compactMap(flat)
         (s.pictures, s.flat, s.film) = (seen.count, seen.filter { $0 }.count, film.flatMap(flat))
         return s
+    }
+
+    /// Nothing on the whole page but one colour, as the screen shows it. Asked of the screen and not of the
+    /// page, which in such a case believes that all is well. A dark scene never fills a page to its last line.
+    private func blank(_ web: WKWebView) -> Bool {
+        let b = web.bounds, top = lift * grain, w = 72, h = 54
+        guard b.width > 100, b.height > top + 100 else { return false }
+        let f = UIGraphicsImageRendererFormat()
+        (f.scale, f.opaque, f.preferredRange) = (1, true, .standard)
+        let k = CGFloat(w) / b.width, size = CGSize(width: CGFloat(w), height: b.height * k)
+        let shot = UIGraphicsImageRenderer(size: size, format: f).image { _ in web.drawHierarchy(in: CGRect(origin: .zero, size: size), afterScreenUpdates: false) }
+        let part = CGRect(x: 0, y: (top * k).rounded(.up) + 1, width: CGFloat(w), height: size.height - top * k - 2).integral
+        guard let cut = shot.cgImage?.cropping(to: part), let to = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        to.interpolationQuality = .none
+        to.draw(cut, in: CGRect(x: 0, y: 0, width: w, height: h))
+        guard let raw = to.data else { return false }
+        let px = UnsafeRawBufferPointer(start: raw, count: w * h * 4)
+        return (0..<3).allSatisfy { c in
+            var (low, high) = (255, 0)
+            for i in 0..<w * h { let v = Int(px[i * 4 + c]); low = min(low, v); high = max(high, v) }
+            return high - low < 10
+        }
+    }
+
+    /// YouTube changes its page under a film that is made small or large, or for another film. Should
+    /// nothing be left to see after that, for a whole second, it is put right: first within the page, then
+    /// by showing it anew, and at last by opening it again where its film was.
+    func lighten(_ after: String) {
+        guard ShieldCore.site(web?.url) == "youtube.com" else { return }
+        lighting?.cancel()
+        lighting = Task { [weak self] in
+            var (dark, step, since) = (0, 0, Date.now)
+            for _ in 0..<30 {
+                try? await Task.sleep(for: .milliseconds(330))
+                guard !Task.isCancelled, let self, let web = self.web, web.window != nil, !web.isHidden, UIApplication.shared.applicationState == .active, !Bed.shared.on else { return }
+                // On its way to another size it belongs to the film alone.
+                guard Cinema.shared.stand == .page, blank(web) else {
+                    if step > 0, dark > 0 { Diary.shared.note(.again, nil, "真っ暗から戻った（\(step)段目）") }
+                    dark = 0
+                    continue
+                }
+                if dark == 0 { since = .now }
+                dark += 1
+                guard dark >= 3, since < .now - 0.9 else { continue }
+                (dark, step) = (0, step + 1)
+                let s = web.scrollView
+                let how = await within(0.8) { try? await web.callAsyncJavaScript("return globalThis.tsugiMend?.(\(step))??''", arguments: [:], in: nil, contentWorld: .tsugi) as? String } ?? "返事なし"
+                Diary.shared.note(.again, nil, "\(after)のあと真っ暗だったので戻す（\(step)段目）。\(how)、位置\(Int(s.contentOffset.y))/\(Int(s.contentSize.height))、倍率\(s.zoomScale.formatted(.number.precision(.fractionLength(0...2))))")
+                switch step {
+                case 1, 2:
+                    // Beyond its end, or not drawn since it came back into its pane.
+                    let low = -s.adjustedContentInset.top, high = max(low, s.contentSize.height + s.adjustedContentInset.bottom - s.bounds.height)
+                    s.setContentOffset(CGPoint(x: 0, y: min(high, max(low, s.contentOffset.y)) + 1), animated: false)
+                    s.setContentOffset(CGPoint(x: 0, y: min(high, max(low, s.contentOffset.y - 1))), animated: false)
+                    if step == 2, let stand = web.superview as? PageHost.Stand { web.removeFromSuperview(); stand.insertSubview(web, at: 0); stand.setNeedsLayout(); stand.layoutIfNeeded() }
+                case 3: again("真っ暗のまま"); reload(); return
+                default: return
+                }
+            }
+        }
     }
 
     /// Now and then, when the page has stood for a moment: pictures that have come and aren't drawn.

@@ -3,6 +3,9 @@ import SwiftUI
 /// Tsugi on an iPhone: one row below, within reach of the thumb, and the page behind it.
 enum Phone {
     static let on: Bool = {
+        #if targetEnvironment(simulator)
+        if Demo.pad { return false }
+        #endif
         if let sample = ProcessInfo.processInfo.environment["SIMULATOR_MODEL_IDENTIFIER"] { return sample.hasPrefix("iPhone") }
         var u = utsname()
         uname(&u)

@@ -10,6 +10,9 @@ enum Demo {
     /// `-window 600x760`: the browser as it is in a window of that size.
     static let window = UserDefaults.standard.string(forKey: "window").map { $0.split(separator: "x").compactMap { Double($0) } }.flatMap { $0.count == 2 ? CGSize(width: $0[0], height: $0[1]) : nil }
 
+    /// `-pad YES`: an iPad's screen, on a simulated iPhone.
+    static let pad = UserDefaults.standard.bool(forKey: "pad")
+
     /// How often a renewal was started, for the tests.
     private(set) static var runs = 0
 

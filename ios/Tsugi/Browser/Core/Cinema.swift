@@ -476,6 +476,7 @@ final class Cinema {
                 }
             }
             Diary.shared.note(.screen, Int(Date.now.timeIntervalSince(began) * 1000), "戻った")
+            tab.lighten("全画面から戻った")
             rest()
             v.off(0.16)
         }
@@ -533,6 +534,7 @@ final class Cinema {
                     cover.removeFromSuperview()
                     picture.removeFromSuperview()
                     if self.stand == .moving, self.tab == nil { self.stand = .page }
+                    tab.lighten(up ? "大きくした" : "小さくした")
                 }
             }
         }

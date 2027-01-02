@@ -17,6 +17,9 @@ struct TsugiApp: App {
         #if targetEnvironment(simulator)
         if Demo.on, Demo.name != "browser" { HomeView() } else if let w = Demo.window {
             BrowserView().frame(width: w.width, height: w.height).clipped()
+        } else if Demo.pad {
+            // An iPad's screen on an iPhone's, made smaller as a whole.
+            GeometryReader { g in BrowserView().frame(width: 1180, height: 820).clipped().scaleEffect(min(g.size.width / 1180, g.size.height / 820), anchor: .topLeading) }.ignoresSafeArea()
         } else { BrowserView() }
         #else
         BrowserView()
