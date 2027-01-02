@@ -5,7 +5,7 @@ import WebKit
 /// How a real page takes a real finger, in numbers and in the names of its parts. Nothing of what it
 /// shows or says is written down.
 @MainActor enum Probe {
-    nonisolated static let hears = UserDefaults.standard.string(forKey: "probe") == "taps"
+    nonisolated static let hears = UserDefaults.standard.string(forKey: "probe") != "built"
     /// For finding out which part of Tsugi has a hand in something: a test runs without it.
     nonisolated static func without(_ name: String) -> Bool { (UserDefaults.standard.string(forKey: "without") ?? "").split(separator: ",").contains { $0 == name } }
     static let shots = "/tmp/tsugi-shots/"
@@ -24,7 +24,7 @@ import WebKit
         try? list.joined(separator: "\n").write(toFile: shots + "outline-\(name).txt", atomically: true, encoding: .utf8)
     }
     /// What becomes of a finger: each event as it comes in and as the page leaves it.
-    static let ears = "(()=>{if(window.probed||window!==window.top)return 0;window.probed=[];const t0=performance.now(),n=e=>{const t=e.composedPath().find(x=>x instanceof Element);return t?t.localName+(t.id?'#'+t.id:'')+(typeof t.className==='string'&&t.className?'.'+t.className.split(/\\s+/)[0]:''):'-'};for(const k of ['touchstart','touchend','touchcancel','mousemove','mouseover','mousedown','mouseup','pointerdown','pointercancel','pointermove','click','dblclick'])for(const c of [true,false])window.addEventListener(k,e=>{if(window.probed.length<400)window.probed.push(Math.round(performance.now())+(c?' > ':' < ')+k+(e.isTrusted?'':' made')+(e.defaultPrevented?' stopped':'')+(c?' '+n(e):''))},{capture:c,passive:true});return 1})()"
+    static let ears = "(()=>{if(window.probed||window!==window.top)return 0;window.probed=[];const t0=performance.now(),n=e=>{const t=e.composedPath().find(x=>x instanceof Element);return t?t.localName+(t.id?'#'+t.id:'')+(typeof t.className==='string'&&t.className?'.'+t.className.split(/\\s+/)[0]:''):'-'};for(const k of ['touchstart','touchend','touchcancel','mousemove','mouseover','mousedown','mouseup','pointerdown','pointercancel','pointermove','click','dblclick'])for(const c of [true,false])window.addEventListener(k,e=>{if(window.probed.length<400)window.probed.push(Math.round(performance.now())+(c?' > ':' < ')+k+(e.isTrusted?'':' made')+(e.defaultPrevented?' stopped':'')+(c?' '+n(e):''))},{capture:c,passive:true});document.addEventListener('click',e=>{if(!window.stay)return;e.preventDefault();e.stopImmediatePropagation();history.replaceState(history.state,'','/results?search_query=nature&n='+Math.round(performance.now()))},true);return 1})()"
     static let heard = "const p=window.probed||[];window.probed=p.length?[]:p;return p.slice(0,60)"
     static let code = "const words=WORDS,out=[];const js=[...new Set(performance.getEntriesByType('resource').filter(e=>/\\.js(\\?|$)|\\/js\\//.test(e.name)).map(e=>e.name).concat([...document.scripts].map(s=>s.src).filter(Boolean)))];for(const u of js){let t='';try{t=await(await fetch(u)).text()}catch(e){out.push('no '+u.split('/').pop().slice(0,40));continue}out.push('== '+u.split('/').slice(-2).join('/').slice(0,80)+' '+t.length);for(const w of words){let i=-1,n=0;while((i=t.indexOf(w,i+1))>=0&&n<ROUNDS){n++;out.push('-- '+w+' @'+i+'\\n'+t.slice(Math.max(0,i-BEFORE),i+AFTER));i+=AFTER}}}return out"
     static func read(_ tab: Tab?, _ name: String, _ words: [String], rounds: Int = 5, before: Int = 350, after: Int = 700) async {
@@ -49,6 +49,23 @@ import WebKit
             tell("short " + (await ask(browser.tab, "const v=document.querySelector('video'),p=window.ytInitialPlayerResponse?.playabilityStatus;return [p?.status,v?.readyState,v?.currentTime,v?.paused,v?.error?.code]")))
             await go("https://www.youtube.com/", 8); await look(browser.tab, "home", "body", 200)
             tell("done"); return
+        }
+        if show == "count" {
+            // Many single taps, and the page goes nowhere: how long after the finger is up does a click come, if at all?
+            await go(list, 8); _ = await ask(browser.tab, ears); _ = await ask(browser.tab, "window.stay=true;return 0")
+            for k in 0..<400 {
+                if k % 6 == 0 { _ = await ask(browser.tab, "window.scrollTo(0,\(k % 4 * 330));return 0"); await wait(1.2) }
+                _ = await ask(browser.tab, heard)
+                let got = await ask(browser.tab, "const a=[...document.querySelectorAll('a[href*=\"/watch\"]')].map(a=>[a,a.getBoundingClientRect()]).filter(([a,r])=>r.width>120&&r.height>80&&r.top>56&&r.top+r.height*.5<innerHeight-90)[0];if(!a)return null;const r=a[1];return [r.left+scrollX+r.width*.4,r.top+scrollY+r.height*.5]")
+                guard let p = try? JSONDecoder().decode([Double].self, from: Data(got.utf8)), p.count == 2, let s = browser.tab?.web?.scrollView else { tell("\(k) nothing"); await wait(0.5); continue }
+                let at = s.convert(CGPoint(x: p[0] * s.zoomScale, y: p[1] * s.zoomScale), to: nil)
+                try? "\(k) \(Int(at.x)) \(Int(at.y))".write(toFile: shots + "aim.txt", atomically: true, encoding: .utf8)
+                let start = Date.now, done = shots + "tapped.txt"
+                while Date.now < start + 30, (try? String(contentsOfFile: done, encoding: .utf8)).map({ $0.hasPrefix("\(k) ") }) != true { await wait(0.05) }
+                await wait(1.1)
+                tell("\(k) " + (await ask(browser.tab, "const p=window.probed.splice(0),at=s=>{const x=p.find(x=>x.includes(s));return x?parseInt(x):null},u=at('> touchend'),d=s=>{const x=at(s);return x===null||u===null?'-':x-u};return 'down '+d('> touchstart')+' move '+d('> mousemove')+' click '+(d('> click ')==='-'?'-':p.find(x=>x.includes('> click ')).includes('made')?'made '+d('> click '):d('> click '))+' n '+p.filter(x=>x.includes('> click')).length+' double '+d('> dblclick')")))
+            }
+            return
         }
         // Taps: the app says where, the test puts a finger there, and the app says what came of it.
         await go(list, 7)

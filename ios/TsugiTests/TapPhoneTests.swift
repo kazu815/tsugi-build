@@ -17,7 +17,7 @@ final class TapPhoneTests: XCTestCase {
         XCTAssert(read("probe").hasSuffix("done"))
     }
     private func taps(_ name: String, _ n: Int, _ more: [String], single: Bool = false) {
-        let app = start("taps", more); var did = -1
+        let app = start(single ? "count" : "taps", more); var did = -1
         let end = Date.now + (single ? 75 : 330)
         while Date.now < end, did < n {
             let a = read("aim").split(separator: " ").compactMap { Int($0) }
@@ -35,6 +35,6 @@ final class TapPhoneTests: XCTestCase {
     /// Single taps only, each time without another part of Tsugi, and at last without all of them.
     func test4Parts() {
         let all = "youtube.js,hold.js,video.js,skip.js,hear.js,rapid.js,watch.js,sound.js,page.js,shield.js,tube.js,chat.js,full.js,passkey.js,passline.js,code.js"
-        for (name, w) in [("whole", ""), ("bare", all + ",rest,twice"), ("scripts", all), ("gestures", "rest,twice"), ("youtube", "youtube.js"), ("hold", "hold.js"), ("shield", "shield.js,page.js"), ("video", "video.js,skip.js,hear.js,sound.js")] { taps(name, 3, ["-without", w], single: true) }
+        for (name, w) in [("whole", ""), ("bare", all + ",rest,twice"), ("scripts", all), ("gestures", "rest,twice"), ("youtube", "youtube.js"), ("hold", "hold.js"), ("shield", "shield.js,page.js"), ("video", "video.js,skip.js,hear.js,sound.js")] { taps(name, 30, ["-without", w], single: true) }
     }
 }
