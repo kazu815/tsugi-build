@@ -50,7 +50,7 @@ final class PhoneTests: XCTestCase {
     func test9Menu() {
         let app = start("phone"); XCTAssert(any(app, "menu").waitForExistence(timeout: 60)); sleep(6)
         func key(_ n: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label CONTAINS %@", n)).firstMatch }
-        for _ in 0..<30 where app.webViews.firstMatch.frame.height < 100 { sleep(1) }; sleep(3)
+        XCTAssert(app.webViews.firstMatch.waitForExistence(timeout: 100)); sleep(5)
         any(app, "menu").tap(); sleep(3); shot("menu-two")
         let want = ["ブックマーク", "ページ内検索", "ダウンロード", "日本語に", "暗くする", "PC版で表示", "QRコード", "連打"], f = want.map { key($0).frame }; print("note menu", f)
         XCTAssertEqual(Set(f.map { Int($0.midY) }).count, 2, "two rows"); for n in ["メモ", "コピー可にする", "選んで消す", "バーを隠す", "読みやすく"] { XCTAssertFalse(key(n).exists, n) }
