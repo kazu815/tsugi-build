@@ -171,8 +171,9 @@ struct BrowserView: View {
     /// Where the bar went: two short lines at the upper borders. A sweep from there brings it back,
     /// a tap does, too.
     private var marks: some View {
+        // On YouTube's pages the one at the left isn't to be seen. It is there all the same.
         HStack {
-            mark
+            mark.opacity(ShieldCore.site(browser.upper.first?.url) == "youtube.com" ? 0.011 : 1)
             Spacer()
             mark
         }

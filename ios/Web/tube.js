@@ -38,7 +38,7 @@
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(`
         [${HERE}] .ytp-chrome-bottom,[${HERE}] .ytp-chrome-top,[${HERE}] .ytp-gradient-bottom,[${HERE}] .ytp-gradient-top,[${HERE}] .ytp-bezel,[${HERE}] .ytp-bezel-text-wrapper,[${HERE}] .ytp-doubletap-ui-legacy,[${HERE}] .ytp-cued-thumbnail-overlay .ytp-large-play-button{opacity:0!important;pointer-events:none!important}
-        [${HERE}] .ytp-settings-menu{top:56px!important;bottom:auto!important;right:12px!important;max-height:calc(100% - 70px)!important;z-index:80!important}
+        [${HERE}] .ytp-settings-menu{opacity:0!important;pointer-events:none!important}
         [data-tsugi-scrub] .ytp-tooltip,[${HERE}] .ytp-tooltip,[data-tsugi-scrub] .ytp-caption-window-container{opacity:0!important}
         [data-tsugi-full] .ytp-caption-window-container{zoom:var(--tsugi-k);width:calc(100%*var(--tsugi-k))!important;height:calc(100%*var(--tsugi-k))!important;transform:scale(calc(1/var(--tsugi-k)));transform-origin:0 0;will-change:transform}
         [${HERE}="bare"] .caption-window.ytp-caption-window-bottom{margin-bottom:12px!important}
@@ -376,7 +376,7 @@
     // Gone by themselves after a while, but not while the film stands still or a menu is open.
     function stay(ms = 3000) {
         clearTimeout(hiding);
-        hiding = setTimeout(() => { if (menu || locked) return; if (video?.paused || scrub || open()) stay(1500); else show(false); }, ms);
+        hiding = setTimeout(() => { if (menu || locked) return; if (video?.paused || scrub) stay(1500); else show(false); }, ms);
     }
     // ---- What the wheel opens ----
 
@@ -421,7 +421,7 @@
         } else ui.menu.replaceChildren(now);
     };
     const mainLeaf = way => {
-        const all = read(theirs()); if (!all.length) return false;
+        const all = read(theirs());
         menu.rows.clear(); menu.deep = 0;
         const rows = [], left = new Set(all);
         for (const [is, art, name] of ORDER) {
@@ -449,6 +449,40 @@
             }, { icon: x.art ?? PATHS.gear, value: x.box ? '' : x.value, box: x.box, yes, more: !x.box });
         })], way);
     };
+    // YouTube's own menu is only ever opened behind Tsugi's, to read from it and to press in it, and is never seen.
+    // It may come and go by itself, and takes a moment for both: what counts is what it says of itself.
+    const box = () => player?.querySelector('.ytp-settings-menu');
+    const open = () => {
+        const m = box(); if (!m) return false;
+        const said = player.querySelector('.ytp-settings-button')?.getAttribute('aria-expanded');
+        return said === 'true' || said !== 'false' && getComputedStyle(m).display !== 'none' && m.offsetHeight > 0;
+    };
+    let closing = 0, reading = false;
+    const closeTheirs = () => {
+        if (closing) return;
+        const mine = player; let n = 0, calm = 0, next = 0;
+        mine?.setAttribute('data-tsugi-menu', '');
+        closing = setInterval(() => {
+            const now = performance.now();
+            if (menu || reading || mine !== player) { clearInterval(closing); closing = 0; return; }
+            if (!open()) { if (++calm > 5) { clearInterval(closing); closing = 0; mine?.removeAttribute('data-tsugi-menu'); } return; }
+            calm = 0;
+            // One press, and time for it to go: a second one too soon would bring it back.
+            if (now < next || n > 8) return;
+            n++; next = now + 450; press('.ytp-settings-button');
+        }, 70);
+    };
+    const openTheirs = async ms => {
+        const end = performance.now() + ms;
+        let next = 0;
+        while (performance.now() < end) {
+            if (read(theirs()).length && open()) return true;
+            // (It may take more than a second to come. A press too many would put it away again.)
+            if (!open() && performance.now() > next) { next = performance.now() + 1700; press('.ytp-settings-button'); }
+            await new Promise(r => setTimeout(r, 30));
+        }
+        return read(theirs()).length > 0;
+    };
     // Into one of YouTube's own lists: qualities, speeds, languages.
     const deeper = async (item, name, fromRest = false) => {
         const was = theirs(), m = menu; m.busy = true;
@@ -457,11 +491,14 @@
         if (menu !== m) return;
         m.busy = false;
         if (!p) { menuShut(); return; }
+        listing(m, p, name, fromRest);
+    };
+    const listing = (m, p, name, fromRest) => {
         m.rows.clear(); m.deep = 2;
         const back = async () => {
             const b = theirs()?.querySelector('.ytp-panel-back-button,.ytp-panel-header button,.ytp-panel-title'); b?.click();
             await until(() => { const q = theirs(); return q && q !== p && read(q).length; }, 600);
-            if (menu === m) { if (fromRest) rest(-1); else if (!mainLeaf(-1)) menuShut(); }
+            if (menu === m) { if (fromRest) rest(-1); else mainLeaf(-1); }
         };
         m.up = back;
         leaf([rowOf(name, back, { icon: PATHS.back, head: true }), ...read(p).map(x => rowOf(x.name, async e => {
@@ -469,7 +506,7 @@
             const c = e.querySelector('svg'); if (c) c.style.visibility = '';
             const now = theirs();
             x.i.click();
-            if (!x.one) { const q = await until(() => { const q = theirs(); return q && q !== now && read(q).length ? q : null; }, 500); if (q && menu === m) return menuShut(true); }
+            if (!x.one) { const q = await until(() => { const q = theirs(); return q && q !== now && read(q).length ? q : null; }, 500); if (q && menu === m) return listing(m, q, x.name, fromRest); }
             setTimeout(() => { if (menu === m) menuShut(); }, 140);
         }, { icon: PATHS.check, value: x.value })).map((e, i) => { const x = read(p)[i]; if (x && !x.yes) e.querySelector('svg').style.visibility = 'hidden'; return e; })], 1);
     };
@@ -478,22 +515,20 @@
         const m = menu = { rows: new Map(), leaf: null, left: new Set(), deep: 0 };
         player.setAttribute('data-tsugi-menu', '');
         clearTimeout(hiding);
-        if (!open()) press('.ytp-settings-button');
-        await until(() => read(theirs()).length > 0, 500);
+        // What is Tsugi's own in it is there at once; YouTube's comes as soon as it can be read, and is never shown itself.
+        const ready = read(theirs()).length > 0 && open() || await Promise.race([openTheirs(4000), new Promise(r => setTimeout(r, 260, null))]);
         if (menu !== m) return;
-        // One that can't be read is shown as it is.
-        if (!mainLeaf(0)) { menu = null; player.removeAttribute('data-tsugi-menu'); stay(8000); return; }
+        mainLeaf(0);
+        if (!ready) until(() => menu !== m || open() && read(theirs()).length > 0, 4000).then(() => { if (menu === m && m.deep === 0 && read(theirs()).length) mainLeaf(0); });
         held(true);
         ui.box.classList.add('list');
     };
-    // With `theirs`, YouTube's own goes on where Tsugi's can't.
-    const menuShut = (own = false) => {
+    const menuShut = () => {
         if (!menu) return;
         menu = null;
         held(false);
         ui.box.classList.remove('list');
-        if (own) player.removeAttribute('data-tsugi-menu');
-        else { if (open()) press('.ytp-settings-button'); setTimeout(() => { if (!menu) player?.removeAttribute('data-tsugi-menu'); }, 300); }
+        closeTheirs();
         setTimeout(() => { if (!menu) ui?.menu.replaceChildren(); }, 260);
         state(); stay();
     };
@@ -519,15 +554,12 @@
         if (dimmed || glows() || menu || shown || !on() || !video || video.readyState < 3 || video.paused || open() || !document.querySelector('#cinematics canvas,#cinematics-container canvas')) return;
         dimmed = true;
         player.setAttribute('data-tsugi-menu', '');
-        press('.ytp-settings-button');
-        const x = await until(() => read(theirs()).find(x => GLOW.test(x.name)), 500);
-        if (x?.yes) x.i.click();
-        if (menu) return;
-        if (open()) press('.ytp-settings-button');
-        setTimeout(() => { if (!menu) player?.removeAttribute('data-tsugi-menu'); }, 300);
+        reading = true;
+        try {
+            if (await openTheirs(1500) && !menu) { const x = read(theirs()).find(x => GLOW.test(x.name)); if (x?.yes) x.i.click(); }
+        } finally { reading = false; }
+        if (!menu) closeTheirs();
     };
-
-    const open = () => { const m = player?.querySelector('.ytp-settings-menu,.ytp-popup'); return !!m && getComputedStyle(m).display !== 'none' && m.offsetHeight > 0; };
 
     const settle = () => {
         const p = on() ? document.querySelector('#movie_player') : null, v = p?.querySelector('video');
@@ -551,6 +583,8 @@
             for (const e of ['timeupdate', 'progress']) v.addEventListener(e, () => { if (shown || dock || e === 'timeupdate') tick(); });
         }
         if (!player.hasAttribute(HERE)) player.setAttribute(HERE, shown ? 'on' : 'bare');
+        // Left open by whatever it was: it isn't seen, but it would take fingers and keys.
+        if (!menu && !reading && !closing && open()) closeTheirs();
     };
 
     // ---- Fingers on the film ----
@@ -577,7 +611,7 @@
     // all: where the finger rests a little, slips a little, taps twice in a row, or something on the
     // page changes meanwhile. So the finger itself counts, and what it began on.
     const aim = (x, y) => {
-        if (dock || scrub || menu || locked || !ui?.host.isConnected || !(shown || performance.now() - faded < 320) || open()) return null;
+        if (dock || scrub || menu || locked || !ui?.host.isConnected || !(shown || performance.now() - faded < 320)) return null;
         let best = null, near = 1e9;
         const k = ui.host.getBoundingClientRect().width / (ui.host.offsetWidth || 1) || 1;
         for (const b of acts.keys()) {
@@ -720,7 +754,6 @@
     const touched = x => {
         if (menu) return menuShut();
         if (locked) return lockShown();
-        if (open()) { press('.ytp-settings-button'); return; }
         if (dock) return grow();
         const r = player.getBoundingClientRect(), part = (x - r.left) / r.width, side = part < 0.36 ? -1 : part > 0.64 ? 1 : 0, now = performance.now();
         // The second of two taps on one side leaps, as does each one after it.
@@ -1545,6 +1578,16 @@
     };
     // Where the comments were before they had to be taken out of their place.
     const home = () => { if (split?.home) { split.home.replaceWith(split.talk); split.home = null; } };
+    // WebKit sends no click when the page changes under the finger, and YouTube's always does. The finger
+    // leaving the key is enough, and what may still come after it isn't another press.
+    const quick = (key, f) => {
+        let at = null, done = -1e9;
+        key.addEventListener('touchstart', e => { const p = e.touches[0]; at = real(e) && e.touches.length === 1 ? { x: p.clientX, y: p.clientY } : null; }, { passive: true });
+        key.addEventListener('touchmove', e => { const p = e.touches[0]; if (at && Math.hypot(p.clientX - at.x, p.clientY - at.y) > 10) at = null; }, { passive: true });
+        key.addEventListener('touchcancel', () => { at = null; });
+        key.addEventListener('touchend', e => { if (!at) return; at = null; done = performance.now(); if (e.cancelable) e.preventDefault(); e.stopPropagation(); f(); }, { passive: false });
+        key.addEventListener('click', e => { if (!real(e)) return; e.preventDefault(); e.stopPropagation(); if (performance.now() - done > 700) f(); });
+    };
     const divide = () => {
         const flexy = document.querySelector('ytd-watch-flexy'), title = flexy?.querySelector('ytd-watch-metadata'), film = flexy?.querySelector('#movie_player');
         if (!on() || !film || !title || !title.offsetHeight || document.fullscreenElement) return unsplit();
@@ -1559,15 +1602,14 @@
         if (!split) {
             const make = cls => { const host = el('div'), root = host.attachShadow({ mode: 'closed' }), look = new CSSStyleSheet(); look.replaceSync(TALK); root.adoptedStyleSheets = [look]; host.className = cls; return [host, root]; };
             const [door, dr] = make('tsugi-door'), [head, hr] = make('tsugi-head'), [meta, mr] = make('tsugi-meta');
-            const tapped = f => e => { if (e.isTrusted || e.bench) { e.preventDefault(); e.stopPropagation(); f(e); } };
             const b = el('button', 'door', el('b', '', 'コメント'), el('span', 'n'), el('div', 'one', el('img'), el('p')));
-            b.setAttribute('aria-label', 'コメントを開く'); b.addEventListener('click', tapped(() => talkTo('talk')));
-            const x = el('button', '', icon(PATHS.close)); x.setAttribute('aria-label', '閉じる'); x.addEventListener('click', tapped(() => away()));
+            b.setAttribute('aria-label', 'コメントを開く'); quick(b, () => talkTo('talk'));
+            const x = el('button', '', icon(PATHS.close)); x.setAttribute('aria-label', '閉じる'); quick(x, () => away());
             const sort = el('div', 'sort'), h = el('div', 'head', el('div', 'top', el('span', '', el('b', '', 'コメント'), el('span', 'n')), x), sort);
             const again = el('button', '', 'もう一度読み込む'), say = el('div', 'say', el('i'), el('span'), again), copy = el('div', 'copy');
-            again.addEventListener('click', tapped(() => { split.since = performance.now(); if (split.tries++) location.assign(`/watch?v=${vid()}&t=${Math.floor(video?.currentTime || 0)}s`); else { kick(); lie(); } }));
+            quick(again, () => { split.since = performance.now(); if (split.tries++) location.assign(`/watch?v=${vid()}&t=${Math.floor(video?.currentTime || 0)}s`); else { kick(); lie(); } });
             const m = el('button', 'meta', el('span'), el('b', '', '…その他'));
-            m.setAttribute('aria-label', '概要を開く'); m.addEventListener('click', tapped(() => talkTo('about')));
+            m.setAttribute('aria-label', '概要を開く'); quick(m, () => talkTo('about'));
             dr.append(b); hr.append(h, copy, say); mr.append(m);
             split = { door, head, meta, m, b, h, sort, say, copy, open: '', id: '', tries: 0, since: 0 };
             document.documentElement.append(head);
@@ -1635,7 +1677,9 @@
     };
     // Over the list, or, with one column, over everything below the film.
     const lie = () => {
-        const { head, h, open, right, below, about, talk, say, copy } = split, r = (right ?? below).getBoundingClientRect();
+        const { head, h, open, right, below, about, talk, say, copy } = split, q = (right ?? below).getBoundingClientRect();
+        // The list goes on up behind the browser's bar. What lies over it begins where the bar ends.
+        const r = { left: q.left, top: Math.max(0, q.top), width: q.width };
         head.style.display = open ? 'block' : 'none';
         const mark = (e, v) => { if (e && e.getAttribute('data-tsugi-talk') !== v) { if (v) e.setAttribute('data-tsugi-talk', v); else if (e.hasAttribute('data-tsugi-talk')) { e.removeAttribute('data-tsugi-talk'); for (const s of ['left', 'top', 'width', 'height']) e.style[s] = ''; } } };
         mark(talk, open === 'talk' ? 'open' : 'shut'); mark(about, open === 'about' ? 'open' : null);
@@ -1726,7 +1770,7 @@
         const sign = names.join() + now;
         if (sort.tsugiSign === sign) return;
         sort.tsugiSign = sign;
-        sort.replaceChildren(...all.map((a, i) => { const b = el('button', i === now ? 'now' : '', names[i]); b.addEventListener('click', e => { if (!real(e)) return; e.preventDefault(); e.stopPropagation(); for (const o of sort.children) o.className = o === b ? 'now' : ''; talk.scrollTop = 0; a.click(); }); return b; }));
+        sort.replaceChildren(...all.map((a, i) => { const b = el('button', i === now ? 'now' : '', names[i]); quick(b, () => { for (const o of sort.children) o.className = o === b ? 'now' : ''; talk.scrollTop = 0; a.click(); }); return b; }));
         talk?.toggleAttribute('data-tsugi-sorted', all.length > 1);
     };
     // YouTube fetches the comments when their place comes into sight. That is told to it anew.
@@ -1829,12 +1873,18 @@
     };
     globalThis.tsugiTalk = open => talkTo(open);
     globalThis.tsugiPaned = (on, w = 0) => { wide = w; if (document.documentElement.getAttribute('data-tsugi-film') === 'short') { fit(); pin(); } if (on === paned) return columns(); paned = on; columns(); divide(); };
-    // The title opens the description, as in the app.
-    addEventListener('click', e => {
-        if (!real(e) || !split) return;
-        const h1 = split.title.querySelector('#title,h1');
-        if (h1 && e.composedPath().includes(h1) && !e.composedPath().some(x => x instanceof HTMLAnchorElement)) { e.preventDefault(); talkTo('about'); }
-    }, true);
+    // The title opens the description, as in the app, and as soon as the finger leaves it.
+    const onTitle = e => {
+        if (!real(e) || !split) return false;
+        const h1 = split.title.querySelector('#title,h1'), path = e.composedPath();
+        return !!h1 && path.includes(h1) && !path.some(x => x instanceof HTMLAnchorElement);
+    };
+    let headed = null, headedAt = -1e9;
+    addEventListener('touchstart', e => { headed = e.touches.length === 1 && onTitle(e) ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { capture: true, passive: true });
+    addEventListener('touchmove', e => { if (headed && Math.hypot(e.touches[0].clientX - headed.x, e.touches[0].clientY - headed.y) > 10) headed = null; }, { capture: true, passive: true });
+    addEventListener('touchcancel', () => { headed = null; }, true);
+    addEventListener('touchend', e => { if (!headed) return; headed = null; headedAt = performance.now(); if (e.cancelable) e.preventDefault(); talkTo('about'); }, { capture: true, passive: false });
+    addEventListener('click', e => { if (!onTitle(e)) return; e.preventDefault(); if (performance.now() - headedAt > 700) talkTo('about'); }, true);
 
     // ---- The list anew, without the page ----
 
@@ -1924,10 +1974,10 @@
         ['登録チャンネル', '/feed/subscriptions', 'M18.5 7h-13V5.3h13zM16.5 2.5h-9v1.7h9zM21.5 9.2v11.3h-19V9.2zM15.6 14.9 10 11.8V18z'],
         ['マイページ', '/feed/you', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 3.6a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4zm0 13a7.4 7.4 0 0 1-5.7-2.7c.9-1.7 3.1-2.5 5.7-2.5s4.8.8 5.7 2.5A7.4 7.4 0 0 1 12 19.6z'],
     ];
-    let foot = null, footY = 0;
+    // It stays while one reads on.
+    let foot = null;
     const footHigh = () => foot && foot.on ? 56 : 0;
     const footAt = () => { const p = location.pathname; return p === '/' ? 0 : /^\/shorts/.test(p) ? 1 : p === '/feed/subscriptions' ? 2 : /^\/(feed\/(you|library|history|playlists)|playlist)/.test(p) ? 3 : -1; };
-    const footShow = yes => { if (!foot || foot.shown === yes) return; foot.shown = yes; foot.bar.classList.toggle('off', !yes); };
     const footing = () => {
         const root = document.documentElement, at = footAt();
         // Not where a film has the page to itself, and not over a window of YouTube's.
@@ -1936,8 +1986,7 @@
         if (!foot) {
             const host = el('div'), tree = host.attachShadow({ mode: 'closed' }), look = new CSSStyleSheet(), bar = el('nav');
             look.replaceSync(`:host{all:initial;position:fixed;left:0;right:0;bottom:0;z-index:2015;pointer-events:none}
-                nav{position:relative;display:flex;height:52px;pointer-events:auto;color:var(--fg);transition:transform .24s cubic-bezier(.2,.8,.3,1);font:500 10px/1.1 -apple-system,system-ui,sans-serif}
-                nav.off{transform:translateY(calc(100% + 40px))}
+                nav{position:relative;display:flex;height:52px;pointer-events:auto;color:var(--fg);font:500 10px/1.1 -apple-system,system-ui,sans-serif}
                 nav::before{content:"";position:absolute;inset:0 0 -40px;background:var(--bg);opacity:.96}
                 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){nav::before{opacity:1;background:color-mix(in srgb,var(--bg) 58%,#0000);-webkit-backdrop-filter:blur(26px) saturate(1.8);backdrop-filter:blur(26px) saturate(1.8)}}
                 button{all:unset;position:relative;flex:1 1 0;min-width:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;-webkit-tap-highlight-color:#0000;opacity:.78;white-space:nowrap}
@@ -1953,10 +2002,10 @@
             });
             bar.append(...keys); tree.append(bar);
             host.className = 'tsugi-foot';
-            foot = { host, bar, keys, on: false, shown: true };
+            foot = { host, bar, keys, on: false };
         }
         if (!foot.host.isConnected) root.append(foot.host);
-        if (!foot.on) { foot.on = true; foot.host.style.display = ''; footY = scrollY; footShow(true); setTimeout(() => keep(200)); }
+        if (!foot.on) { foot.on = true; foot.host.style.display = ''; setTimeout(() => keep(200)); }
         tint(foot.host);
         const v = at === 3 ? 'you' : 'on';
         if (root.getAttribute('data-tsugi-foot') !== v) root.setAttribute('data-tsugi-foot', v);
@@ -1970,14 +2019,6 @@
         const a = [...document.querySelectorAll('ytd-mini-guide-entry-renderer a[href],ytd-guide-entry-renderer a[href]')].find(same);
         if (a) a.click(); else location.assign(way);
     };
-    addEventListener('scroll', e => {
-        if (!foot?.on || e.target !== document) return;
-        const y = scrollY;
-        if (y < 40) { footY = y; return footShow(true); }
-        if (foot.shown ? y < footY : y > footY) footY = y;
-        if (foot.shown && y - footY > 24) { footShow(false); footY = y; } else if (!foot.shown && footY - y > 16) { footShow(true); footY = y; }
-    }, { capture: true, passive: true });
-
     let due = 0;
     let moved = -1e9, spent = 0;
     const all = () => { const t = performance.now(); columns(); footing(); settle(); bare(); row(); maker(); divide(); shorts(); small(); keep(0); areas(); spent = performance.now() - t; };
