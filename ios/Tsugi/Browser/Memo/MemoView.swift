@@ -10,7 +10,7 @@ struct MemoView: View {
     @FocusState private var writing: UUID?
     @State private var wiping = false
     @State private var large: Memo.Piece?
-    /// The picture that was held, with its keys on it.
+    /// The picture that was held, with its keys below.
     @State private var held: UUID?
 
     var body: some View {
@@ -23,7 +23,7 @@ struct MemoView: View {
                         VStack(alignment: .leading, spacing: 10) {
                             ForEach(memo.pieces) { p in if p.picture { picture(p) } else { words(p) } }
                             // All of the empty room below is the last line, too.
-                            Color.clear.frame(height: 90).contentShape(.rect).onTapGesture { writing = memo.pieces.last { !$0.picture }?.id }.id("end")
+                            Color.clear.frame(height: 90).contentShape(.rect).onTapGesture { if held != nil { return hold(nil) }; writing = memo.pieces.last { !$0.picture }?.id }.id("end")
                         }
                         .padding(.horizontal, 16).padding(.top, 6)
                     }
@@ -31,6 +31,7 @@ struct MemoView: View {
                     .onChange(of: memo.pieces.count) { old, new in if new > old { withAnimation(.spring(duration: 0.35)) { way.scrollTo("end", anchor: .bottom) } } }
                 }
             }
+            .overlay(alignment: .bottom) { keys }
             .clipShape(Cut(corner: 22))
             .panel()
         }
@@ -73,37 +74,39 @@ struct MemoView: View {
             .accessibilityIdentifier("memowords")
     }
 
-    /// Held, it shows its keys on itself, with "消す" as the largest.
+    /// Held, its keys come up, with "消す" as the largest.
     @ViewBuilder private func picture(_ p: Memo.Piece) -> some View {
         if let i = memo.image(p) {
             let on = held == p.id
-            Image(uiImage: i).resizable().scaledToFit().frame(minHeight: on ? 128 : nil)
-                .overlay { if on { Color.black.opacity(0.62) } }
+            Image(uiImage: i).resizable().scaledToFit()
+                .overlay { if on { Color.black.opacity(0.45) } }
                 .clipShape(.rect(cornerRadius: 10, style: .continuous))
                 .overlay { RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Theme.edge.opacity(0.5), lineWidth: 1) }
                 .contentShape(.rect)
                 .onTapGesture { if on { hold(nil) } else if held != nil { hold(nil) } else { large = p } }
                 .onLongPressGesture(minimumDuration: 0.4) { Buzz.hit(.medium); hold(p.id) }
                 .accessibilityElement().accessibilityLabel("貼った画像").accessibilityIdentifier("memopicture")
-                .overlay {
-                    if on {
-                        VStack(spacing: 12) {
-                            Button { hold(nil); memo.remove(p) } label: {
-                                Label("消す", systemImage: "trash").font(.body.weight(.bold)).foregroundStyle(.white).padding(.horizontal, 30).frame(height: 50).background(Color(red: 0.86, green: 0.2, blue: 0.2), in: .capsule).contentShape(.capsule)
-                            }
-                            .accessibilityIdentifier("memodrop")
-                            HStack(spacing: 10) {
-                                Button { hold(nil); save(i) } label: { small("square.and.arrow.down") }.accessibilityLabel("写真に保存")
-                                Button { hold(nil); UIPasteboard.general.image = i } label: { small("doc.on.doc") }.accessibilityLabel("コピー")
-                                ShareLink(item: Image(uiImage: i), preview: SharePreview("メモの画像", image: Image(uiImage: i))) { small("square.and.arrow.up") }.accessibilityLabel("共有")
-                            }
-                        }
-                        .buttonStyle(.plain).transition(.scale(scale: 0.85).combined(with: .opacity))
-                    }
-                }
         }
     }
-    private func small(_ name: String) -> some View { Image(systemName: name).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white).frame(width: 44, height: 44).background(.white.opacity(0.2), in: .circle).contentShape(.circle) }
+    /// What can be done with the picture that is held. They stand at the lower end of the window, because
+    /// most of a tall picture may be out of sight.
+    @ViewBuilder private var keys: some View {
+        if let p = memo.pieces.first(where: { $0.id == held }), let i = memo.image(p) {
+            HStack(spacing: 8) {
+                Button { hold(nil); memo.remove(p) } label: {
+                    Label("消す", systemImage: "trash").font(.body.weight(.bold)).foregroundStyle(.white).frame(maxWidth: .infinity).frame(height: 48).background(Color(red: 0.86, green: 0.2, blue: 0.2), in: .capsule).contentShape(.capsule)
+                }
+                .accessibilityIdentifier("memodrop")
+                Button { hold(nil); save(i) } label: { small("square.and.arrow.down") }.accessibilityLabel("写真に保存")
+                Button { hold(nil); UIPasteboard.general.image = i } label: { small("doc.on.doc") }.accessibilityLabel("コピー")
+                ShareLink(item: Image(uiImage: i), preview: SharePreview("メモの画像", image: Image(uiImage: i))) { small("square.and.arrow.up") }.accessibilityLabel("共有")
+            }
+            .buttonStyle(.plain).padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 26)
+            .background { LinearGradient(colors: [.black.opacity(0), .black.opacity(0.7)], startPoint: .top, endPoint: .bottom).allowsHitTesting(false) }
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+    private func small(_ name: String) -> some View { Image(systemName: name).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white).frame(width: 44, height: 44).background(.black.opacity(0.55), in: .circle).contentShape(.circle) }
     private func hold(_ id: UUID?) { withAnimation(.spring(duration: 0.28, bounce: 0.25)) { held = id } }
 
     private func save(_ i: UIImage) {

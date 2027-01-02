@@ -601,10 +601,11 @@ extension Demo {
                 await wait(0.3)
             }
         case "short":
-            // Shorts of our own where YouTube's are, each four seconds long.
+            UserDefaults.standard.removeObject(forKey: Wish.onward)
+            // Shorts of our own where YouTube's are, each sixteen seconds long.
             guard let (page, _) = try? await URLSession.shared.data(from: URL(string: own + "/reels-page")!) else { return }
             open("about:blank"); await wait(1)
-            browser.tab?.web?.loadSimulatedRequest(URLRequest(url: URL(string: "https://\(Phone.on ? "m" : "www").youtube.com/shorts/s3")!), responseHTML: String(decoding: page, as: UTF8.self).replacingOccurrences(of: "'http://cdn.video-ima.com/v.mp4?'", with: "'\(own)/brief.mp4?'"))
+            browser.tab?.web?.loadSimulatedRequest(URLRequest(url: URL(string: "https://\(Phone.on ? "m" : "www").youtube.com/shorts/s3")!), responseHTML: String(decoding: page, as: UTF8.self).replacingOccurrences(of: "'http://cdn.video-ima.com/v.mp4?'", with: "'\(own)/brief16.mp4?'"))
             await wait(3)
             for k in 0..<900 {
                 let t = browser.tab, w = t?.web as? PageView, p = t?.reel ?? t?.playing

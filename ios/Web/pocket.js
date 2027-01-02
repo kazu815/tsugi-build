@@ -35,6 +35,11 @@
         [data-tsugi-tags] .chip-bar-contents>:first-child{margin-left:0!important}
         [data-tsugi-tagrow]{height:0!important;min-height:0!important;padding:0!important;margin:0!important;border:0!important;overflow:visible!important;background:none!important;box-shadow:none!important;z-index:5!important}
         ytm-shorts-lockup-view-model{position:relative!important;display:block!important}
+        @media (prefers-reduced-motion:no-preference){
+        @keyframes tsugi-rise{from{transform:translateY(60%)}}
+        @media (max-width:549px) and (orientation:portrait){ytm-engagement-panel{animation:tsugi-rise .26s cubic-bezier(.2,.8,.25,1)}}
+        .pivot-bar-item-tab>*{transition:transform .22s cubic-bezier(.3,1.6,.5,1)}.pivot-bar-item-tab:active>*{transform:scale(.88);transition-duration:.07s}
+        :is(ytm-video-with-context-renderer,ytm-compact-video-renderer,ytm-rich-item-renderer,ytm-shorts-lockup-view-model,ytm-media-item){transition:opacity .2s}:is(ytm-video-with-context-renderer,ytm-compact-video-renderer,ytm-rich-item-renderer,ytm-shorts-lockup-view-model,ytm-media-item):active{opacity:.7;transition:opacity .06s .05s}}
         ytm-shorts-lockup-view-model [data-tsugi-told]{position:absolute!important;left:0!important;right:0!important;bottom:0!important;padding:38px 30px 9px 10px!important;margin:0!important;box-sizing:border-box!important;background:linear-gradient(#0000,#000c)!important;border-radius:0 0 12px 12px!important;pointer-events:none!important}
         ytm-shorts-lockup-view-model [data-tsugi-told] *{color:#fff!important}
         ytm-shorts-lockup-view-model [data-tsugi-told] :is(a,button){pointer-events:auto!important}`);
@@ -138,7 +143,8 @@
         corner = [true, true];
         b.style.setProperty('--tsugi-w', `${r.width}px`); b.style.setProperty('--tsugi-h', `${r.height}px`);
         show(b, v, fold); mark(b, v); settle(); key(); keep(0);
-        if (steps > 0) history.go(-steps); else (document.querySelector('ytm-home-logo button,ytm-home-logo a') ?? document.querySelector(`${BAR} .pivot-w2w`))?.click();
+        const home = () => (document.querySelector('ytm-home-logo button,ytm-home-logo a') ?? document.querySelector(`${BAR} .pivot-w2w`))?.click();
+        if (steps > 0) history.go(-steps); else home();
         const mine = fold;
         mine.watch = setInterval(() => {
             if (fold !== mine) return;
@@ -154,7 +160,14 @@
             if (!young && (now.readyState < 1 || !now.currentSrc && !now.srcObject || !mine.left)) return undo();
             keep(mine.moving ? 0 : 200);
         }, 120);
-        for (let i = 0; i < 60; i++) { await sleep(40); if (fold !== mine) return null; if (mine.left && i > 4) break; }
+        for (let i = 0; i < 60; i++) {
+            await sleep(40);
+            if (fold !== mine) { globalThis.tsugiWhy += ' undone ' + i; return null; }
+            if (mine.left && i > 4) break;
+            // The way back led nowhere: then to the first page.
+            if (!mine.left && i === 20 && mine.steps > 0) { globalThis.tsugiWhy += ' no way back ' + history.length; mine.steps = 0; home(); }
+        }
+        globalThis.tsugiWhy += ' ' + (mine.left ? 'left' : 'stays') + ' ' + location.pathname;
         if (!mine.left) { undo(); return null; }
         await sleep(160); keep(0); areas();
         const q = mine.b.getBoundingClientRect();
@@ -218,6 +231,8 @@
             const r = f.b.getBoundingClientRect(), x = r.left + r.width / 2 + g.v[0] * 160, y = r.top + r.height / 2 + g.v[1] * 160;
             // Thrown out below: it is put away, as in the app.
             if (g.v[1] > .9 && corner[1] && r.bottom > innerHeight - foot()) { undo(true); return; }
+            // And out at the side it was at.
+            if (Math.abs(g.v[0]) > 1.1 && (g.v[0] > 0 ? r.right > innerWidth + 24 : r.left < -24)) { undo(true); return; }
             corner = [x > innerWidth / 2, y > innerHeight / 2];
             keep(280); setTimeout(areas, 320);
         }
@@ -227,7 +242,14 @@
     // ---- Fingers on the film on its page ----
     // Down is the app's: it takes the film along. Up, or YouTube's own button for it, and the film fills
     // the telephone held sideways. YouTube has a way of its own for a finger going up; only one may answer.
-    let pull = null;
+    let pull = null, leant = null;
+    const lean = p => {
+        const t = p ? box() : leant;
+        if (!t || !p && !leant) return;
+        leant = p ? t : null;
+        t.style.setProperty('transition', p ? 'none' : 'transform .22s cubic-bezier(.2,.8,.25,1)', 'important');
+        if (p) t.style.setProperty('transform', `scale(${(1 + p * .07).toFixed(4)})`, 'important'); else { t.style.removeProperty('transform'); setTimeout(() => { if (!leant) t.style.removeProperty('transition'); }, 240); }
+    };
     const wide = () => { const v = film(); return !!v && v.videoWidth > v.videoHeight * 1.05; };
     addEventListener('touchstart', e => {
         const b = box(), p = e.touches[0];
@@ -242,9 +264,15 @@
         pull.way ??= Math.hypot(dx, dy) < 9 ? null : Math.abs(dy) > Math.abs(dx) * 1.2 ? 'upright' : 'other';
         pull.dy = dy;
         if (pull.way !== 'upright' || whole()) return;
-        e.stopImmediatePropagation(); if (e.cancelable) e.preventDefault();
+        e.stopImmediatePropagation();
+        // What the page refuses, the app doesn't get either: so a finger going down is only kept from YouTube.
+        if (dy > 0) return;
+        if (e.cancelable) e.preventDefault();
+        // It grows a little with the finger, as a sign of where that leads.
+        if (wide()) lean(Math.min(1, Math.max(0, -dy / 160)));
     }, { capture: true, passive: false });
-    addEventListener('touchend', () => { const p = pull; pull = null; if (p?.way === 'upright' && p.dy < -46 && !whole() && wide()) say({ t: 'turn' }); }, { capture: true, passive: true });
+    addEventListener('touchcancel', () => { pull = null; lean(0); }, { capture: true, passive: true });
+    addEventListener('touchend', () => { const p = pull; pull = null; lean(0); if (p?.way === 'upright' && p.dy < -46 && !whole() && wide()) say({ t: 'turn' }); }, { capture: true, passive: true });
     let through = false;
     addEventListener('click', e => {
         if (through || fold || !on() || whole() || !wide() || !(real(e) || e.made) || !e.composedPath().includes(box())) return;
@@ -275,6 +303,57 @@
     let held = false;
     addEventListener('touchstart', e => { if (real(e) && e.composedPath().some(x => x instanceof Element && x.matches('input[type="range"],[role="slider"],[class*="rogress-bar"],[class*="rogressBar"],[class*="crubber"]'))) { held = true; say({ t: 'press', on: true }); } }, { capture: true, passive: true });
     for (const n of ['touchend', 'touchcancel']) addEventListener(n, () => { if (held) { held = false; say({ t: 'press', on: false }); } }, { capture: true, passive: true });
+
+    // ---- Comments and the description ----
+    // They lie on a plate of their own below the film. Pulled down by its head, or by its list where that
+    // is at its beginning, it goes along with the finger and is put away by YouTube's own key for it.
+    const shutter = p => { const all = [...p.querySelectorAll('[class*="section-list-header"] button')].filter(b => b.offsetWidth); return all.find(b => /閉じる|close/i.test(b.getAttribute('aria-label') ?? '')) ?? null; };
+    const plate = p => {
+        if (p.tsugiPlate) return;
+        p.tsugiPlate = true;
+        let g = null;
+        const drop = () => { for (const n of ['transform', 'transition', 'animation']) p.style.removeProperty(n); };
+        p.addEventListener('touchstart', e => {
+            const t = e.touches[0], path = e.composedPath();
+            g = null;
+            if (!real(e) || e.touches.length !== 1 || innerWidth > 549 || p.querySelector('.draggable') || p.matches('.draggable,.draggable *') || !shutter(p)) return;
+            const head = path.some(x => x instanceof Element && p.contains(x) && /section-list-header/.test(typeof x.className === 'string' ? x.className : ''));
+            if (!head && path.slice(0, path.indexOf(p) + 1).some(x => x instanceof Element && (x.scrollTop > 1 || x.matches('input,textarea,[contenteditable="true"]')))) return;
+            g = { x: t.clientX, y: t.clientY, on: false, dy: 0, v: 0, at: performance.now() };
+        }, { passive: true });
+        p.addEventListener('touchmove', e => {
+            const t = e.touches[0]; if (!g || !t) return;
+            const dx = t.clientX - g.x, dy = t.clientY - g.y, now = performance.now();
+            if (!g.on) {
+                if (Math.hypot(dx, dy) < 7) return;
+                if (dy < Math.abs(dx) * 1.2) { g = null; return; }
+                g.on = true; g.y = t.clientY; g.last = t.clientY; g.at = now;
+                p.style.setProperty('animation', 'none', 'important'); p.style.setProperty('transition', 'none', 'important');
+            }
+            if (e.cancelable) e.preventDefault();
+            const old = now - g.at > 70 ? 0 : .6; g.v = old * g.v + (1 - old) * (t.clientY - g.last) / Math.max(1, now - g.at); g.last = t.clientY; g.at = now;
+            g.dy = Math.max(0, t.clientY - g.y);
+            p.style.setProperty('transform', `translateY(${g.dy}px)`, 'important');
+        }, { passive: false });
+        for (const n of ['touchend', 'touchcancel']) p.addEventListener(n, e => {
+            const s = g; g = null;
+            if (!s?.on) return;
+            if (e.cancelable) e.preventDefault();
+            if (performance.now() - s.at > 90) s.v = 0;
+            const high = p.offsetHeight, out = n === 'touchend' && (s.v > .5 || s.dy > high * .32 && s.v > -.2), ms = out ? Math.max(110, Math.min(220, (high - s.dy) / Math.max(1.6, s.v))) : 220;
+            p.style.setProperty('transition', `transform ${ms}ms cubic-bezier(.2,.8,.25,1)`, 'important');
+            p.style.setProperty('transform', out ? 'translateY(100%)' : 'none', 'important');
+            setTimeout(() => { if (out) shutter(p)?.click(); setTimeout(drop, out ? 380 : 20); }, ms + 10);
+        }, { passive: false });
+    };
+    // From one of the pages in the lower row to another: the new one comes up softly.
+    let stood = '';
+    const PLACES = /^\/($|feed\/(subscriptions|library|you|explore|trending)$|shorts$)/;
+    const arrive = () => {
+        const now = location.pathname, was = stood; stood = now;
+        if (now === was || !PLACES.test(now) || !PLACES.test(was) || fold || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+        document.querySelector('.page-container')?.animate([{ opacity: .25 }, { opacity: 1 }], { duration: 170, easing: 'ease-out' });
+    };
 
     // ---- From the tap to the film ----
     // YouTube's page shows nothing of a tap until the film's page has come over the net, and begins
@@ -363,7 +442,7 @@
         }
     };
 
-    const all = () => { count(); settle(); key(); resume(); areas(); if (!on()) cards(); subjects(); };
+    const all = () => { count(); settle(); key(); resume(); areas(); if (!on()) cards(); subjects(); arrive(); for (const p of document.querySelectorAll('ytm-engagement-panel')) plate(p); };
     let due = 0, moved = -1e9;
     addEventListener('scroll', () => { moved = performance.now(); }, { capture: true, passive: true });
     new MutationObserver(() => { due ||= setInterval(() => { if (performance.now() - moved < 160 && !on()) return; clearInterval(due); due = 0; all(); }, 180); }).observe(document, { subtree: true, childList: true });

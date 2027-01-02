@@ -290,7 +290,7 @@ window.state=()=>JSON.stringify({...n,date:Date.now()-n.date0,perf:performance.n
         elif path == "/film": body = page("<title>山の映像</title><video id=v src='/v.mp4' loop playsinline autoplay muted style='width:100%;border-radius:10px'></video><h1>山の朝</h1>" + TEXT, "<style>body{background:#101319;color:#eee}</style>").encode()
         elif path.startswith("/bench/"): body, kind = Proxy.bench.get(path[7:], "").encode(), "text/plain; charset=utf-8"
         elif path == "/log": body, kind = json.dumps(Proxy.log).encode(), "application/json"
-        elif path == "/brief.mp4": return self.media(open(os.path.join(HERE, "brief.mp4"), "rb").read())
+        elif path in ("/brief.mp4", "/brief16.mp4"): return self.media(open(os.path.join(HERE, path[1:]), "rb").read())
         elif path.endswith(".mp4"): return self.media(video())
         elif path.endswith("pic.png"): body, kind = PIC_PNG, "image/png"
         elif path.endswith(".png"): body, kind = AD_PNG, "image/png"
