@@ -21,8 +21,8 @@ extension EnvironmentValues {
     @Entry var foot = 0.0
 }
 
-/// Back, forward, where you are, the tabs and the menu. It becomes a small mark while the page is
-/// read downwards and is back with the first move up.
+/// Back, forward, where you are, the tabs and the menu. It stays while the page is read. Two fingers on it
+/// that move apart put it away (Tear.swift), and a sweep in from a lower border brings it back.
 struct PhoneBar: View {
     @Environment(Browser.self) private var browser
     @Binding var panel: BrowserView.Panel?
@@ -34,21 +34,19 @@ struct PhoneBar: View {
     @AppStorage(Wish.roof) private var dynamic = true
 
     var body: some View {
-        let slim = browser.slim && !typing && panel == nil && browser.tab?.empty == false
         VStack(spacing: 0) {
             if typing {
                 Color.black.opacity(Theme.skin == .lumen ? 0.2 : 0.5).ignoresSafeArea().onTapGesture { typing = false; browser.typing = false }
                     .overlay(alignment: .bottom) { Suggestions(text: text) { typing = false }.padding(.bottom, 8).padding(.top, 60) }
                     .transition(.opacity)
             } else { Spacer(minLength: 0).allowsHitTesting(false) }
-            if !slim, !typing, !browser.lying { PhoneTabs().frame(height: Phone.tabs).padding(.horizontal, 8).background(alignment: .bottom) { veil(false).padding(.bottom, -Phone.row) }.environment(\.colorScheme, tint).transition(.opacity.combined(with: .offset(y: 20))) }
-            Group { if slim { mark } else if Theme.skin == .liquid { GlassEffectContainer(spacing: 4) { row } } else { row } }
-                .background(alignment: .bottom) { if typing || browser.lying { veil(slim) } }
+            if !typing, !browser.lying { PhoneTabs().frame(height: Phone.tabs).padding(.horizontal, 8).background(alignment: .bottom) { veil.padding(.bottom, -Phone.row) }.environment(\.colorScheme, tint).transition(.opacity.combined(with: .offset(y: 20))) }
+            Group { if Theme.skin == .liquid { GlassEffectContainer(spacing: 4) { row } } else { row } }
+                .background(alignment: .bottom) { if typing || browser.lying { veil } }
                 .environment(\.colorScheme, tint)
         }
         // Over the keyboard while an address is typed.
         .padding(.bottom, typing ? max(0, board - low) : 0)
-        .animation(.spring(duration: 0.32, bounce: 0.12), value: slim)
         .animation(.easeOut(duration: 0.24), value: typing)
         .animation(.easeOut(duration: 0.24), value: board)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in
@@ -61,33 +59,16 @@ struct PhoneBar: View {
     private var tint: ColorScheme { !typing && dynamic ? browser.tab?.roof.map { $0.bright ? .light : .dark } ?? Look.shared.scheme : Look.shared.scheme }
 
     /// What passes below shows through, as behind the bar on the iPad.
-    @ViewBuilder private func veil(_ slim: Bool) -> some View {
-        if !slim {
-            let roof = browser.tab?.roof, base = dynamic && !typing && browser.tab?.empty == false ? roof?.color : nil
-            ZStack {
-                Rectangle().fill(.ultraThinMaterial)
-                Color(base ?? UIColor(Theme.stone)).opacity(0.4)
-                if browser.secret { Color(hex: 0x3A1E66).opacity(0.35) }
-            }
-            .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom) }
-            .padding(.top, -10).padding(.bottom, -low).padding(.horizontal, -70)
-            .allowsHitTesting(false).accessibilityHidden(true)
+    @ViewBuilder private var veil: some View {
+        let roof = browser.tab?.roof, base = dynamic && !typing && browser.tab?.empty == false ? roof?.color : nil
+        ZStack {
+            Rectangle().fill(.ultraThinMaterial)
+            Color(base ?? UIColor(Theme.stone)).opacity(0.4)
+            if browser.secret { Color(hex: 0x3A1E66).opacity(0.35) }
         }
-    }
-
-    private var mark: some View {
-        Button { withAnimation(.spring(duration: 0.32, bounce: 0.12)) { browser.slim = false } } label: {
-            Text(browser.tab?.host ?? "").font(.caption.weight(.semibold)).foregroundStyle(Theme.text).lineLimit(1)
-                .padding(.horizontal, 16).frame(height: 28)
-                .background { Capsule().fill(.ultraThinMaterial) }
-                // Larger for the finger than for the eye.
-                .frame(minWidth: 120, minHeight: 44, alignment: .bottom).contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("バーを出す")
-        .accessibilityIdentifier("slim")
-        .frame(maxWidth: .infinity)
-        .transition(.opacity.combined(with: .scale(scale: 0.8)))
+        .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom) }
+        .padding(.top, -10).padding(.bottom, -low).padding(.horizontal, -70)
+        .allowsHitTesting(false).accessibilityHidden(true)
     }
 
     private var row: some View {
@@ -117,7 +98,12 @@ struct PhoneBar: View {
         .buttonStyle(Key())
         .padding(.horizontal, 8)
         .frame(height: Phone.row)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { browser.row = $0 }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { f in
+            browser.row = f
+            // The whole of it, down to the lower border of the screen: that is what is torn.
+            let all = Tear.shared.window?.bounds ?? .zero, top = f.minY - (browser.lying ? 0 : Phone.tabs) - 10
+            if !typing, all.height > 0, top > 0, top < all.height { Tear.shared.zone = CGRect(x: 0, y: top, width: all.width, height: all.height - top) }
+        }
         .overlay(alignment: .top) { LoadingCrack(progress: tab?.progress ?? 0, active: tab?.loading == true) }
         .contentShape(.rect)
         .onTapGesture {}

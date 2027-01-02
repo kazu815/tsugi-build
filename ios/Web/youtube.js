@@ -150,16 +150,60 @@
         if (id && !e.metaKey && !e.ctrlKey) { want(id); if (id !== film(location.href) && /^\/watch/.test(a.pathname) && a.target !== '_blank') globalThis.tsugiOpened?.(a, id); }
     }, true);
 
+    // ---- One tap, the buttons on the film ----
+    // The player for telephones shows and hides them when it is clicked, and the same taps get lost
+    // on it: no click comes of them. It also doesn't listen as long as it believes that no film is
+    // on. Both are seen by the buttons: they have to change with a tap on the film itself.
+    const PANEL = '#player-control-overlay', BLANK = /(^|\s)(player-controls-(content|background|background-container|middle|bottom|top)|fullscreen-controls|top-full-screen-controls)(\s|$)/;
+    const lit = o => o.classList.contains('fadein');
+    let lamp = null;
+    addEventListener('touchstart', e => {
+        if (!e.isTrusted) return;
+        const path = e.composedPath(), t = path[0], o = path.find(x => x instanceof Element && x.matches(PANEL)), p = e.touches[0];
+        lamp = o && e.touches.length === 1 && t instanceof Element && (t === o || BLANK.test(t.getAttribute('class') ?? '')) ? { o, t, x: p.clientX, y: p.clientY, at: performance.now(), lit: lit(o), up: 0, clicks: 0 } : null;
+    }, { capture: true, passive: true });
+    addEventListener('touchmove', e => { const p = e.touches[0]; if (lamp && p && Math.hypot(p.clientX - lamp.x, p.clientY - lamp.y) > 10) lamp = null; }, { capture: true, passive: true });
+    addEventListener('touchcancel', () => { lamp = null; }, true);
+    addEventListener('touchend', e => {
+        if (!e.isTrusted || !lamp) return;
+        const l = lamp;
+        if (performance.now() - l.at > 450) { lamp = null; return; }
+        l.up = performance.now();
+        later(() => lamps(l), 340);
+    }, { capture: true, passive: true });
+    addEventListener('click', e => {
+        if (!lamp?.up || !e.composedPath().includes(lamp.o)) return;
+        // The real one, after it was done for the person.
+        if (e.isTrusted && lamp.made && performance.now() - lamp.made < 700) { lamp.made = 0; e.preventDefault(); e.stopImmediatePropagation(); return; }
+        lamp.clicks++;
+    }, true);
+    const lamps = (l, again) => {
+        // A finger that came after it has its own.
+        if (lamp !== l || !l.o.isConnected || lit(l.o) !== l.lit) return;
+        const click = () => { l.made = performance.now(); (l.t.isConnected ? l.t : l.o).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, clientX: l.x, clientY: l.y, detail: 1, view: window })); };
+        if (again) { click(); return; }
+        if (!l.clicks) click();
+        later(() => {
+            if (lamp !== l || !l.o.isConnected || lit(l.o) !== l.lit) return;
+            native.postMessage({ t: 'lamp' });
+            later(() => lamps(l, true), 160);
+        }, 160);
+    };
+
     // YouTube changes the page by itself, without loading one. When that gets stuck every tap is
     // seen and none leads anywhere; then the video's page is opened the ordinary way.
     const onKey = (e, a) => { for (const x of e.composedPath()) { if (x === a) return false; if (x instanceof Element && x.matches('button,[role="button"],yt-icon-button,ytd-menu-renderer,ytd-thumbnail-overlay-toggle-button-renderer')) return true; } return false; };
-    let going = 0, under = -1e9;
+    let going = 0, under = -1e9, goal = null;
     // It says so itself when it has begun. A live film can take it many seconds, and opening the page
     // on top of that would load everything twice.
     for (const n of ['yt-navigate-start', 'yt-navigate', 'yt-page-data-fetched']) document.addEventListener(n, () => { under = performance.now(); }, true);
     const arrive = (href, id) => {
-        const from = location.href, mine = ++going, since = performance.now();
+        const from = location.href, since = performance.now();
         if (window !== window.top || id === film(from)) return;
+        // Pressed once more while it is on its way: the time already spent waiting counts.
+        if (goal?.id === id && goal.from === from && since - goal.at < 13000) return;
+        goal = { id, from, at: since };
+        const mine = ++going;
         const stuck = () => mine === going && location.href === from && !document.hidden;
         later(() => {
             if (!stuck()) return;

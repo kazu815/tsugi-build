@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit.UIGestureRecognizerSubclass
 
-/// The bar on top is torn in the middle with two fingers and put away to both sides. A sweep in
-/// from the upper left or right border brings the halves back. Between the fingers it is a picture
+/// The bar on top, and on an iPhone the one below, is torn in the middle with two fingers and put away to both sides. A sweep in
+/// from the left or right border, where it was, brings the halves back. Between the fingers it is a picture
 /// of the bar that comes apart; the page learns of its new room only once.
 @MainActor @Observable
 final class Tear {
@@ -87,7 +87,7 @@ final class Tear {
     private func cover(_ window: UIWindow, _ picture: UIImage) {
         guard let scene = window.windowScene else { return }
         let cover = UIWindow(windowScene: scene)
-        cover.frame = CGRect(origin: .zero, size: picture.size)
+        cover.frame = CGRect(origin: CGPoint(x: 0, y: zone.minY), size: picture.size)
         cover.windowLevel = window.windowLevel + 1
         cover.backgroundColor = .clear
         cover.isUserInteractionEnabled = false
@@ -130,7 +130,7 @@ final class Tear {
     /// pasted on. False: it can't be drawn, so the bar just comes.
     func call() -> Bool {
         turn += 1
-        guard browser.bare, !calm, let window, zone.maxY > 40, abs(zone.width - window.bounds.width) < 1, let before = shot(window) else { return false }
+        guard browser.bare, !calm, let window, zone.height > 40, abs(zone.width - window.bounds.width) < 1, let before = shot(window) else { return false }
         let mine = turn
         lift()
         cover(window, before)
@@ -165,8 +165,8 @@ final class Tear {
     private func shot(_ window: UIWindow, fresh: Bool = false) -> UIImage? {
         let format = UIGraphicsImageRendererFormat()
         (format.opaque, format.scale, format.preferredRange) = (true, window.traitCollection.displayScale, .standard)
-        return UIGraphicsImageRenderer(size: CGSize(width: window.bounds.width, height: zone.maxY), format: format).image { _ in
-            window.drawHierarchy(in: window.bounds, afterScreenUpdates: fresh)
+        return UIGraphicsImageRenderer(size: CGSize(width: window.bounds.width, height: zone.height), format: format).image { _ in
+            window.drawHierarchy(in: window.bounds.offsetBy(dx: 0, dy: -zone.minY), afterScreenUpdates: fresh)
         }
     }
 }
@@ -188,6 +188,7 @@ struct Torn: View {
                 }
             }
             .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .offset(y: tear.zone.minY)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .transition(.identity)
@@ -199,7 +200,7 @@ struct Torn: View {
         return Image(uiImage: p).frame(width: p.size.width, height: p.size.height)
             .clipShape(Half(left: left, skin: skin, soft: soft))
             .overlay {
-                if skin == .liquid {
+                if skin == .liquid, !Phone.on {
                     // The drop closes at its new end.
                     Cap(left: left, soft: soft).stroke(Color.primary.opacity(0.28), lineWidth: 1).opacity(soft)
                         .environment(\.colorScheme, Browser.shared.above ?? Look.shared.scheme)
@@ -266,7 +267,7 @@ private struct Half: Shape {
     var soft: Double
     var animatableData: Double { get { soft } set { soft = newValue } }
     func path(in r: CGRect) -> Path {
-        if skin == .liquid {
+        if skin == .liquid, !Phone.on {
             // Above and below the field there is only the ground; the field itself ends round.
             // The field's own thin edge stands a little outside of it. It ends round with the field:
             // cut off straight, it stayed as a line on each side of the gap.
@@ -351,13 +352,13 @@ struct TearHands: UIViewRepresentable {
             }
         }
 
-        /// The borders, but only their upper part: below it they lead to the pages before and after.
-        static func corner(_ p: CGPoint, _ width: Double) -> Bool { p.y < 150 && (p.x < 30 || p.x > width - 30) }
+        /// The borders, but only their upper part, on an iPhone the lower one: elsewhere they lead to the pages before and after.
+        static func corner(_ p: CGPoint, _ all: CGSize) -> Bool { (Phone.on ? p.y > all.height - 170 : p.y < 150) && (p.x < 30 || p.x > all.width - 30) }
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             let p = touch.location(in: nil)
             if g === spread { return spread.busy || Tear.shared.may(p) }
-            guard Theme.skin != .plain, Browser.shared.bare, !Tear.shared.on, let window, Self.corner(p, window.bounds.width) else { return false }
+            guard Theme.skin != .plain, Browser.shared.bare, !Tear.shared.on, let window, Self.corner(p, window.bounds.size) else { return false }
             from = p.x < window.bounds.midX ? 1 : -1
             return true
         }

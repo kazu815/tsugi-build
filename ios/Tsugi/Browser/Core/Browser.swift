@@ -127,8 +127,6 @@ final class Browser {
         beat += 1
     }
     var signer = false
-    /// On an iPhone: the row below is small while a page is read downwards.
-    var slim = false
     private(set) var notice: Notice?
     /// A link's page that floats over the one it was opened from.
     private(set) var floated: Tab?
