@@ -54,6 +54,11 @@ import WebKit
             // Only what the test asks for: how YouTube's own page does a thing.
             await go("https://www.youtube.com/watch?v=aqz-KE-bpKQ", 7)
             for (k, w) in (UserDefaults.standard.string(forKey: "words") ?? "").split(separator: ";").enumerated() { await read(browser.tab, "asked-\(k)", [String(w)], rounds: 6, before: 900, after: 1100) }
+            // What its sheets say of the parts that are to stand elsewhere, and how the comments come up.
+            let rules = await ask(browser.tab, "const out=[];const walk=(l,m)=>{for(const r of l){if(r.cssRules?.length&&!r.selectorText){walk(r.cssRules,r.conditionText||m);continue}const t=r.cssText||'';if(/sticky-player|player-container|player-size|engagement-panel|bottom-sheet|topbar|pivot-bar|page-container|hide-header|shorts-lockup|ShortsLockup|sortsGrid|chip-cloud|ytm-app|fadein|player-controls-(top|middle|bottom|background)/i.test(r.selectorText||'')&&out.length<900)out.push((m?'@'+m+' ':'')+t.slice(0,600))}};for(const s of document.styleSheets){try{walk(s.cssRules,'')}catch(e){out.push('closed '+(s.href||'').slice(0,60))}}for(const s of document.adoptedStyleSheets)walk(s.cssRules,'');return out")
+            try? ((try? JSONDecoder().decode([String].self, from: Data(rules.utf8))) ?? [rules]).joined(separator: "\n").write(toFile: shots + "code-rules.txt", atomically: true, encoding: .utf8)
+            tell("comments " + (await ask(browser.tab, "const e=document.querySelector('ytm-comments-entry-point-header-renderer,[class*=\"ommentsEntryPoint\"],ytm-comments-entry-point-teaser-renderer,comments-entry-point-teaser-view-model');e?.scrollIntoView({block:'center'});(e?.querySelector('button,a,[role=button]')||e)?.click();return e?e.localName+'.'+e.className:null")))
+            await wait(4); await look(browser.tab, "panel", "body", 420)
             tell("done"); return
         }
         if show == "count" {
