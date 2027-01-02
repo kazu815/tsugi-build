@@ -11,14 +11,21 @@ enum Phone {
     /// The height of the row, without what the home line takes.
     static let row = 54.0
     /// The row of tabs above it. Held sideways they stand in the same row.
-    static let tabs = 42.0
-    static func height(_ lying: Bool) -> Double { lying ? row : row + tabs }
+    /// The key for a new tab is a little higher than the tabs; above it there is some room to the page.
+    static let strip = 42.0, tabs = strip + 5
+    /// How far the rows go down into the home line's place. Where there is a home line the corners of the
+    /// screen are round; the keys, round as well, still clear them, and end above the line.
+    static func sink(_ low: Double, _ lying: Bool) -> Double { lying || low < 30 ? 0 : 21 }
+    /// What they cover above the home line's place.
+    static func height(_ lying: Bool, _ low: Double) -> Double { (lying ? row : row + tabs) - sink(low, lying) }
     static let word = on ? "iPhone" : "iPad"
 }
 
 extension EnvironmentValues {
     /// How far something stands over the lower edge of a pane, the home line's place counted in.
     @Entry var foot = 0.0
+    /// How high the home line's place is, where nothing of Tsugi's stands over it.
+    @Entry var sole = 0.0
 }
 
 /// Back, forward, where you are, the tabs and the menu. It stays while the page is read. Two fingers on it
@@ -40,13 +47,13 @@ struct PhoneBar: View {
                     .overlay(alignment: .bottom) { Suggestions(text: text) { typing = false }.padding(.bottom, 8).padding(.top, 60) }
                     .transition(.opacity)
             } else { Spacer(minLength: 0).allowsHitTesting(false) }
-            if !typing, !browser.lying { PhoneTabs().frame(height: Phone.tabs).padding(.horizontal, 8).background(alignment: .bottom) { veil.padding(.bottom, -Phone.row) }.environment(\.colorScheme, tint).transition(.opacity.combined(with: .offset(y: 20))) }
+            if !typing, !browser.lying { PhoneTabs().frame(height: Phone.strip).padding(.top, Phone.tabs - Phone.strip).padding(.horizontal, 8).background(alignment: .bottom) { veil.padding(.bottom, -Phone.row) }.environment(\.colorScheme, tint).transition(.opacity.combined(with: .offset(y: 20))) }
             Group { if Theme.skin == .liquid { GlassEffectContainer(spacing: 4) { row } } else { row } }
                 .background(alignment: .bottom) { if typing || browser.lying { veil } }
                 .environment(\.colorScheme, tint)
         }
         // Over the keyboard while an address is typed.
-        .padding(.bottom, typing ? max(0, board - low) : 0)
+        .padding(.bottom, typing ? max(0, board - low) : -Phone.sink(low, browser.lying))
         .animation(.easeOut(duration: 0.24), value: typing)
         .animation(.easeOut(duration: 0.24), value: board)
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { n in

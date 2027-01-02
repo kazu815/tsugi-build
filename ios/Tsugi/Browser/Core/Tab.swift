@@ -184,6 +184,8 @@ final class Tab: NSObject, Identifiable {
 
     var site: String { ShieldCore.site(url) }
     var host: String { url.map(Self.name) ?? "" }
+    /// Whether a Short is being watched.
+    var short: Bool { site == "youtube.com" && url?.path().hasPrefix("/shorts/") == true }
     static func name(_ url: URL) -> String { (url.host() ?? "").replacing(#/^www\./#, with: "") }
     var level: Level { Memory.shared.level(site) }
     var empty: Bool { url == nil }
@@ -479,7 +481,7 @@ final class Tab: NSObject, Identifiable {
         #if targetEnvironment(simulator)
         if Probe.hears { add(Probe.ears, .page) }
         #endif
-        let hands = ShieldCore.json(["twice": Wish.on(Wish.twice, true), "hover": Wish.on(Wish.hover, true), "copy": Wish.on(Wish.copy, true), "open": s.copy == true] as [String: Any])
+        let hands = ShieldCore.json(["twice": Wish.on(Wish.twice, true), "hover": Wish.on(Wish.hover, true), "copy": Wish.on(Wish.copy, true), "open": !Phone.on && s.copy == true] as [String: Any])
         add("globalThis.tsugiHands = \(hands); globalThis.tsugiRush = \(Wish.rush); globalThis.tsugiTune = '\(tune)';", .tsugi)
         hasted = tempo(of: site) != 1
         if hasted {
@@ -517,6 +519,7 @@ final class Tab: NSObject, Identifiable {
         add(Shield.shared.script("shield.js").replacingOccurrences(of: "/*CONF*/{}", with: conf), .tsugi)
         if site == "youtube.com" || site == "youtube-nocookie.com" { add(Shield.shared.script("youtube.js"), .tsugi) }
         if Phone.on, site == "youtube.com", Wish.on(Wish.tube, true) { add(Shield.shared.script("pocket.js"), .tsugi, all: false) }
+        if site == "youtube.com" { add(Shield.shared.script("onward.js"), .tsugi, all: false) }
         if let url { scriptlets(for: url) }
     }
 
@@ -651,6 +654,9 @@ final class Tab: NSObject, Identifiable {
                 playing = plain
                 if was != new.playing { browser.conduct() }
             }
+        case "onward":
+            // onward.js: whether the next Short comes by itself.
+            return Wish.on(Wish.onward, false)
         case "pace":
             // The speed the person chose goes on from film to film on this site. Of a private tab
             // nothing is written down.
@@ -683,8 +689,11 @@ final class Tab: NSObject, Identifiable {
             let on = m["on"] as? Bool == true
             let code = on ? """
             const p=document.getElementById('movie_player');if(!p||typeof p.getPlayerState!=='function')return false;
-            const was=[];for(const n of ['stopVideo','pauseVideo','cancelPlayback','clearVideo','cueVideoById','cueVideoByPlayerVars','cueVideoByUrl','destroy']){if(typeof p[n]!=='function')continue;const d=Object.getOwnPropertyDescriptor(p,n);try{Object.defineProperty(p,n,{value(){},configurable:true,writable:true,enumerable:!!d?.enumerable});was.push([n,d])}catch{}}
-            p.addEventListener(key,()=>{for(const [n,d] of was){delete p[n];if(d)Object.defineProperty(p,n,d)}},{once:true});return true
+            const all=new Set([p]);
+            // YouTube's page may speak to the player through an object of its own instead of the element.
+            try{for(const k of Object.keys(window._??{})){let o;try{o=window._[k]}catch{continue}if(o&&typeof o==='object'&&typeof o.getPlayerState==='function'&&typeof o.stopVideo==='function')all.add(o)}}catch{}
+            const was=[];for(const o of all)for(const n of ['stopVideo','pauseVideo','cancelPlayback','clearVideo','cueVideoById','cueVideoByPlayerVars','cueVideoByUrl','destroy']){if(typeof o[n]!=='function')continue;const d=Object.getOwnPropertyDescriptor(o,n);try{Object.defineProperty(o,n,{value(){},configurable:true,writable:true,enumerable:!!d?.enumerable});was.push([o,n,d])}catch{}}
+            p.addEventListener(key,()=>{for(const [o,n,d] of was){delete o[n];if(d)Object.defineProperty(o,n,d)}},{once:true});return true
             """ : "const p=document.getElementById('movie_player');if(!p)return false;p.dispatchEvent(new Event(key));if(stop&&typeof p.stopVideo==='function')p.stopVideo();return true"
             return try? await web.callAsyncJavaScript(code, arguments: ["key": tune + "u", "stop": m["stop"] as? Bool == true], in: nil, contentWorld: .page) as? Bool
         case "turn":

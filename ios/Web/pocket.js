@@ -23,9 +23,17 @@
         html[data-tsugi-pocket] :is(#header-bar,.mobile-topbar-header-background){display:none!important}
         html[data-tsugi-pocket] ${BOX}:not([data-tsugi-in]){top:0!important}
         html[data-tsugi-pocket] ytm-app{margin-top:var(--tsugi-up,0px)!important}
+        @media (max-width:549px) and (orientation:portrait){html[data-tsugi-pocket] ytm-engagement-panel:not(.topbar-hidden){top:56.25vw!important}}
+        html[data-tsugi-pocket]{scroll-padding-top:56.25vw!important}
         [data-tsugi-folded]{position:fixed!important;display:block!important;visibility:visible!important;opacity:1!important;left:0!important;top:0!important;right:auto!important;bottom:auto!important;margin:0!important;width:var(--tsugi-w)!important;height:var(--tsugi-h)!important;min-height:0!important;max-width:none!important;overflow:hidden!important;transform-origin:0 0!important;z-index:2000!important;background:#000!important;box-shadow:0 10px 50px #000b!important}
         [data-tsugi-fold-way]{display:block!important;visibility:visible!important;opacity:1!important}
         [data-tsugi-folded] #player-control-container,[data-tsugi-folded] #player-endscreen-container{display:none!important}
+        [data-tsugi-tags]{position:fixed!important;margin:0!important;padding:0!important;height:48px!important;min-width:0!important;max-width:none!important;background:none!important;border:0!important;box-shadow:none!important;z-index:5!important;display:flex!important;align-items:center!important;box-sizing:border-box!important;overflow-x:auto!important;overflow-y:hidden!important;overscroll-behavior-x:contain!important;scrollbar-width:none!important;transform:none!important;transition:top .2s!important;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 22px),#0000)!important;mask-image:linear-gradient(90deg,#000 calc(100% - 22px),#0000)!important}
+        [data-tsugi-tags]::-webkit-scrollbar{display:none!important}
+        [data-tsugi-tags][data-tsugi-off]{visibility:hidden!important;pointer-events:none!important}
+        [data-tsugi-tags] .chip-bar-contents{margin:0!important;padding:0 22px 0 0!important;white-space:nowrap!important;width:max-content!important;max-width:none!important;overflow:visible!important;flex:none!important}
+        [data-tsugi-tags] .chip-bar-contents>:first-child{margin-left:0!important}
+        [data-tsugi-tagrow]{height:0!important;min-height:0!important;padding:0!important;margin:0!important;border:0!important;overflow:visible!important;background:none!important;box-shadow:none!important;z-index:5!important}
         ytm-shorts-lockup-view-model{position:relative!important;display:block!important}
         ytm-shorts-lockup-view-model [data-tsugi-told]{position:absolute!important;left:0!important;right:0!important;bottom:0!important;padding:38px 30px 9px 10px!important;margin:0!important;box-sizing:border-box!important;background:linear-gradient(#0000,#000c)!important;border-radius:0 0 12px 12px!important;pointer-events:none!important}
         ytm-shorts-lockup-view-model [data-tsugi-told] *{color:#fff!important}
@@ -120,9 +128,12 @@
     };
     const small = async () => {
         const b = box(), v = film(), r = b?.getBoundingClientRect();
+        globalThis.tsugiWhy = [!!fold, on(), whole(), Math.round(r?.width ?? 0), v?.readyState ?? -1, steps].join();
         if (fold || !on() || whole() || !v || !(r?.width > 200 && r.height > 90) || v.readyState < 1) return null;
         const go = !v.paused, from = location.href, w = Math.round(Math.min(innerWidth * .52, 260));
-        if (await say({ t: 'fold', on: true }) !== true) return null;
+        const may = await say({ t: 'fold', on: true });
+        globalThis.tsugiWhy += ' ' + String(may);
+        if (may !== true) return null;
         fold = { b, v, w: r.width, h: r.height, k: w / r.width, x: 0, y: 0, id: idOf(from), from, go, steps, list: null, astray: false, since: performance.now(), grab: null };
         corner = [true, true];
         b.style.setProperty('--tsugi-w', `${r.width}px`); b.style.setProperty('--tsugi-h', `${r.height}px`);
@@ -247,16 +258,99 @@
     // ---- What the app has to know ----
     let told = '';
     const part = r => [r.left / innerWidth, r.top / innerHeight, r.width / innerWidth, r.height / innerHeight].map(n => Math.round(n * 1e5) / 1e5);
+    // A Short, which is pushed off to the right from wherever a finger is, unless its comments are open.
+    const reel = () => location.pathname.startsWith('/shorts/') && !document.body?.hasAttribute('engagement-panel-open') && !document.querySelector('bottom-sheet-container:not([hidden])>*,dialog[open]');
     const areas = () => {
-        const b = box(), v = film(), r = b?.getBoundingClientRect(), good = r && r.width > 60 && r.height > 40, out = [];
+        const b = box(), v = film(), r = b?.getBoundingClientRect(), good = r && r.width > 60 && r.height > 40, out = [], reels = !fold && reel();
         let f = null, s = null;
-        if (fold && good) { out.push([1, ...part(r)]); s = part(r); }
+        if (reels) out.push([0, 0, 0, 1, 1]);
+        else if (fold && good) { out.push([1, ...part(r)]); s = part(r); }
         else if (good && on()) { out.push([0, ...part(r)]); if (v && v.readyState > 0 && !whole()) f = [...part(r), Math.round((v.videoWidth && v.videoHeight ? v.videoWidth / v.videoHeight : r.width / r.height) * 1000) / 1000]; }
-        const m = JSON.stringify([out, f, s]);
-        if (m !== told) { told = m; say({ t: 'hands', at: out, film: f, reels: false, small: s }); }
+        const m = JSON.stringify([out, f, s, reels]);
+        if (m !== told) { told = m; say({ t: 'hands', at: out, film: f, reels, small: s }); }
     };
     addEventListener('pointerdown', e => { if (real(e) && !on() && e.composedPath().some(x => x instanceof HTMLAnchorElement && /\/(watch\?|shorts\/)/.test(x.href))) say({ t: 'list' }); }, { capture: true, passive: true });
-    globalThis.tsugiFilm = { small, grow, async real() { return false; }, full() {}, quiet() {} };
+    globalThis.tsugiFilm = { small, grow, async real() { return false; }, full() {}, quiet() { for (const v of document.querySelectorAll('video')) v.pause(); } };
+    // Whoever holds the line at the lower edge moves the film in time, not the page.
+    let held = false;
+    addEventListener('touchstart', e => { if (real(e) && e.composedPath().some(x => x instanceof Element && x.matches('input[type="range"],[role="slider"],[class*="rogress-bar"],[class*="rogressBar"],[class*="crubber"]'))) { held = true; say({ t: 'press', on: true }); } }, { capture: true, passive: true });
+    for (const n of ['touchend', 'touchcancel']) addEventListener(n, () => { if (held) { held = false; say({ t: 'press', on: false }); } }, { capture: true, passive: true });
+
+    // ---- From the tap to the film ----
+    // YouTube's page shows nothing of a tap until the film's page has come over the net, and begins
+    // anew with every tap in between; so several taps only made it later. The film's page comes up at
+    // once, with what the list knows of it, and lies over the list until YouTube has its own.
+    let cover = null;
+    const uncover = () => { const c = cover; if (!c) return; cover = null; clearInterval(c.watch); c.page.classList.add('away'); setTimeout(() => c.host.remove(), 170); };
+    globalThis.tsugiOpened = (a, id) => {
+        if (!/^[\w-]{6,20}$/.test(id) || !document.body) return;
+        uncover();
+        const card = a.closest('ytm-video-with-context-renderer,ytm-compact-video-renderer,ytm-rich-item-renderer,yt-lockup-view-model,ytm-playlist-video-renderer,ytm-media-item') ?? a;
+        const title = (card.querySelector('.media-item-headline,h3,h4,[class*="etadataViewModelTitle"]')?.textContent || a.getAttribute('aria-label') || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+        const light = (getComputedStyle(document.documentElement).backgroundColor + getComputedStyle(document.body).backgroundColor).match(/[\d.]+/g)?.map(Number) ?? [], dark = root.hasAttribute('dark') ? root.getAttribute('dark') !== 'false' : light.length > 2 && light[0] + light[1] + light[2] < 380;
+        const host = el('div', 'tsugi-cover'), tree = host.attachShadow({ mode: 'closed' }), look = new CSSStyleSheet(), again = on() && !fold;
+        look.replaceSync(`:host{all:initial;position:fixed;inset:0;z-index:2050;overflow:hidden;touch-action:none}
+            .p{position:absolute;inset:0;background:${dark ? '#0f0f0f' : '#fff'};color:${dark ? '#f1f1f1' : '#0f0f0f'};transform:translateY(100%)}.p.now{transform:none}.p.up{animation:u .24s cubic-bezier(.2,.8,.25,1) forwards}@keyframes u{to{transform:none}}.p.away{opacity:0;transition:opacity .15s}
+            .v{width:100%;aspect-ratio:16/9;background:#000 center/cover no-repeat}h1{margin:12px 16px 8px;font:600 18px/24px -apple-system,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+            i{display:block;background:${dark ? '#272727' : '#ececec'};border-radius:8px;margin:0 16px 12px}`);
+        tree.adoptedStyleSheets = [look];
+        const v = el('div', 'v'), page = el('div', `p ${again || matchMedia('(prefers-reduced-motion:reduce)').matches ? 'now' : 'up'}`, v);
+        v.style.backgroundImage = `url("https://i.ytimg.com/vi/${id}/hqdefault.jpg")`;
+        if (title) page.append(el('h1', '', title));
+        for (const [w, h] of [[180, 14], [0, 40], [0, 84], [0, 190]]) { const i = el('i'); i.style.height = `${h}px`; if (w) i.style.width = `${w}px`; page.append(i); }
+        tree.append(page);
+        // The way back stays open, and a tap on it isn't one on the list below.
+        for (const n of ['click', 'touchstart', 'touchmove', 'touchend', 'pointerdown', 'pointerup', 'mousedown', 'mouseup']) host.addEventListener(n, e => { e.stopPropagation(); if (e.cancelable && n !== 'touchstart') e.preventDefault(); }, { passive: false });
+        root.append(host);
+        const old = again ? film() : null, was = !!old && !old.paused, from = location.href, since = performance.now();
+        if (was) old.pause();
+        let there = 0;
+        const c = cover = { host, page, watch: setInterval(() => {
+            if (cover !== c) return clearInterval(c.watch);
+            const now = performance.now(), moved = location.href !== from, v = film();
+            if (moved && document.querySelector('ytm-watch') && idOf(location.href) === id) there ||= now;
+            if (there && (v && !v.paused && v.readyState > 2 && now - since > 240 || now - there > 900) || now - since > 9000) uncover();
+            else if (moved && !on()) uncover();
+            else if (!moved && now - since > 8000) { if (was) old.play().catch(() => {}); uncover(); }
+        }, 60) };
+    };
+
+    // ---- The subjects above the first page ----
+    // They stand in YouTube's bar, between its name and the search, as on an iPad; their own row goes. Where
+    // that can't be seen to have worked, the row is given back.
+    let tags = null, failed = 0;
+    const loose = () => { if (!tags) return; const { strip, row, next } = tags; tags = null; for (const a of ['data-tsugi-tags', 'data-tsugi-off']) strip.removeAttribute(a); for (const n of ['left', 'top', 'width']) strip.style.removeProperty(n); row.removeAttribute('data-tsugi-tagrow'); next?.style.removeProperty('margin-top'); };
+    const subjects = () => {
+        const head = document.querySelector('#header-bar,.ytTopBarViewModelHost'), logo = head?.querySelector('ytm-home-logo,[class*="omeLogo"],[id*="logo"]'), find = head && [...head.querySelectorAll('button')].filter(b => b.offsetWidth && !logo?.contains(b))[0];
+        const list = location.pathname === '/' ? [...document.querySelectorAll('.page-container .chip-bar-contents,ytm-browse .chip-bar-contents')].find(e => e.children.length > 1 && (tags?.strip.contains(e) || e.getBoundingClientRect().height)) : null;
+        if (tags && (!list || !tags.strip.isConnected || !tags.strip.contains(list))) loose();
+        if (!list || failed > 2 || !head || !logo?.offsetWidth) { if (tags) tags.strip.toggleAttribute('data-tsugi-off', !logo?.offsetWidth); return; }
+        const h = head.getBoundingClientRect(), a = logo.getBoundingClientRect(), b = find?.getBoundingClientRect(), from = a.right + 2, to = (b ? b.left : h.right) - 2;
+        if (to - from < 90 || h.height < 30 || h.height > 70) return loose();
+        const fresh = !tags;
+        if (fresh) {
+            // What scrolls sideways, and the whole row that holds nothing else.
+            let strip = list.parentElement, row = strip;
+            while (row.parentElement && row.parentElement.getBoundingClientRect().height <= 76 && !row.parentElement.matches('ytm-browse,.page-container,body')) row = row.parentElement;
+            if (row === strip) { strip = list; if (strip === row) return; }
+            tags = { strip, row, next: null };
+            dress(); row.setAttribute('data-tsugi-tagrow', ''); strip.setAttribute('data-tsugi-tags', '');
+        }
+        const { strip } = tags, put = (n, v) => { v = `${Math.round(v)}px`; if (strip.style.getPropertyValue(n) !== v) strip.style.setProperty(n, v, 'important'); };
+        strip.removeAttribute('data-tsugi-off');
+        put('left', from); put('width', to - from); put('top', h.top + (h.height - 48) / 2);
+        if (!fresh) return;
+        // A parent may have a frame of its own for what is fixed; or lie under the bar.
+        const r = strip.getBoundingClientRect();
+        if (Math.abs(r.left - from) > 1 || Math.abs(r.top - h.top - (h.height - 48) / 2) > 1 && scrollY < 2) { failed++; return loose(); }
+        const seen = document.elementFromPoint(from + 30, h.top + h.height / 2);
+        if (seen && !strip.contains(seen) && head.contains(seen)) { failed++; return loose(); }
+        // Whatever YouTube still keeps free for the row.
+        const next = tags.row.nextElementSibling, gap = next ? next.getBoundingClientRect().top + scrollY - h.height : 0;
+        if (next && gap > 16 && gap < 80) { next.style.setProperty('margin-top', `${-Math.round(gap)}px`, 'important'); tags.next = next; }
+    };
+    // YouTube's bar goes up while one scrolls down; they go with it.
+    addEventListener('scroll', () => { if (!tags) return; const head = document.querySelector('#header-bar,.ytTopBarViewModelHost'); if (!head) return; const gone = head.classList.contains('out') || head.getBoundingClientRect().top < -4; tags.strip.style.setProperty('top', gone ? '-56px' : '0px', 'important'); }, { capture: true, passive: true });
 
     // ---- Shorts in a list: what they are called stands in the picture ----
     const cards = () => {
@@ -269,12 +363,12 @@
         }
     };
 
-    const all = () => { count(); settle(); key(); resume(); areas(); if (!on()) cards(); };
+    const all = () => { count(); settle(); key(); resume(); areas(); if (!on()) cards(); subjects(); };
     let due = 0, moved = -1e9;
     addEventListener('scroll', () => { moved = performance.now(); }, { capture: true, passive: true });
     new MutationObserver(() => { due ||= setInterval(() => { if (performance.now() - moved < 160 && !on()) return; clearInterval(due); due = 0; all(); }, 180); }).observe(document, { subtree: true, childList: true });
     for (const n of ['fullscreenchange', 'loadedmetadata']) document.addEventListener(n, () => { all(); setTimeout(all, 350); }, true);
-    addEventListener('popstate', () => { count(true); setTimeout(all); }); addEventListener('resize', () => { up = null; keep(0); all(); });
+    addEventListener('popstate', () => { count(true); uncover(); setTimeout(all); }); addEventListener('resize', () => { up = null; keep(0); all(); });
     setInterval(() => { if (!document.hidden) all(); }, 900);
     if (document.documentElement) all();
 })();

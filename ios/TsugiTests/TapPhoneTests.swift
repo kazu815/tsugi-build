@@ -18,7 +18,7 @@ final class TapPhoneTests: XCTestCase {
     }
     /// How YouTube's page puts its player away when a film's page is left.
     func test5Code() {
-        _ = start("code", ["-words", "miniplayer;stopVideo;player-container-id;MINIPLAYER;cueVideoById;sticky-player;loadVideoById"]); for _ in 0..<100 where !read("probe").hasSuffix("done") { sleep(2) }
+        _ = start("code", ["-words", "_.Vp=;Application.create;player-initialized;fab=;MWEB_STICKY_PLAYER"]); for _ in 0..<100 where !read("probe").hasSuffix("done") { sleep(2) }
         XCTAssert(read("probe").hasSuffix("done"))
     }
     private func taps(_ name: String, _ n: Int, _ more: [String], single: Bool = false) {
