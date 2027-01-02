@@ -47,7 +47,7 @@
     };
 
     // Just before the end, because YouTube starts a Short over by itself; should that be missed, by the jump back.
-    let armed = 0, last = { v: null, t: 0, at: '', src: '' }, since = performance.now(), path = '';
+    let armed = 0, last = { v: null, t: 0, at: '', src: '' }, since = performance.now(), path = '', rest = -1;
     const mine = v => on() && v.localName === 'video' && v === film() && Number.isFinite(v.duration) && v.duration > 1 && !v.closest('.ad-showing');
     document.addEventListener('timeupdate', e => {
         const v = e.target; if (!on() || !mine(v)) return;
@@ -65,7 +65,10 @@
         if (path !== location.pathname) { path = location.pathname; since = performance.now(); }
         if (fingers || open() || document.hidden) { since = performance.now(); return; }
         const v = film(), live = v && !v.paused && v.duration === Infinity, dead = !v || !!v.error || !v.currentSrc && !v.srcObject;
-        if (!live && !dead) { since = performance.now(); return; }
-        if (performance.now() - since > (live ? 20000 : 8000)) { since = performance.now(); go(live ? v : null); }
+        // One that stands still right at its end, without a word of it.
+        const end = v && !live && !v.paused && v.duration - v.currentTime < 0.5 && v.currentTime === rest;
+        rest = v?.currentTime ?? -1;
+        if (!live && !dead && !end) { since = performance.now(); return; }
+        if (performance.now() - since > (live ? 20000 : end ? 1500 : 8000)) { since = performance.now(); go(live ? v : null); }
     }, 1000);
 })();

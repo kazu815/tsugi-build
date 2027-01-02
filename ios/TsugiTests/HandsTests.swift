@@ -93,8 +93,8 @@ final class HandsTests: XCTestCase {
         let had = Int(now("memo")) ?? 0
         any(app, "memoshot").tap(); sleep(3); let picture = any(app, "memopicture"); XCTAssert(picture.waitForExistence(timeout: 8)); XCTAssertEqual(now("memo"), "\(had + 2)")
         picture.press(forDuration: 0.9); let out = any(app, "memodrop"); XCTAssert(out.waitForExistence(timeout: 5), "held, it can be wiped away"); sleep(1); shot("memo-held")
-        out.tap(); XCTAssert(wait("memo", "\(had)", 5), "gone"); XCTAssertFalse(picture.exists); XCTAssert((any(app, "memowords").value as? String ?? "").contains("kaimono"), "the words stay"); shot("memo-gone")
-        any(app, "undo").tap(); XCTAssert(picture.waitForExistence(timeout: 5), "taken back"); sleep(2)
+        out.tap(); XCTAssert(wait("memo", "\(had)", 5), "gone"); XCTAssertFalse(picture.exists); XCTAssert((any(app, "memowords").value as? String ?? "").contains("kaimono"), "the words stay")
+        let back = app.buttons["元に戻す"].firstMatch; XCTAssert(back.waitForExistence(timeout: 5)); back.tap(); XCTAssert(picture.waitForExistence(timeout: 5), "taken back"); sleep(2)
         let after = app.descendants(matching: .any).matching(identifier: "memowords").allElementsBoundByIndex.last!; after.tap(); sleep(2); app.typeText(XCUIKeyboardKey.delete.rawValue); sleep(1)
         XCTAssertFalse(picture.exists, "the keyboard wipes it away, too")
     }

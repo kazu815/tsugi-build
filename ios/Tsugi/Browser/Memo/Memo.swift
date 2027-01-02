@@ -87,7 +87,12 @@ final class Memo {
             // What was written since then stays; then only the picture comes back.
             withAnimation(.spring(duration: 0.3)) { if self.pieces == after { self.pieces = before } else { self.pieces.insert(p, at: min(i, self.pieces.count)) } }
         })
-        Task { try? await Task.sleep(for: .seconds(6)); if gone.remove(p.id) != nil { drop(p) } }
+        #if targetEnvironment(simulator)
+        let wait = 26.0
+        #else
+        let wait = 6.0
+        #endif
+        Task { try? await Task.sleep(for: .seconds(wait)); if gone.remove(p.id) != nil { drop(p) } }
     }
     func wipe() {
         let old = pieces
