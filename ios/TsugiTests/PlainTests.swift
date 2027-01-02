@@ -168,9 +168,9 @@ final class PlainPhoneTests: PlainBase {
         let g = any(app, "grip").frame, n = lines.count; print("note grip", g)
         point(app, g).press(forDuration: 0.1, thenDragTo: point(app, CGRect(x: g.midX, y: g.midY - 130, width: 1, height: 1)), withVelocity: 120, thenHoldForDuration: 1); sleep(1)
         point(app, any(app, "grip").frame).press(forDuration: 0.1, thenDragTo: point(app, CGRect(x: g.midX, y: g.midY + 130, width: 1, height: 1)), withVelocity: 120, thenHoldForDuration: 1); sleep(3)
-        func all(_ k: String) -> [Int] { lines.suffix(max(1, lines.count - n)).compactMap { l in l.lastIndex(of: k).flatMap { Int(l[$0 + 1]) } } }
-        print("note pull cover", all("cover").min() ?? -999, "reach", all("reach").max() ?? 0, "high", Set(all("high")).sorted())
-        XCTAssertGreaterThan(all("reach").max() ?? 0, 50, "more of it is ready"); XCTAssertGreaterThanOrEqual(all("cover").min() ?? -999, -1, "nothing empty"); XCTAssertEqual(all("reach").last, 0); shot("pulled")
+        func of(_ k: String) -> [Int] { lines.suffix(max(1, lines.count - n)).compactMap { l in l.lastIndex(of: k).flatMap { Int(l[$0 + 1]) } } }
+        print("note pull cover", of("cover").min() ?? -999, "reach", of("reach").max() ?? 0, "high", Set(of("high")).sorted())
+        XCTAssertGreaterThan(of("reach").max() ?? 0, 50, "more of it is ready"); XCTAssertGreaterThanOrEqual(of("cover").min() ?? -999, -1, "nothing empty"); XCTAssertEqual(of("reach").last, 0); shot("pulled")
     }
     /// The full screen stays in its pane, asked for in either way.
     func testFull() {

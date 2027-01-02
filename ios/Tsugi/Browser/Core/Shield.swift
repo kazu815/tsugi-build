@@ -28,6 +28,9 @@ final class Shield {
 
     /// A script from the app itself.
     func script(_ name: String) -> String {
+        #if targetEnvironment(simulator)
+        if Probe.without(name) { return "" }
+        #endif
         if let s = scripts[name] { return s }
         let s = (try? String(contentsOf: Self.web.appending(path: name), encoding: .utf8)) ?? ""
         scripts[name] = s

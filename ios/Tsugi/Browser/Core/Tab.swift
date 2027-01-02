@@ -476,6 +476,9 @@ final class Tab: NSObject, Identifiable {
         func add(_ code: String, _ world: WKContentWorld, all: Bool = true) {
             c.addUserScript(WKUserScript(source: code, injectionTime: .atDocumentStart, forMainFrameOnly: !all, in: world))
         }
+        #if targetEnvironment(simulator)
+        if Probe.hears { add(Probe.ears, .page) }
+        #endif
         let hands = ShieldCore.json(["twice": Wish.on(Wish.twice, true), "hover": Wish.on(Wish.hover, true), "copy": Wish.on(Wish.copy, true), "open": s.copy == true] as [String: Any])
         add("globalThis.tsugiHands = \(hands); globalThis.tsugiRush = \(Wish.rush); globalThis.tsugiTune = '\(tune)';", .tsugi)
         hasted = tempo(of: site) != 1
