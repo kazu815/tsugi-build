@@ -32,7 +32,8 @@ struct BrowserView: View {
             let wide = space.size.width > 620, flat = space.size.flat, side = Side(on: column && Theme.skin != .plain && !browser.bare && !Phone.on, open: columnOpen, in: space.size.width)
             let high = max(0, space.frame(in: .global).minY), alone = PhoneFilm.shared.tab != nil, low = space.safeAreaInsets.bottom
             let even = Theme.skin == .plain, sill = even ? PlainLayer.height(start: browser.start, lying: browser.lying) : Phone.height(browser.lying)
-            let foot = !Phone.on || alone ? 0 : browser.bare ? low : sill + low, colored = dynamic || even, over = even ? sill : ledge
+            // With the bars away the page has the screen down to its lower edge; only the home line's place is said to it.
+            let foot = !Phone.on || alone || browser.bare ? 0 : sill + low, sole = Phone.on && !alone && browser.bare ? low : 0, colored = dynamic || even, over = even ? sill : ledge
             ZStack(alignment: .top) {
                 if Theme.skin == .liquid { Wall().ignoresSafeArea() } else { Theme.bottom.ignoresSafeArea() }
                 // Held sideways, the page's colour goes on beside it.
@@ -52,6 +53,7 @@ struct BrowserView: View {
                     ZStack(alignment: .topLeading) {
                         // From the very top of the screen: how far that is only the screen itself knows.
                         content(side.width > 0 ? space.size.width - side.taken : nil, foot, alone ? 0 : browser.bare || Phone.on ? (colored || !Phone.on ? high : 0) : (colored || Tear.shared.on) && over > 0 ? over + high : 0)
+                            .environment(\.sole, sole)
                             .frame(maxWidth: .infinity, maxHeight: .infinity).padding(.leading, side.taken)
                         // Opened over the page, a tap beside it shuts it.
                         if side.over { Color.black.opacity(Theme.skin == .lumen ? 0.12 : 0.25).ignoresSafeArea(edges: .bottom).onTapGesture { withAnimation(.spring(duration: 0.38, bounce: 0.12)) { columnOpen = false } }.transition(.opacity).accessibilityHidden(true) }
@@ -67,7 +69,7 @@ struct BrowserView: View {
                 .opacity(browser.overview ? 0 : 1)
                 .allowsHitTesting(!browser.overview)
                 .accessibilityHidden(browser.overview)
-                if browser.bare, !even { if Phone.on { pill } else { marks } }
+                if browser.bare, !even, !Phone.on { marks }
                 if !Phone.on, !even, typing || browser.typing { typed }
                 if let t = PhoneFilm.shared.tab { PhoneFilmKeys(tab: t) { panel = .video }.transition(.opacity) }
                 if even, !alone { PlainLayer(size: space.size, low: low) } else if Phone.on, !browser.bare, !alone, !browser.overview { PhoneBar(panel: $panel, typing: $typing, text: $text, low: low)
@@ -181,17 +183,6 @@ struct BrowserView: View {
         }
         .accessibilityLabel("バーを出す")
         .accessibilityIdentifier("mark")
-    }
-
-    /// The same on an iPhone: one short line where the row was.
-    private var pill: some View {
-        VStack {
-            Spacer()
-            Button { Tear.shared.back() } label: {
-                Capsule().fill(Theme.goldFill).frame(width: 46, height: 4).opacity(0.8).shadow(color: .black.opacity(0.5), radius: 2).frame(width: 110, height: 44, alignment: .bottom).contentShape(.rect)
-            }
-            .accessibilityLabel("バーを出す").accessibilityIdentifier("mark")
-        }
     }
 
     private var typed: some View {

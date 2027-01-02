@@ -16,6 +16,11 @@ final class TapPhoneTests: XCTestCase {
         _ = start("built", []); for _ in 0..<150 where !read("probe").hasSuffix("done") { sleep(2) }
         XCTAssert(read("probe").hasSuffix("done"))
     }
+    /// How YouTube's page puts its player away when a film's page is left.
+    func test5Code() {
+        _ = start("code", ["-words", "_.Vp=;Application.create;player-initialized;fab=;MWEB_STICKY_PLAYER"]); for _ in 0..<100 where !read("probe").hasSuffix("done") { sleep(2) }
+        XCTAssert(read("probe").hasSuffix("done"))
+    }
     private func taps(_ name: String, _ n: Int, _ more: [String], single: Bool = false) {
         let app = start(single ? "count" : "taps", more); var did = -1
         let end = Date.now + (single ? 75 : 330)

@@ -19,6 +19,8 @@ enum Phone {
 extension EnvironmentValues {
     /// How far something stands over the lower edge of a pane, the home line's place counted in.
     @Entry var foot = 0.0
+    /// How high the home line's place is, where nothing of Tsugi's stands over it.
+    @Entry var sole = 0.0
 }
 
 /// Back, forward, where you are, the tabs and the menu. It stays while the page is read. Two fingers on it
@@ -241,11 +243,28 @@ final class PhoneFilm {
     @ObservationIgnored private var fading: Task<Void, Never>?
     @ObservationIgnored private var turning: Task<Void, Never>?
 
+    /// Asked for on the film itself: the screen turns without the telephone being turned, and back again
+    /// with the key that ends it. Until then a film that stands still comes along as well.
+    @ObservationIgnored private var asked = Date.distantPast
+    @ObservationIgnored private var forced = false
+    private func turn(_ way: UIInterfaceOrientationMask) {
+        (Browser.shared.tab?.web?.window?.windowScene ?? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)?.requestGeometryUpdate(.iOS(interfaceOrientations: way)) { e in
+            Diary.shared.note(.screen, nil, "画面を回せなかった（\((e as NSError).code)）")
+        }
+    }
+    func go(_ t: Tab) -> Bool {
+        guard Phone.on, tab == nil, Browser.shared.tab === t, Browser.shared.panes?.split != true, let p = t.playing, p.big, let scene = t.web?.window?.windowScene else { return false }
+        if scene.effectiveGeometry.interfaceOrientation.isLandscape { asked = .now; turned(true); return true }
+        (asked, forced) = (.now, true)
+        turn(.landscape)
+        return true
+    }
+
     func turned(_ flat: Bool) {
         guard Phone.on else { return }
         turning?.cancel()
-        if !flat { return shut() }
-        guard tab == nil, let t = Browser.shared.tab, Browser.shared.panes?.split != true, !Browser.shared.overview, let p = t.playing, p.big, p.playing, !p.small, !p.full else { return }
+        if !flat { forced = false; return shut() }
+        guard tab == nil, let t = Browser.shared.tab, Browser.shared.panes?.split != true, !Browser.shared.overview, let p = t.playing, p.big, p.playing || asked > .now - 2, !p.small, !p.full else { return }
         turning = Task {
             guard await t.bed(true) != nil, !Task.isCancelled else { _ = await t.bed(false); return }
             withAnimation(.easeOut(duration: 0.2)) { tab = t }
@@ -268,6 +287,7 @@ final class PhoneFilm {
         guard let t = tab else { return }
         withAnimation(.easeOut(duration: 0.2)) { tab = nil }
         Task { _ = await t.bed(false) }
+        if forced { forced = false; turn(.portrait) }
     }
     private func fade() {
         fading?.cancel()
@@ -284,18 +304,50 @@ struct PhoneFilmKeys: View {
     /// Set while a finger rests on the film and it goes faster.
     @State private var rush = false
 
+    /// The tap before this one: a second one at the same side goes ten seconds on or back, and each
+    /// one more ten more.
+    @State private var last: (at: Date, place: CGPoint, keys: Bool) = (.distantPast, .zero, false)
+    @State private var leap = 0
+    private func tapped(_ at: CGPoint) {
+        let wide = Double(tab.web?.window?.bounds.width ?? 800), side = at.x < wide / 3 ? -1 : at.x > wide * 2 / 3 ? 1 : 0
+        if side != 0, last.at > .now - 0.34, hypot(at.x - last.place.x, at.y - last.place.y) < 90 {
+            film.keys = last.keys
+            leap = (leap.signum() == side ? leap : 0) + side * 10
+            run("skip(\(side * 10))")
+            last = (.now, at, last.keys)
+            let now = leap
+            Task { try? await Task.sleep(for: .milliseconds(650)); if leap == now { withAnimation(.easeOut(duration: 0.2)) { leap = 0 } } }
+            return
+        }
+        last = (.now, at, film.keys)
+        withAnimation(.easeOut(duration: 0.2)) { film.keys.toggle() }
+    }
+
     var body: some View {
         let p = tab.reel ?? Playing()
         ZStack {
             Color.black.opacity(film.keys ? 0.4 : 0.001).ignoresSafeArea().contentShape(.rect)
-                .onTapGesture { withAnimation(.easeOut(duration: 0.2)) { film.keys.toggle() } }
-                .gesture(LongPressGesture(minimumDuration: 0.42, maximumDistance: 9).sequenced(before: DragGesture(minimumDistance: 0)).onChanged { g in
+                .gesture(SpatialTapGesture().onEnded { tapped($0.location) })
+                .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { g in
+                    // Down, as on the page below: back to it.
+                    if !rush, g.translation.height > 60, g.translation.height > abs(g.translation.width) * 1.3 { film.shut() }
+                })
+                .simultaneousGesture(LongPressGesture(minimumDuration: 0.42, maximumDistance: 9).sequenced(before: DragGesture(minimumDistance: 0)).onChanged { g in
                     guard case .second(true, _) = g, !rush, Wish.rush > 0, p.playing else { return }
                     rush = true
                     film.keys = false
                     run("haste(true, \(Wish.rush))")
                 }.onEnded { _ in if rush { rush = false; run("haste(false)") } })
                 .accessibilityLabel("操作を出す").accessibilityAddTraits(.isButton).accessibilityIdentifier("phonefilm")
+            if leap != 0 {
+                HStack {
+                    if leap > 0 { Spacer() }
+                    VStack(spacing: 4) { Image(systemName: leap > 0 ? "forward.fill" : "backward.fill").font(.title3); Text("\(abs(leap))秒").font(.footnote.weight(.semibold).monospacedDigit()) }
+                        .foregroundStyle(.white).shadow(color: .black.opacity(0.6), radius: 3).frame(width: 150)
+                    if leap < 0 { Spacer() }
+                }
+                .allowsHitTesting(false).accessibilityIdentifier("phonefilmleap")
+            }
             if film.keys {
                 VStack {
                     HStack(spacing: 8) {

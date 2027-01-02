@@ -52,9 +52,17 @@ final class Tear {
     func alone() {
         guard !browser.bare else { return }
         begin()
-        guard on, !calm else { on = false; browser.bare = true; return }
+        guard on, !calm else { on = false; browser.bare = true; hint(); return }
         gap = 1
         away()
+    }
+
+    /// On an iPhone nothing is left on the page to get the bars back with. How it is done is said the first few times.
+    private func hint() {
+        let said = UserDefaults.standard.integer(forKey: "tear.said")
+        guard Phone.on, said < 3 else { return }
+        UserDefaults.standard.set(said + 1, forKey: "tear.said")
+        browser.say(Notice(kind: .word, words: "左下か右下の端から内側へなでると、バーが戻ります"))
     }
 
     private func away() {
@@ -70,6 +78,7 @@ final class Tear {
         (coming, turn) = (true, turn + 1)
         let mine = turn
         browser.bare = true
+        hint()
         Task {
             try? await Task.sleep(for: .milliseconds(50))
             if mine == turn { coming = false }
