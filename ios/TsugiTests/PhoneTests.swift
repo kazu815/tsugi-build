@@ -63,7 +63,8 @@ final class PhoneTests: XCTestCase {
         let row = app.cells.firstMatch.frame; print("note seek", seek.frame, "row", row); XCTAssertGreaterThanOrEqual(row.minY, seek.frame.maxY, "not over the list")
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: row.midX, dy: row.midY)).tap(); sleep(2); XCTAssertFalse(app.keyboards.firstMatch.exists, "away"); XCTAssert(seek.exists, "and nothing was opened")
         app.buttons["閉じる"].firstMatch.tap(); sleep(2)
-        any(app, "plus").tap(); sleep(3); let w = app.windows.firstMatch.frame
+        for _ in 0..<20 where seek.exists || !any(app, "plus").isHittable { sleep(1) }; shot("after-history")
+        any(app, "plus").tap(); sleep(4); let w = app.windows.firstMatch.frame
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: w.width - 2, dy: w.height * 0.7)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: w.width * 0.6, dy: w.height * 0.7)), withVelocity: 900, thenHoldForDuration: 0.1)
         XCTAssert(any(app, "memo").waitForExistence(timeout: 8), "the memo on a new tab"); shot("memo-start")
     }

@@ -7,7 +7,7 @@ final class TapPhoneTests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         try? FileManager.default.createDirectory(atPath: "/tmp/tsugi-shots", withIntermediateDirectories: true)
         for f in ["aim", "tapped", "probe"] { try? FileManager.default.removeItem(atPath: "/tmp/tsugi-shots/\(f).txt") }
-        let app = XCUIApplication()
+        let app = XCUIApplication(); if app.state != .notRunning { app.terminate(); sleep(3) }
         app.launchArguments = ["-demo", "browser", "-show", "probe", "-probe", show, "-steady", "YES", "-browser.bare", "NO", "-browser.side", "NO"] + more
         app.launch(); return app
     }
