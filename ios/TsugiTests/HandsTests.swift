@@ -117,7 +117,7 @@ final class HandsTests: XCTestCase {
         let app = start("http://127.0.0.1:8099/stone", phone: phone); XCTAssert(wait("at", "/stone", 150)); sleep(3)
         any(app, "menu").tap(); named(app, "画面を分ける").tap(); XCTAssert(wait("panes", "2", 15)); sleep(5)
         any(app, "menu").tap(); let keep = named(app, "いまの並びを保存"); XCTAssert(keep.waitForExistence(timeout: 8)); keep.tap(); sleep(2)
-        if phone { any(app, "menu").tap(); named(app, "新しいタブ").tap() } else { any(app, "plus").tap() }; XCTAssert(wait("panes", "1", 10)); sleep(3); shot("sets")
+        any(app, "plus").tap(); XCTAssert(wait("panes", "1", 10)); sleep(3); shot("sets")
         let set = any(app, "set"); XCTAssert(set.waitForExistence(timeout: 8)); set.tap()
         XCTAssert(wait("panes", "2", 15), "together again"); print("note sets", now("tabs")); sleep(2); shot("set-open")
     }

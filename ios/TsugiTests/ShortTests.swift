@@ -22,7 +22,8 @@ class ShortBase: XCTestCase {
         // Off, it stays where it is.
         let first = now("at"); sleep(7); XCTAssertEqual(now("at"), first, "stays")
         // The window with the speed.
-        any("deck").tap(); sleep(2); shot("meter-" + skin)
+        func open() { if phone || skin == "plain" { any("deck").tap() } else { app.buttons["動画の操作"].firstMatch.tap() } }
+        open(); sleep(2); shot("meter-" + skin)
         let deck = app.buttons["×2"].firstMatch; XCTAssert(deck.waitForExistence(timeout: 8), "with its keys")
         if phone { XCTAssertFalse(any("resize").exists, "as large as it is"); XCTAssertFalse(any("carry").exists, "where it is") }
         else if skin != "plain" {
@@ -33,7 +34,7 @@ class ShortBase: XCTestCase {
         let key = app.switches["onward"].firstMatch; XCTAssert(key.waitForExistence(timeout: 5), "the switch")
         key.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap(); sleep(1); XCTAssertEqual(now("onward"), "true"); shot("meter-on")
         XCTAssert(until(45) { now("at") != first }, "the next one"); print("note next", said.joined(separator: " "))
-        if any("shut").exists { any("shut").tap() } else { any("deck").tap() }; sleep(1)
+        if any("shut").exists { any("shut").tap() } else { open() }; sleep(1)
         // From the middle to the right: gone. Up and down is YouTube's.
         let w = app.webViews.firstMatch.frame
         func at(_ x: Double, _ y: Double) -> XCUICoordinate { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: w.minX + w.width * x, dy: w.minY + w.height * y)) }
