@@ -53,7 +53,8 @@ final class WalkTests: XCTestCase {
         sleep(2)
         let crosses = app.buttons.matching(NSPredicate(format: "label == '閉じる'")).allElementsBoundByIndex.map(\.frame)
         print("note crosses", crosses, "done", app.buttons["完了"].exists)
-        app.buttons["閉じる"].firstMatch.tap()
+        // XCTest may take the whole card for the key's place; the key itself is at its upper right corner.
+        if let c = crosses.first { app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: c.maxX - 22, dy: c.minY + 20)).tap() }
         sleep(2)
         app.buttons["完了"].tap()
         any("menu").tap()
