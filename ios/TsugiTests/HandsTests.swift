@@ -71,7 +71,7 @@ final class HandsTests: XCTestCase {
     func test4Memo() {
         var app = start(); XCTAssert(wait("at", "/links", 150)); sleep(3)
         let w = app.windows.firstMatch.frame
-        func pull() { point(app, w, 0.998, 0.72).press(forDuration: 0.05, thenDragTo: point(app, w, 0.7, 0.72), withVelocity: 900, thenHoldForDuration: 0.1) }
+        func pull() { point(app, w, 0.998, 0.82).press(forDuration: 0.05, thenDragTo: point(app, w, 0.7, 0.82), withVelocity: 900, thenHoldForDuration: 0.1) }
         pull(); XCTAssert(any(app, "memo").waitForExistence(timeout: 8), "out from the border")
         let words = any(app, "memowords"); words.tap(); sleep(2); app.typeText("kaimono"); sleep(1); shot("memo-words")
         any(app, "memoshot").tap(); sleep(3)
@@ -87,7 +87,7 @@ final class HandsTests: XCTestCase {
     func drop(phone: Bool) {
         let app = start(phone: phone); XCTAssert(wait("at", "/links", 200)); sleep(3)
         let w = app.windows.firstMatch.frame
-        point(app, w, 0.998, 0.72).press(forDuration: 0.05, thenDragTo: point(app, w, 0.7, 0.72), withVelocity: 900, thenHoldForDuration: 0.1)
+        point(app, w, 0.998, 0.82).press(forDuration: 0.05, thenDragTo: point(app, w, 0.7, 0.82), withVelocity: 900, thenHoldForDuration: 0.1)
         XCTAssert(any(app, "memo").waitForExistence(timeout: 8))
         let words = any(app, "memowords"); words.tap(); sleep(2); app.typeText("kaimono"); sleep(1)
         let had = Int(now("memo")) ?? 0

@@ -38,7 +38,7 @@
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(`
         [${HERE}] .ytp-chrome-bottom,[${HERE}] .ytp-chrome-top,[${HERE}] .ytp-gradient-bottom,[${HERE}] .ytp-gradient-top,[${HERE}] .ytp-bezel,[${HERE}] .ytp-bezel-text-wrapper,[${HERE}] .ytp-doubletap-ui-legacy,[${HERE}] .ytp-cued-thumbnail-overlay .ytp-large-play-button{opacity:0!important;pointer-events:none!important}
-        [${HERE}] .ytp-settings-menu{top:56px!important;bottom:auto!important;right:12px!important;max-height:calc(100% - 70px)!important;z-index:80!important}
+        [${HERE}] .ytp-settings-menu{opacity:0!important;pointer-events:none!important}
         [data-tsugi-scrub] .ytp-tooltip,[${HERE}] .ytp-tooltip,[data-tsugi-scrub] .ytp-caption-window-container{opacity:0!important}
         [data-tsugi-full] .ytp-caption-window-container{zoom:var(--tsugi-k);width:calc(100%*var(--tsugi-k))!important;height:calc(100%*var(--tsugi-k))!important;transform:scale(calc(1/var(--tsugi-k)));transform-origin:0 0;will-change:transform}
         [${HERE}="bare"] .caption-window.ytp-caption-window-bottom{margin-bottom:12px!important}
@@ -46,11 +46,19 @@
         [data-tsugi-split]>body{overflow:hidden!important;height:100vh!important;min-height:0!important;position:relative!important}
         [data-tsugi-left]{display:flex!important;flex-direction:column!important;height:var(--tsugi-high)!important;min-height:0!important;overflow:hidden!important}
         [data-tsugi-left]>*{flex:none}
-        ytd-pull-to-refresh,yt-pull-to-refresh,#pull-to-refresh,[data-tsugi-round]{display:none!important}
+        yt-page-navigation-progress,ytd-app>#progress,yt-progress-bar{display:none!important}
+        ytd-pull-to-refresh,yt-pull-to-refresh,#pull-to-refresh,[id*="pull-to-refresh" i],[class*="pull-to-refresh" i],[class*="pulltorefresh" i],[data-tsugi-round]{display:none!important}
         :root:not([data-tsugi-glow]) :is(#cinematics,#cinematics-container,#cinematics-full-bleed-container){display:none!important}
         [data-tsugi-menu] :is(.ytp-settings-menu,.ytp-popup.ytp-settings-menu){opacity:0!important;pointer-events:none!important}
         [data-tsugi-cols] ytd-rich-grid-renderer{--ytd-rich-grid-items-per-row:var(--tsugi-cols)!important;--ytd-rich-grid-item-margin:12px!important;--ytd-rich-grid-item-max-width:none!important}
+        [data-tsugi-home] ytd-rich-grid-renderer>#contents>*{order:3}
+        ${[1, 2, 3, 4].map(n => `[data-tsugi-home][data-tsugi-cols="${n}"] ytd-rich-grid-renderer>#contents>ytd-rich-item-renderer:nth-child(-n+${n} of ytd-rich-item-renderer:not([hidden]):not(:has(ytd-ad-slot-renderer)))`).join()}{order:1}
+        [data-tsugi-home] ytd-rich-grid-renderer>#contents>ytd-rich-section-renderer:nth-child(1 of ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts],ytm-shorts-lockup-view-model)){order:2}
+        [data-tsugi-home] :is(ytd-rich-shelf-renderer[is-shorts],ytd-rich-shelf-renderer:has(ytm-shorts-lockup-view-model)) #contents{display:flex!important;flex-wrap:nowrap!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:none!important;overscroll-behavior-x:contain!important}
+        [data-tsugi-home] :is(ytd-rich-shelf-renderer[is-shorts],ytd-rich-shelf-renderer:has(ytm-shorts-lockup-view-model)) #contents>ytd-rich-item-renderer{display:block!important;flex:0 0 calc((100% - 60px)/(var(--tsugi-shorts,6) + .3))!important;width:auto!important;max-width:none!important;margin:0 12px 0 0!important}
+        [data-tsugi-home] :is(ytd-rich-shelf-renderer[is-shorts],ytd-rich-shelf-renderer:has(ytm-shorts-lockup-view-model)) :is(.expand-collapse-button,#show-more-button,#show-less-button,.button-container){display:none!important}
         [data-tsugi-film] #masthead-container,[data-tsugi-film] ytd-masthead{display:none!important}
+        [data-tsugi-paned] ytd-masthead :is(#logo,ytd-topbar-logo-renderer,#country-code){display:none!important}
         [data-tsugi-foot] ytd-mini-guide-renderer,[data-tsugi-foot] #guide[persistent]{display:none!important}
         [data-tsugi-foot] ytd-page-manager{margin-left:0!important;padding-bottom:64px!important}
         [data-tsugi-foot] ytd-app{--ytd-mini-guide-width:0px!important;--ytd-persistent-guide-width:0px!important}
@@ -98,6 +106,8 @@
         [data-tsugi-chiprow]{height:0!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important}
         [data-tsugi-onerow] #frosted-glass{height:56px!important}[data-tsugi-onerow] ytd-rich-grid-renderer>#contents{padding-top:14px!important}
         [data-tsugi-side]{padding:0!important;margin:0!important}[data-tsugi-side] [data-tsugi-left]{padding:0!important;margin:0!important}
+        [data-tsugi-side] :is(#player,#player-container-outer,#player-container-inner,#player-container,ytd-player,ytd-player>#container){overflow:visible!important}
+        [data-tsugi-side] #movie_player:is([data-tsugi-tube]):not([data-tsugi-full]){overflow:visible!important;clip-path:inset(0 0 -7px)}
         [data-tsugi-side] ytd-player,[data-tsugi-side] #movie_player,[data-tsugi-side] #movie_player video{border-radius:0!important}
         [data-tsugi-clear]{contain:none!important;container-type:normal!important;content-visibility:visible!important;transform:none!important;translate:none!important;scale:none!important;rotate:none!important;filter:none!important;backdrop-filter:none!important;perspective:none!important;will-change:auto!important;clip-path:none!important;clip:auto!important;mask:none!important;isolation:auto!important;opacity:1!important;z-index:auto!important;mix-blend-mode:normal!important}
         [data-tsugi-below]{flex:1 1 0!important;min-height:0!important;overflow:hidden!important;overscroll-behavior:contain!important;padding:12px 12px 0!important;margin:0!important;box-sizing:border-box!important}
@@ -119,8 +129,9 @@
         [data-tsugi-split] ytd-watch-metadata #owner{display:flex!important;align-items:center!important;min-width:0!important;width:100%!important;margin:0!important}
         [data-tsugi-split] #owner ytd-video-owner-renderer{flex:1 1 auto!important;min-width:0!important;margin:0!important;padding:0!important}
         [data-tsugi-split] #owner #avatar,[data-tsugi-split] #owner #avatar img{width:32px!important;height:32px!important}[data-tsugi-split] #owner #avatar{margin-right:12px!important}
-        [data-tsugi-split] #owner #upload-info{display:flex!important;flex-direction:row!important;align-items:baseline!important;gap:8px!important;min-width:0!important}
+        [data-tsugi-split] #owner #upload-info{display:flex!important;flex-direction:row!important;align-items:baseline!important;gap:8px!important;justify-content:flex-start!important;min-width:0!important;margin:0!important;text-align:left!important}
         [data-tsugi-split] #owner ytd-channel-name{min-width:0!important;font-size:15px!important}[data-tsugi-split] #owner #owner-sub-count{flex:none!important;font-size:13px!important}
+        [data-tsugi-split] #owner #owner-sub-count[data-tsugi-many]{font-size:0!important}[data-tsugi-many]::after{content:attr(data-tsugi-many);font-size:13px;line-height:18px}
         [data-tsugi-split] #owner #subscribe-button{margin:0 0 0 8px!important;flex:none!important}
         [data-tsugi-acts-row]{display:block!important;width:100%!important;max-width:none!important;min-width:0!important;margin:12px 0!important;overflow:hidden!important}
         [data-tsugi-acts-row] :is(#actions-inner,#menu){width:max-content!important;max-width:none!important;margin:0!important;display:block!important}
@@ -179,7 +190,9 @@
         .mid .big{width:68px;height:68px}.mid .big svg{width:42px;height:42px}
         .lt{position:absolute;left:8px;top:8px}
         .rt{position:absolute;right:8px;top:8px;display:flex;gap:6px}
-        .lb{position:absolute;left:14px;bottom:20px;background:#0007;border-radius:16px;padding:7px 12px;font-variant-numeric:tabular-nums}
+        .lb{position:absolute;left:12px;right:64px;bottom:16px;display:flex;gap:8px;align-items:center;font-variant-numeric:tabular-nums;pointer-events:none}
+        .lb>div,.lb>button{flex:none;box-sizing:border-box;height:30px;line-height:30px;border-radius:15px;padding:0 11px;background:#0005}
+        .lb>button{flex:0 1 auto;min-width:0;width:auto;display:flex;align-items:center;gap:4px;font-weight:600}.lb>button[hidden]{display:none}.lb>button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.lb>button svg{width:15px;height:15px;flex:none}
         .lb i{font-style:normal;opacity:.7}
         .rb{position:absolute;right:10px;bottom:14px}.rb button{background:#0007;width:40px;height:40px}
         .auto{width:40px;height:22px;border-radius:11px;background:#fff6;position:relative;pointer-events:none}
@@ -188,10 +201,11 @@
         .off svg{opacity:.55}
         .line{position:absolute;left:0;right:0;bottom:0;height:26px;pointer-events:none}
         .on .line{pointer-events:auto}
-        .line b{position:absolute;left:0;bottom:0;height:3px;background:#fff5;width:100%;transition:height .12s}
+        .bars{position:absolute;left:0;right:0;bottom:0;height:5px;-webkit-mask:var(--cuts,none);mask:var(--cuts,none)}
+        .line b{position:absolute;left:0;bottom:0;height:1.5px;background:#fff5;width:100%;transition:height .12s}
         .line b+b{background:#fff6;width:0}.line b+b+b{background:#f03;width:0}
-        .hold .line b{height:6px}
-        .knob{position:absolute;bottom:-5px;width:14px;height:14px;margin-left:-7px;border-radius:50%;background:#f03;opacity:0;transform:scale(.4);transition:opacity .15s,transform .15s}
+        .hold .line b{height:4px}
+        .knob{position:absolute;bottom:-5px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#f03;opacity:0;transform:scale(.4);transition:opacity .15s,transform .15s}
         .on .knob{opacity:1;transform:none}.hold .knob{transform:scale(1.4)}
         .at{position:absolute;bottom:40px;transform:translateX(-50%);background:#000b;border-radius:10px;padding:6px 10px;font-weight:600;opacity:0;font-variant-numeric:tabular-nums}
         .hold .at{opacity:1}.hold .mid,.hold .lt,.hold .rt,.hold .lb,.hold .rb{visibility:hidden}.hold .dim{opacity:0}
@@ -255,7 +269,10 @@
         u.full = button('全画面', [PATHS.full], () => { if (ask(filled || document.fullscreenElement ? 'page' : 'full')) return; press('.ytp-fullscreen-button') || (document.fullscreenElement ? document.exitFullscreen() : player?.requestFullscreen?.()); });
         u.time = el('span'); u.length = el('i');
         u.loaded = el('b'); u.done = el('b'); u.knob = el('span', 'knob'); u.at = el('span', 'at');
-        u.line = el('div', 'line', el('b'), u.loaded, u.done, u.knob);
+        u.bars = el('div', 'bars', el('b'), u.loaded, u.done);
+        u.line = el('div', 'line', u.bars, u.knob);
+        u.part = button('チャプター', [], () => { if (!filled && !document.fullscreenElement) talkTo('parts'); });
+        u.partName = el('span'); u.part.append(u.partName, icon(PATHS.on)); u.part.hidden = true;
         u.left = el('div', 'leap l', '10秒戻る'); u.right = el('div', 'leap r', '10秒進む');
         u.again = button('元の大きさに戻す', [PATHS.full], () => grow());
         u.stop = button('閉じる', [PATHS.close], () => { video?.pause(); grow(); });
@@ -263,7 +280,7 @@
         u.scene = el('div', 'scene');
         u.box = el('div', '', u.scene, el('div', 'dim'), u.left, u.right, el('div', 'all',
             el('div', 'lt', u.down), el('div', 'rt', u.auto, u.pip, u.air, u.words, u.gear), el('div', 'mid', u.prev, u.play, u.next),
-            el('div', 'lb', u.time, u.length), el('div', 'rb', u.full)), u.line, u.at, el('div', 'mini', u.again, u.playSmall, u.stop), u.menu, u.lock);
+            el('div', 'lb', el('div', '', u.time, u.length), u.part), el('div', 'rb', u.full)), u.line, u.at, el('div', 'mini', u.again, u.playSmall, u.stop), u.menu, u.lock);
         root.append(u.box);
         // Nor does the player hear of the buttons that lie on it.
         for (const n of TOUCHES) host.addEventListener(n, e => e.stopPropagation());
@@ -363,7 +380,33 @@
         let end = 0;
         for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 1) end = Math.max(end, b.end(i));
         ui.loaded.style.width = `${d ? Math.max(0, Math.min(100, (end - low) / d * 100)) : 0}%`;
+        const now = stale ? null : parts.list.findLast(x => x.at <= t + 0.2), name = now?.name ?? '';
+        if (ui.partName.textContent !== name) { ui.partName.textContent = name; ui.part.hidden = !name; ui.part.setAttribute('aria-label', name ? `チャプター ${name}` : 'チャプター'); lit(); }
     };
+    // ---- The film's chapters ----
+    // YouTube's page knows them: when each begins, its name and its picture. The line has a gap between
+    // two of them, as in the app.
+    const parts = { id: '', list: [], tries: 0, due: 0 };
+    const cuts = () => {
+        if (!ui) return;
+        const [low, high] = span(), d = high - low, all = parts.list.slice(1).map(x => (x.at - low) / d * 100).filter(n => n > 0 && n < 100);
+        const v = d > 0 && all.length ? `linear-gradient(90deg,${['#000 0', ...all.map(n => `#000 calc(${n.toFixed(3)}% - 1.5px),#0000 calc(${n.toFixed(3)}% - 1.5px),#0000 calc(${n.toFixed(3)}% + 1.5px),#000 calc(${n.toFixed(3)}% + 1.5px)`), '#000 100%'].join()})` : 'none';
+        if (ui.bars.style.getPropertyValue('--cuts') !== v) ui.bars.style.setProperty('--cuts', v);
+    };
+    const chapters = () => {
+        const id = on() ? vid() : '';
+        if (id !== parts.id) { Object.assign(parts, { id, list: [], tries: 0 }); clearTimeout(parts.due); parts.due = 0; cuts(); tick(); }
+        if (!id || parts.list.length || parts.due || parts.tries > 5) { if (parts.list.length) cuts(); return; }
+        parts.due = setTimeout(async () => {
+            parts.tries++;
+            const got = await native.postMessage({ t: 'chapters', id }).catch(() => null);
+            parts.due = 0;
+            if (parts.id !== id || !Array.isArray(got) || got.length < 2) return;
+            parts.list = got; cuts(); tick(); if (split?.open === 'parts') lie();
+        }, 500 + parts.tries * 1500);
+    };
+    // The one that is on stands out in the list.
+    const lit = () => { const list = split?.parts; if (!list?.children.length) return; const t = video?.currentTime ?? 0, k = parts.list.findLastIndex(x => x.at <= t + 0.2); [...list.children].forEach((e, i) => e.classList.toggle('now', i === k)); };
     let faded = -1e9;
     const show = yes => {
         if (shown && !yes) faded = performance.now();
@@ -376,7 +419,7 @@
     // Gone by themselves after a while, but not while the film stands still or a menu is open.
     function stay(ms = 3000) {
         clearTimeout(hiding);
-        hiding = setTimeout(() => { if (menu || locked) return; if (video?.paused || scrub || open()) stay(1500); else show(false); }, ms);
+        hiding = setTimeout(() => { if (menu || locked) return; if (video?.paused || scrub) stay(1500); else show(false); }, ms);
     }
     // ---- What the wheel opens ----
 
@@ -421,7 +464,7 @@
         } else ui.menu.replaceChildren(now);
     };
     const mainLeaf = way => {
-        const all = read(theirs()); if (!all.length) return false;
+        const all = read(theirs());
         menu.rows.clear(); menu.deep = 0;
         const rows = [], left = new Set(all);
         for (const [is, art, name] of ORDER) {
@@ -449,6 +492,40 @@
             }, { icon: x.art ?? PATHS.gear, value: x.box ? '' : x.value, box: x.box, yes, more: !x.box });
         })], way);
     };
+    // YouTube's own menu is only ever opened behind Tsugi's, to read from it and to press in it, and is never seen.
+    // It may come and go by itself, and takes a moment for both: what counts is what it says of itself.
+    const box = () => player?.querySelector('.ytp-settings-menu');
+    const open = () => {
+        const m = box(); if (!m) return false;
+        const said = player.querySelector('.ytp-settings-button')?.getAttribute('aria-expanded');
+        return said === 'true' || said !== 'false' && getComputedStyle(m).display !== 'none' && m.offsetHeight > 0;
+    };
+    let closing = 0, reading = false;
+    const closeTheirs = () => {
+        if (closing) return;
+        const mine = player; let n = 0, calm = 0, next = 0;
+        mine?.setAttribute('data-tsugi-menu', '');
+        closing = setInterval(() => {
+            const now = performance.now();
+            if (menu || reading || mine !== player) { clearInterval(closing); closing = 0; return; }
+            if (!open()) { if (++calm > 5) { clearInterval(closing); closing = 0; mine?.removeAttribute('data-tsugi-menu'); } return; }
+            calm = 0;
+            // One press, and time for it to go: a second one too soon would bring it back.
+            if (now < next || n > 8) return;
+            n++; next = now + 450; press('.ytp-settings-button');
+        }, 70);
+    };
+    const openTheirs = async ms => {
+        const end = performance.now() + ms;
+        let next = 0;
+        while (performance.now() < end) {
+            if (read(theirs()).length && open()) return true;
+            // (It may take more than a second to come. A press too many would put it away again.)
+            if (!open() && performance.now() > next) { next = performance.now() + 1700; press('.ytp-settings-button'); }
+            await new Promise(r => setTimeout(r, 30));
+        }
+        return read(theirs()).length > 0;
+    };
     // Into one of YouTube's own lists: qualities, speeds, languages.
     const deeper = async (item, name, fromRest = false) => {
         const was = theirs(), m = menu; m.busy = true;
@@ -457,11 +534,14 @@
         if (menu !== m) return;
         m.busy = false;
         if (!p) { menuShut(); return; }
+        listing(m, p, name, fromRest);
+    };
+    const listing = (m, p, name, fromRest) => {
         m.rows.clear(); m.deep = 2;
         const back = async () => {
             const b = theirs()?.querySelector('.ytp-panel-back-button,.ytp-panel-header button,.ytp-panel-title'); b?.click();
             await until(() => { const q = theirs(); return q && q !== p && read(q).length; }, 600);
-            if (menu === m) { if (fromRest) rest(-1); else if (!mainLeaf(-1)) menuShut(); }
+            if (menu === m) { if (fromRest) rest(-1); else mainLeaf(-1); }
         };
         m.up = back;
         leaf([rowOf(name, back, { icon: PATHS.back, head: true }), ...read(p).map(x => rowOf(x.name, async e => {
@@ -469,7 +549,7 @@
             const c = e.querySelector('svg'); if (c) c.style.visibility = '';
             const now = theirs();
             x.i.click();
-            if (!x.one) { const q = await until(() => { const q = theirs(); return q && q !== now && read(q).length ? q : null; }, 500); if (q && menu === m) return menuShut(true); }
+            if (!x.one) { const q = await until(() => { const q = theirs(); return q && q !== now && read(q).length ? q : null; }, 500); if (q && menu === m) return listing(m, q, x.name, fromRest); }
             setTimeout(() => { if (menu === m) menuShut(); }, 140);
         }, { icon: PATHS.check, value: x.value })).map((e, i) => { const x = read(p)[i]; if (x && !x.yes) e.querySelector('svg').style.visibility = 'hidden'; return e; })], 1);
     };
@@ -478,22 +558,20 @@
         const m = menu = { rows: new Map(), leaf: null, left: new Set(), deep: 0 };
         player.setAttribute('data-tsugi-menu', '');
         clearTimeout(hiding);
-        if (!open()) press('.ytp-settings-button');
-        await until(() => read(theirs()).length > 0, 500);
+        // What is Tsugi's own in it is there at once; YouTube's comes as soon as it can be read, and is never shown itself.
+        const ready = read(theirs()).length > 0 && open() || await Promise.race([openTheirs(4000), new Promise(r => setTimeout(r, 260, null))]);
         if (menu !== m) return;
-        // One that can't be read is shown as it is.
-        if (!mainLeaf(0)) { menu = null; player.removeAttribute('data-tsugi-menu'); stay(8000); return; }
+        mainLeaf(0);
+        if (!ready) until(() => menu !== m || open() && read(theirs()).length > 0, 4000).then(() => { if (menu === m && m.deep === 0 && read(theirs()).length) mainLeaf(0); });
         held(true);
         ui.box.classList.add('list');
     };
-    // With `theirs`, YouTube's own goes on where Tsugi's can't.
-    const menuShut = (own = false) => {
+    const menuShut = () => {
         if (!menu) return;
         menu = null;
         held(false);
         ui.box.classList.remove('list');
-        if (own) player.removeAttribute('data-tsugi-menu');
-        else { if (open()) press('.ytp-settings-button'); setTimeout(() => { if (!menu) player?.removeAttribute('data-tsugi-menu'); }, 300); }
+        closeTheirs();
         setTimeout(() => { if (!menu) ui?.menu.replaceChildren(); }, 260);
         state(); stay();
     };
@@ -519,15 +597,12 @@
         if (dimmed || glows() || menu || shown || !on() || !video || video.readyState < 3 || video.paused || open() || !document.querySelector('#cinematics canvas,#cinematics-container canvas')) return;
         dimmed = true;
         player.setAttribute('data-tsugi-menu', '');
-        press('.ytp-settings-button');
-        const x = await until(() => read(theirs()).find(x => GLOW.test(x.name)), 500);
-        if (x?.yes) x.i.click();
-        if (menu) return;
-        if (open()) press('.ytp-settings-button');
-        setTimeout(() => { if (!menu) player?.removeAttribute('data-tsugi-menu'); }, 300);
+        reading = true;
+        try {
+            if (await openTheirs(1500) && !menu) { const x = read(theirs()).find(x => GLOW.test(x.name)); if (x?.yes) x.i.click(); }
+        } finally { reading = false; }
+        if (!menu) closeTheirs();
     };
-
-    const open = () => { const m = player?.querySelector('.ytp-settings-menu,.ytp-popup'); return !!m && getComputedStyle(m).display !== 'none' && m.offsetHeight > 0; };
 
     const settle = () => {
         const p = on() ? document.querySelector('#movie_player') : null, v = p?.querySelector('video');
@@ -551,6 +626,8 @@
             for (const e of ['timeupdate', 'progress']) v.addEventListener(e, () => { if (shown || dock || e === 'timeupdate') tick(); });
         }
         if (!player.hasAttribute(HERE)) player.setAttribute(HERE, shown ? 'on' : 'bare');
+        // Left open by whatever it was: it isn't seen, but it would take fingers and keys.
+        if (!menu && !reading && !closing && open()) closeTheirs();
     };
 
     // ---- Fingers on the film ----
@@ -567,8 +644,9 @@
         if (e.composedPath().some(x => x instanceof Element && (x.hasAttribute('data-tsugi-chat') || x.hasAttribute('data-tsugi-skip')))) return false;
         return e.composedPath().includes(ui.host) ? 'ours' : !(t instanceof Element && t.closest(THEIRS));
     };
-    // Around the red line, further up than it looks. It is meant once the finger goes sideways.
-    const line = (x, y) => { const r = seat(); return !dock && y > r.bottom - (shown ? 46 : 24) && y < r.bottom + 14 && x > r.left && x < r.right; };
+    // The red line can be moved from anywhere in the lower part of the film, up to a little below its middle.
+    // It is meant once the finger goes sideways.
+    const line = (x, y) => { const r = seat(); return !dock && y > r.bottom - Math.max(46, r.height * 0.45) && y < r.bottom + 14 && x > r.left && x < r.right; };
     // Where the film's buttons are laid out; in full screen only as far as the screen shows it.
     const seat = () => (ui?.host.isConnected ? ui.host : player).getBoundingClientRect();
     const real = e => e.isTrusted || e.bench || e.again;
@@ -577,7 +655,7 @@
     // all: where the finger rests a little, slips a little, taps twice in a row, or something on the
     // page changes meanwhile. So the finger itself counts, and what it began on.
     const aim = (x, y) => {
-        if (dock || scrub || menu || locked || !ui?.host.isConnected || !(shown || performance.now() - faded < 320) || open()) return null;
+        if (dock || scrub || menu || locked || !ui?.host.isConnected || !(shown || performance.now() - faded < 320)) return null;
         let best = null, near = 1e9;
         const k = ui.host.getBoundingClientRect().width / (ui.host.offsetWidth || 1) || 1;
         for (const b of acts.keys()) {
@@ -720,7 +798,6 @@
     const touched = x => {
         if (menu) return menuShut();
         if (locked) return lockShown();
-        if (open()) { press('.ytp-settings-button'); return; }
         if (dock) return grow();
         const r = player.getBoundingClientRect(), part = (x - r.left) / r.width, side = part < 0.36 ? -1 : part > 0.64 ? 1 : 0, now = performance.now();
         // The second of two taps on one side leaps, as does each one after it.
@@ -1067,7 +1144,7 @@
     let running = null;
     addEventListener('touchstart', () => { if (running) { cancelAnimationFrame(running.run); running = null; } }, { capture: true, passive: true });
 
-    let find = null, gaveUp = '';
+    let find = null, gaveUp = '', gaveAt = 0, misses = 0, stood = false;
     const row = () => {
         const root = document.documentElement, head = document.querySelector('ytd-masthead'), start = head?.querySelector('#start'), end = head?.querySelector('#end'), center = head?.querySelector('#center');
         const chips = first(document, 'ytd-page-manager>:not([hidden]) ytd-feed-filter-chip-bar-renderer #chips-wrapper', 'ytd-page-manager>:not([hidden]) ytd-search-header-renderer yt-chip-cloud-renderer', 'ytd-page-manager>:not([hidden]) ytd-search yt-chip-cloud-renderer');
@@ -1101,7 +1178,7 @@
         find.b.setAttribute('aria-label', finding ? '検索を閉じる' : '検索');
         tint(find.host);
         const at = location.pathname + innerWidth;
-        if (gaveUp && gaveUp !== at) gaveUp = '';
+        if (gaveUp && (gaveUp !== at || performance.now() - gaveAt > 4000)) gaveUp = '';
         if (!chips || gaveUp) { if (root.hasAttribute('data-tsugi-onerow')) off(); return; }
         for (const e of document.querySelectorAll('[data-tsugi-chips]')) if (e !== chips) { e.removeAttribute('data-tsugi-chips'); for (const s of ['left', 'top', 'width']) e.style[s] = ''; }
         const last = start.querySelector('#logo') ?? start.lastElementChild ?? start;
@@ -1127,9 +1204,13 @@
         // Is it really to be seen and pressed there?
         if (document.querySelector('ytd-popup-container tp-yt-iron-dropdown:not([aria-hidden="true"]),tp-yt-app-drawer[opened],tp-yt-paper-dialog[opened]') || cover) return;
         const hit = document.elementFromPoint(x + Math.min(40, w / 2), y + 28);
-        if (hit && !chips.contains(hit)) {
+        if (hit && chips.contains(hit)) { misses = 0; stood = true; }
+        // Something may lie there for a moment, as while the browser's bars go and come. Where it has
+        // worked once it stays; else it is given up only after several looks, and tried again later.
+        if (hit && !chips.contains(hit) && !stood) {
             if (!chips.closest('[data-tsugi-clear]')) { for (let e = chips.parentElement; e; e = e.parentElement) e.setAttribute('data-tsugi-clear', ''); set(x, y); if (chips.contains(document.elementFromPoint(x + Math.min(40, w / 2), y + 28))) return; }
-            gaveUp = at; off();
+            if (++misses < 5) return setTimeout(row, 300);
+            misses = 0; gaveUp = at; gaveAt = performance.now(); off();
         }
     };
     let shutAt = -1e9, listAt = -1e9;
@@ -1351,6 +1432,31 @@
         if (!real(e) || on() || document.documentElement.hasAttribute('data-tsugi-shorts')) return;
         if (e.composedPath().some(x => x instanceof HTMLAnchorElement && /\/(watch\?|shorts\/)/.test(x.href))) native.postMessage({ t: 'list' }).catch(() => {});
     }, { capture: true, passive: true });
+    // Whether the page around has something to show where it will be seen.
+    const painted = () => {
+        let n = 0;
+        for (const [x, y] of [[0.2, 0.25], [0.5, 0.25], [0.2, 0.5], [0.5, 0.5], [0.3, 0.75], [0.8, 0.3]]) {
+            const e = document.elementFromPoint(innerWidth * x, innerHeight * y);
+            if (e && e.closest('ytd-page-manager img,ytd-page-manager a,ytd-page-manager h1,ytd-page-manager h3,ytd-page-manager yt-formatted-string,ytd-page-manager [class*="etadata"],ytd-page-manager video,ytd-page-manager button')) n++;
+        }
+        return n > 1;
+    };
+    // The app sees nothing but one colour where the page should be. What Tsugi laid over it or changed
+    // in it goes, and is put there anew; what it was like is said, in names only, for the diary.
+    globalThis.tsugiMend = () => {
+        const root = document.documentElement, f = document.querySelector('ytd-watch-flexy'), box = e => { const r = e?.getBoundingClientRect(); return r ? [r.left, r.top, r.width, r.height].map(Math.round).join() : '-'; };
+        const marks = [...root.attributes].map(a => a.name).filter(n => n.startsWith('data-tsugi-')).map(n => n.slice(11)).join('+');
+        const at = [[0.3, 0.3], [0.8, 0.5], [0.3, 0.8]].map(([x, y]) => { const e = document.elementFromPoint(innerWidth * x, innerHeight * y); return e ? e.localName + (e.id ? '#' + e.id.slice(0, 20) : '') : '-'; }).join('/');
+        const how = `${location.pathname.split('/')[1].slice(0, 12)}、巻${Math.round(scrollY)}/${Math.round(document.body.scrollTop)}、印${marks}、点${at}、動画${box(document.querySelector('#movie_player'))}、面${box(f)}${f?.hasAttribute('hidden') ? '隠' : ''}、体${box(document.body)}、覆${cover ? 1 : 0}分${split ? 1 : 0}隅${dock ? 1 : 0}`;
+        uncover();
+        unsplit();
+        for (const n of ['split', 'form', 'going', 'low', 'film']) root.removeAttribute(`data-tsugi-${n}`);
+        for (const e of document.querySelectorAll('[data-tsugi-docked],[data-tsugi-full]')) { e.removeAttribute('data-tsugi-docked'); e.removeAttribute('data-tsugi-full'); }
+        document.body.scrollTop = 0;
+        if (on()) scrollTo(0, 0);
+        refit(); all();
+        return how.slice(0, 400);
+    };
     globalThis.tsugiFilm = {
         // The player into iOS's full screen, or out of it. Tsugi has a picture of it over all that.
         async real(yes) {
@@ -1382,14 +1488,16 @@
             const key = { key: 'i', code: 'KeyI', keyCode: 73, which: 73, bubbles: true, cancelable: true, composed: true };
             corner = [true, true];
             document.body.dispatchEvent(new KeyboardEvent('keydown', key));
-            let last = '';
+            let last = '', bareLooks = 0;
             for (let i = 0; i < 70; i++) {
                 await new Promise(r => setTimeout(r, 30));
                 bare(); small(); keep(0);
+                // The list must not come up cut to the shape of the film's page.
+                if (!on()) divide();
                 const m = mini(), v = m?.querySelector('video');
                 if (!m) { if (i === 34 && on()) { lay(f); await new Promise(r => setTimeout(r, 340)); const r = f.getBoundingClientRect(); return [r.left / innerWidth, r.top / innerHeight, r.width / innerWidth, r.height / innerHeight]; } continue; }
                 const r = v.getBoundingClientRect(), now = [r.left / innerWidth, r.top / innerHeight, r.width / innerWidth, r.height / innerHeight], s = now.map(n => n.toFixed(3)).join();
-                if (s === last && v.readyState > 1) { areas(); return now; }
+                if (s === last && v.readyState > 1 && (painted() || ++bareLooks > 34)) { footing(); areas(); return now; }
                 last = s;
             }
             return null;
@@ -1415,19 +1523,38 @@
 
     // ---- The next page before it is there ----
 
+    // As the app does it: at once the film's place is black, the new title stands below it, and everything
+    // else is there in outline, of the size and at the places it will have. Then comes the film, by itself,
+    // and then, once, all the rest. Nothing of the film before is seen again, and nothing comes twice.
     const COVER = `
         :host{all:initial;position:fixed;left:0;right:0;bottom:0;z-index:2010;pointer-events:none;overflow:hidden}
-        .p{position:absolute;inset:0;background:var(--bg);transform:translateY(100%);will-change:transform}
-        .p.now{transform:none}.p.up{animation:up .26s cubic-bezier(.2,.8,.25,1) forwards}@keyframes up{to{transform:none}}
-        .p.away{opacity:0;transition:opacity .16s}
-        .p>*{position:absolute}
-        .v{background:#000 center/cover no-repeat;border-radius:12px;overflow:hidden}
-        h1{margin:0;font:700 20px/28px -apple-system,system-ui,sans-serif;color:var(--fg);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-        .g{background:var(--g);border-radius:8px}`;
+        .p{position:absolute;inset:0;transform:translateY(100%);will-change:transform}
+        .p.now{transform:none;animation:in .1s linear}@keyframes in{from{opacity:0}}
+        .p.up{animation:up .26s cubic-bezier(.2,.8,.25,1) forwards}@keyframes up{to{transform:none}}
+        .r{position:absolute;inset:0;background:var(--bg)}
+        .r.away,.v.away{opacity:0;transition:opacity .14s}
+        .r>*,.v{position:absolute}.v{background:#000}
+        h1{margin:0;font:600 17px/24px -apple-system,system-ui,sans-serif;color:var(--fg);display:-webkit-box;-webkit-line-clamp:var(--lines,1);-webkit-box-orient:vertical;overflow:hidden}
+        .g{background:var(--g)}`;
     let cover = null, usual = null;
+    // Where everything stood on the last film's page that was looked at.
     const measure = () => {
-        const p = document.querySelector('#movie_player')?.getBoundingClientRect(), h = document.querySelector('ytd-watch-metadata h1')?.getBoundingClientRect(), s = document.querySelector('#secondary')?.getBoundingClientRect();
-        if (!dock && p?.width > 300 && h?.width > 100 && !document.fullscreenElement) usual = { wide: innerWidth, v: [p.left, p.top + scrollY, p.width, p.height], h: [h.left, h.top + scrollY, h.width], s: s?.width > 100 && s.left > p.right - 20 ? [s.left, s.top + scrollY, s.width] : null };
+        if (!split || split.open || dock || filled || document.fullscreenElement || !player?.isConnected) return;
+        const at = e => { const r = e?.getBoundingClientRect(); return r && r.width > 3 && r.height > 3 ? [r.left, r.top, r.width, r.height] : null; };
+        const v = at(player), h = at(split.title.querySelector('h1')), side = at(split.right);
+        if (!v || !h || v[2] < 200) return;
+        const row = [...split.title.querySelectorAll('#actions button')].map(at).filter(r => r && r[0] + r[2] < v[0] + v[2]).slice(0, 7), door = at(split.door), seg = [];
+        // The two thumbs are one piece.
+        for (const r of row) { const l = seg.at(-1); if (l && r[0] - (l[0] + l[2]) < 2 && Math.abs(l[1] - r[1]) < 2) l[2] = r[0] + r[2] - l[0]; else seg.push([...r]); }
+        const pics = [...(split.right ?? split.below).querySelectorAll('yt-thumbnail-view-model,ytd-thumbnail')].map(at).filter(r => r && r[3] > 40);
+        usual = { wide: innerWidth, high: innerHeight, v, h, side, row: seg, door, meta: at(split.meta), face: at(split.title.querySelector('#owner #avatar')), sub: at(split.title.querySelector('#owner #subscribe-button button,#owner #subscribe-button')), step: pics.length > 1 && pics[0][0] === pics[1][0] ? pics[1][1] - pics[0][1] : 0, pic: pics[0] ?? null };
+    };
+    // Not seen yet: as the page is going to be laid out (divide).
+    const expected = () => {
+        const two = innerWidth >= 1000, high = Math.max(200, innerHeight), side = two ? Math.round(Math.max(innerWidth * 0.313, innerWidth - (high - 246) * 16 / 9)) : 0;
+        const w = innerWidth - side, y = Math.round(w * 9 / 16), pw = side ? side - 48 : innerWidth - 24;
+        return { wide: innerWidth, high: innerHeight, v: [0, 0, w, y], h: [12, y + 12, w - 24, two ? 24 : 48], side: side ? [w, 0, side, high] : null, meta: [12, y + 39 + (two ? 0 : 24), w - 24, 18], face: [12, y + 68 + (two ? 0 : 24), 32, 32], sub: [w - 112, y + 66 + (two ? 0 : 24), 100, 36],
+            row: [0, 1, 2, 3, 4].map(i => [12 + (i ? 138 + (i - 1) * 92 : 0), y + 112 + (two ? 0 : 24), i ? 84 : 130, 32]), door: [12, y + 156 + (two ? 0 : 24), w - 24, 66], step: 0, pic: [side ? w + 24 : 12, side ? 18 : y + 270, pw, Math.round(pw * 9 / 16)] };
     };
     const named = a => {
         const card = a.closest('ytd-rich-item-renderer,ytd-video-renderer,ytd-compact-video-renderer,yt-lockup-view-model,ytd-grid-video-renderer,ytd-playlist-video-renderer,ytd-playlist-panel-video-renderer') ?? a;
@@ -1440,8 +1567,9 @@
         cover = null;
         clearInterval(c.watch);
         document.documentElement.removeAttribute('data-tsugi-going');
-        c.page.classList.add('away');
-        setTimeout(() => c.host.remove(), 180);
+        for (const e of [c.rest, c.hole]) e.classList.add('away');
+        setTimeout(() => c.host.remove(), 160);
+        areas();
     };
     globalThis.tsugiOpened = (a, id) => {
         if (!/^[\w-]{6,20}$/.test(id) || !document.body) return;
@@ -1454,47 +1582,69 @@
         else if (signs.some(e => /^\s*(\d+:)?\d{1,2}:\d\d\s*$/.test(e.textContent))) kinds.set(id, false);
         else kinds.delete(id);
         const again = on(), title = named(a), old = again ? video : document.querySelector('ytd-miniplayer video');
-        const top = 0;
-        const u = usual?.wide === innerWidth ? usual : (() => {
-            const two = innerWidth >= 1000, w = innerWidth - (two ? 402 : 0);
-            return { v: [0, 0, w, w * 9 / 16], h: [16, w * 9 / 16 + 12, w - 32], s: two ? [w + 16, 12, 402] : null };
-        })();
-        const dark = paints();
+        const heading = () => document.querySelector('ytd-watch-flexy ytd-watch-metadata h1')?.textContent.replace(/\s+/g, ' ').trim() ?? '', before = heading();
+        const list = () => [...document.querySelectorAll('ytd-watch-flexy #related a[href*="/watch?"]')].slice(0, 6).map(x => x.href).join(), listed = list();
+        // It begins as high as the page does, behind the browser's bar as well.
+        const lift = parseFloat(document.documentElement.style.getPropertyValue('--tsugi-lift')) || 0, top = -lift;
+        const u = usual?.wide === innerWidth && usual.high === innerHeight ? usual : expected(), dark = paints();
         const host = el('div'), root = host.attachShadow({ mode: 'closed' }), look = new CSSStyleSheet();
         look.replaceSync(COVER); root.adoptedStyleSheets = [look];
         host.style.top = `${top}px`;
-        const page = el('div', `p ${again || still() ? 'now' : 'up'}`);
+        const rest = el('div', 'r'), hole = el('div', 'v'), page = el('div', `p ${again || still() ? 'now' : 'up'}`, rest, hole);
         page.style.setProperty('--bg', dark ? '#0f0f0f' : '#fff'); page.style.setProperty('--fg', dark ? '#f1f1f1' : '#0f0f0f'); page.style.setProperty('--g', dark ? '#272727' : '#e9e9e9');
-        const put = (e, x, y, w, h) => { Object.assign(e.style, { left: `${x}px`, top: `${y - top}px`, width: `${w}px`, height: h ? `${h}px` : '' }); page.append(e); return e; };
-        const v = put(el('div', 'v'), ...u.v);
-        // The picture the person has just tapped, already there. Only for the change within the page:
-        // where a page slides in, the app begins with black.
-        if (again) v.style.backgroundImage = `url("https://i.ytimg.com/vi/${id}/hqdefault.jpg")`;
-        if (title) put(el('h1', '', title), ...u.h);
-        const y = u.h[1] + (title ? 40 : 8);
-        put(el('div', 'g'), u.h[0], y, 40, 40).style.borderRadius = '50%';
-        put(el('div', 'g'), u.h[0] + 52, y + 6, 160, 12); put(el('div', 'g'), u.h[0] + 52, y + 26, 100, 10);
-        put(el('div', 'g'), u.h[0], y + 60, u.h[2], 90);
-        if (u.s) for (let i = 0; i < 8; i++) { const t = u.s[1] + i * 110; put(el('div', 'g'), u.s[0], t, 168, 94); put(el('div', 'g'), u.s[0] + 178, t + 4, u.s[2] - 190, 14); put(el('div', 'g'), u.s[0] + 178, t + 28, (u.s[2] - 190) * 0.6, 12); }
+        const put = (e, x, y, w, h, round) => { Object.assign(e.style, { left: `${x}px`, top: `${y - top}px`, width: `${w}px`, height: h ? `${h}px` : '', borderRadius: round ? `${round}px` : '' }); return e; };
+        const g = (r, round) => r && rest.append(put(el('div', 'g'), ...r, round));
+        put(hole, ...u.v);
+        if (title) { const t = put(el('h1', '', title), u.h[0], u.h[1], u.h[2]); t.style.setProperty('--lines', u.h[3] > 30 ? '2' : '1'); rest.append(t); }
+        if (u.meta) g([u.meta[0], u.meta[1] + 4, Math.min(160, u.meta[2]), 10], 5);
+        if (u.face) { g(u.face, 99); g([u.face[0] + u.face[2] + 12, u.face[1] + u.face[3] / 2 - 6, 150, 12], 6); }
+        g(u.sub, 18); for (const r of u.row) g(r, 16);
+        g(u.door, 12);
+        // The list beside it, or below: pictures as large as they are going to be, and the lines under them.
+        if (u.pic) {
+            const [x, y, w, h] = u.pic, step = u.step || h + 92;
+            for (let i = 0; i < 8 && y + i * step < innerHeight; i++) { const t = y + i * step; g([x, t, w, h], 12); g([x, t + h + 12, w * 0.86, 13], 6); g([x, t + h + 34, w * 0.5, 11], 6); }
+        }
         root.append(page);
         document.documentElement.append(host);
         document.documentElement.setAttribute('data-tsugi-going', '');
         dress();
+        show(false);
         // What played stops at once, as in the app.
         const was = old && !old.paused;
         if (was) old.pause();
         if (dock) grow();
         const from = location.href, since = performance.now();
-        let there = 0;
-        const c = cover = { host, page, watch: setInterval(() => {
-            const now = performance.now(), moved = location.href !== from, v = document.querySelector('#movie_player video');
-            if (moved && document.querySelector('ytd-watch-metadata h1,#title h1')) there ||= now;
-            const playing = v && !v.paused && v.readyState > 2 && (v.currentSrc || v.srcObject) && moved && !stale;
-            // Not longer than it helps: once the page is there it may be seen even without a picture.
-            if (there && playing && now - since > 260 || there && now - there > 2500 || now - since > 8000) { if (cover === c) uncover(); else clearInterval(c.watch); }
-            else if (!moved && now - since > 4000) { if (was) old.play().catch(() => {}); if (cover === c) uncover(); }
-        }, 80) };
+        let there = 0, film = false, told = false, quiet = 0;
+        const c = cover = { host, page, rest, hole, watch: setInterval(() => {
+            if (cover !== c) return clearInterval(c.watch);
+            const now = performance.now(), moved = location.href !== from, p = document.querySelector('#movie_player'), v = p?.querySelector('video');
+            if (!moved) { if (now - since > 4000) { if (was) old.play().catch(() => {}); uncover(); } return; }
+            if (!on()) return uncover();
+            const h = heading();
+            // The page speaks of this film now: by its title, or, where that isn't known, by any other than before.
+            if (h && (title ? h === title : h !== before) || now - since > 3000 && h && h !== before) there ||= now;
+            const playing = v && !v.paused && v.readyState > 2 && (v.currentSrc || v.srcObject) && !stale;
+            // The film itself, as soon as it moves, whatever is still missing around it.
+            if (!film && now - since > 240 && (playing || there && now - there > 2500)) {
+                film = true;
+                const r = p?.getBoundingClientRect();
+                if (r?.width > 200) {
+                    put(hole, r.left, r.top, r.width, r.height);
+                    const [x, y, w, d] = [r.left, r.top - top, r.width, r.height];
+                    rest.style.clipPath = `path(evenodd,"M0 0H${innerWidth}V${innerHeight - top}H0ZM${x} ${y}H${x + w}V${y + d}H${x}Z")`;
+                }
+                hole.classList.add('away');
+                timed(id, 'film', now - since);
+            }
+            // The rest once all of it is the new film's, laid out, and at its place for two looks.
+            if (!told && there && (again ? list() !== listed : list()) || there && now - there > 1400) { if (!told) { told = true; divide(); quiet = now; } }
+            if (told && now - quiet > 60 && !c.shown) { c.shown = true; rest.classList.add('away'); timed(id, 'page', now - since); }
+            if (film && c.shown || now - since > 8000) uncover();
+        }, 40) };
     };
+    // How long it took, for the diary: from the finger to the film, and to the page around it.
+    const timed = (id, what, ms) => native.postMessage({ t: 'opened', what, ms: Math.round(ms) }).catch(() => {});
 
     // ---- The film's page, laid out as in the app ----
     // The film stands still. Below it, in as few lines as the app has: the title, how often it was
@@ -1521,6 +1671,9 @@
         .say{position:fixed;display:none;flex-direction:column;align-items:center;gap:14px;padding:28px 20px;box-sizing:border-box;text-align:center;z-index:2006}
         .say.on{display:flex}.say button{background:var(--g);border-radius:18px;padding:8px 18px;font-weight:600;display:none}.say.stuck button{display:block}
         .say i{width:26px;height:26px;border-radius:50%;border:3px solid var(--g);border-top-color:var(--fg);animation:s .9s linear infinite}.say.stuck i{display:none}@keyframes s{to{transform:rotate(1turn)}}
+        .parts{position:fixed;display:none;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;padding:6px 0 28px;background:var(--bg);z-index:2005}.parts.on{display:block}
+        .parts button{display:flex;width:100%;gap:12px;align-items:center;padding:8px 16px}.parts button.now{background:var(--g)}.parts img{width:40%;max-width:150px;aspect-ratio:16/9;object-fit:cover;border-radius:8px;flex:none;background:var(--g)}
+        .parts span{min-width:0;font-weight:600;font-size:14px;line-height:19px;overflow-wrap:anywhere}.parts i{display:table;font-style:normal;margin-top:5px;padding:1px 5px;border-radius:4px;background:#3ea6ff2e;color:#3ea6ff;font-size:13px}
         .copy{position:fixed;display:none;box-sizing:border-box;overflow:auto;overscroll-behavior:contain;padding:4px 16px 28px;background:var(--bg);z-index:2005;-webkit-user-select:text}.copy.on{display:block}
         .copy a{color:#3ea6ff;text-decoration:none}.copy .c{display:flex;gap:12px;margin:0 0 18px}.copy .c img{width:32px;height:32px;border-radius:50%;flex:none}.copy .c small{opacity:.65;font-size:12px}.copy .c div{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}.copy .t{white-space:pre-wrap;overflow-wrap:anywhere}
         svg{width:22px;height:22px;fill:var(--fg)}`;
@@ -1531,7 +1684,7 @@
     };
     const tint = e => { const d = paints(); for (const [k, v] of [['--bg', d ? '#0f0f0f' : '#fff'], ['--fg', d ? '#f1f1f1' : '#0f0f0f'], ['--g', d ? '#272727' : '#f2f2f2']]) if (e.style.getPropertyValue(k) !== v) e.style.setProperty(k, v); return d; };
     const childWith = (parent, inside) => [...parent.children].find(c => c === inside || c.contains(inside)) ?? null;
-    const MARKS = ['left', 'below', 'right', 'talk', 'side', 'clear', 'force', 'word', 'acts-row', 'acts-list', 'else', 'about'];
+    const MARKS = ['left', 'below', 'right', 'talk', 'side', 'clear', 'force', 'word', 'acts-row', 'acts-list', 'else', 'about', 'many'];
     const unsplit = () => {
         if (!split) return;
         home();
@@ -1545,6 +1698,16 @@
     };
     // Where the comments were before they had to be taken out of their place.
     const home = () => { if (split?.home) { split.home.replaceWith(split.talk); split.home = null; } };
+    // WebKit sends no click when the page changes under the finger, and YouTube's always does. The finger
+    // leaving the key is enough, and what may still come after it isn't another press.
+    const quick = (key, f) => {
+        let at = null, done = -1e9;
+        key.addEventListener('touchstart', e => { const p = e.touches[0]; at = real(e) && e.touches.length === 1 ? { x: p.clientX, y: p.clientY } : null; }, { passive: true });
+        key.addEventListener('touchmove', e => { const p = e.touches[0]; if (at && Math.hypot(p.clientX - at.x, p.clientY - at.y) > 10) at = null; }, { passive: true });
+        key.addEventListener('touchcancel', () => { at = null; });
+        key.addEventListener('touchend', e => { if (!at) return; at = null; done = performance.now(); if (e.cancelable) e.preventDefault(); e.stopPropagation(); f(); }, { passive: false });
+        key.addEventListener('click', e => { if (!real(e)) return; e.preventDefault(); e.stopPropagation(); if (performance.now() - done > 700) f(); });
+    };
     const divide = () => {
         const flexy = document.querySelector('ytd-watch-flexy'), title = flexy?.querySelector('ytd-watch-metadata'), film = flexy?.querySelector('#movie_player');
         if (!on() || !film || !title || !title.offsetHeight || document.fullscreenElement) return unsplit();
@@ -1559,17 +1722,16 @@
         if (!split) {
             const make = cls => { const host = el('div'), root = host.attachShadow({ mode: 'closed' }), look = new CSSStyleSheet(); look.replaceSync(TALK); root.adoptedStyleSheets = [look]; host.className = cls; return [host, root]; };
             const [door, dr] = make('tsugi-door'), [head, hr] = make('tsugi-head'), [meta, mr] = make('tsugi-meta');
-            const tapped = f => e => { if (e.isTrusted || e.bench) { e.preventDefault(); e.stopPropagation(); f(e); } };
             const b = el('button', 'door', el('b', '', 'コメント'), el('span', 'n'), el('div', 'one', el('img'), el('p')));
-            b.setAttribute('aria-label', 'コメントを開く'); b.addEventListener('click', tapped(() => talkTo('talk')));
-            const x = el('button', '', icon(PATHS.close)); x.setAttribute('aria-label', '閉じる'); x.addEventListener('click', tapped(() => away()));
+            b.setAttribute('aria-label', 'コメントを開く'); quick(b, () => talkTo('talk'));
+            const x = el('button', '', icon(PATHS.close)); x.setAttribute('aria-label', '閉じる'); quick(x, () => away());
             const sort = el('div', 'sort'), h = el('div', 'head', el('div', 'top', el('span', '', el('b', '', 'コメント'), el('span', 'n')), x), sort);
-            const again = el('button', '', 'もう一度読み込む'), say = el('div', 'say', el('i'), el('span'), again), copy = el('div', 'copy');
-            again.addEventListener('click', tapped(() => { split.since = performance.now(); if (split.tries++) location.assign(`/watch?v=${vid()}&t=${Math.floor(video?.currentTime || 0)}s`); else { kick(); lie(); } }));
+            const again = el('button', '', 'もう一度読み込む'), say = el('div', 'say', el('i'), el('span'), again), copy = el('div', 'copy'), list = el('div', 'parts');
+            quick(again, () => { split.since = performance.now(); if (split.tries++) location.assign(`/watch?v=${vid()}&t=${Math.floor(video?.currentTime || 0)}s`); else { kick(); lie(); } });
             const m = el('button', 'meta', el('span'), el('b', '', '…その他'));
-            m.setAttribute('aria-label', '概要を開く'); m.addEventListener('click', tapped(() => talkTo('about')));
-            dr.append(b); hr.append(h, copy, say); mr.append(m);
-            split = { door, head, meta, m, b, h, sort, say, copy, open: '', id: '', tries: 0, since: 0 };
+            m.setAttribute('aria-label', '概要を開く'); quick(m, () => talkTo('about'));
+            dr.append(b); hr.append(h, copy, list, say); mr.append(m);
+            split = { door, head, meta, m, b, h, sort, say, copy, parts: list, open: '', id: '', tries: 0, since: 0 };
             document.documentElement.append(head);
             scrollTo(0, 0);
         }
@@ -1630,21 +1792,46 @@
         }
         const info = split.about?.querySelector('#info,ytd-watch-info-text #info,#info-container');
         const tags = [...split.about?.querySelectorAll('#info a[href^="/hashtag/"],#super-title a,a[href^="/hashtag/"]') ?? []].slice(0, 2).map(a => a.textContent.trim());
-        const said = [(info?.innerText ?? info?.textContent ?? split.about?.querySelector('b')?.textContent ?? '').replace(/\s+/g, ' ').trim().split(/ (?=#)/)[0].slice(0, 80), ...tags].filter(Boolean).join('  '), at = split.m.firstChild;
+        // Only the number, as in the app: "93.6万".
+        const many = split.title.querySelector('#owner-sub-count'), n = many?.textContent.match(/[\d.,]+\s*[万億千KMB]?/i)?.[0].replace(/\s/g, '') ?? '';
+        if (many && (many.getAttribute('data-tsugi-many') ?? '') !== n) { if (n) many.setAttribute('data-tsugi-many', n); else many.removeAttribute('data-tsugi-many'); }
+        // Out of sight it has no text as it would be seen, only the one it holds.
+        const said = [(info?.innerText || info?.textContent || split.about?.querySelector('b')?.textContent || '').replace(/\s+/g, ' ').trim().split(/ (?=#)/)[0].slice(0, 80), ...tags].filter(Boolean).join('  '), at = split.m.firstChild;
         if (at.textContent !== said) at.textContent = said;
     };
     // Over the list, or, with one column, over everything below the film.
     const lie = () => {
-        const { head, h, open, right, below, about, talk, say, copy } = split, r = (right ?? below).getBoundingClientRect();
+        const { head, h, open, right, below, about, talk, say, copy } = split, q = (right ?? below).getBoundingClientRect();
+        // The list goes on up behind the browser's bar. What lies over it begins where the bar ends.
+        const r = { left: q.left, top: Math.max(0, q.top), width: q.width };
         head.style.display = open ? 'block' : 'none';
+        split.parts.className = open === 'parts' ? 'parts on' : 'parts';
         const mark = (e, v) => { if (e && e.getAttribute('data-tsugi-talk') !== v) { if (v) e.setAttribute('data-tsugi-talk', v); else if (e.hasAttribute('data-tsugi-talk')) { e.removeAttribute('data-tsugi-talk'); for (const s of ['left', 'top', 'width', 'height']) e.style[s] = ''; } } };
         mark(talk, open === 'talk' ? 'open' : 'shut'); mark(about, open === 'about' ? 'open' : null);
         const me = open === 'about' ? about : talk;
         if (!open) { say.className = 'say'; copy.className = 'copy'; for (const e of document.querySelectorAll('[data-tsugi-clear]')) e.removeAttribute('data-tsugi-clear'); split.ox = split.oy = 0; }
         else {
-            h.querySelector('b').textContent = open === 'about' ? '概要' : 'コメント';
-            h.querySelector('.n').style.display = open === 'about' ? 'none' : '';
+            h.querySelector('b').textContent = open === 'about' ? '概要' : open === 'parts' ? 'チャプター' : 'コメント';
+            h.querySelector('.n').style.display = open === 'talk' ? '' : 'none';
             sorts();
+        }
+        if (open === 'parts') {
+            const sign = `${parts.id} ${parts.list.length}`, list = split.parts;
+            if (list.tsugiSign !== sign) {
+                list.tsugiSign = sign;
+                list.replaceChildren(...parts.list.map(x => {
+                    const pic = el('img'); if (x.pic) { pic.loading = 'lazy'; pic.src = x.pic; }
+                    const b = el('button', '', pic, el('span', '', x.name, el('i', '', clock(x.at))));
+                    quick(b, () => { if (video) { video.currentTime = x.at + 0.01; tick(); lit(); if (split.right == null) away(); } });
+                    return b;
+                }));
+            }
+            lit();
+            Object.assign(h.style, { left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px` });
+            const d = h.offsetHeight || 56;
+            Object.assign(list.style, { left: `${r.left}px`, top: `${r.top + d}px`, width: `${r.width}px`, height: `${Math.max(80, innerHeight - r.top - d)}px` });
+            say.className = 'say'; copy.className = 'copy';
+            return;
         }
         if (!me) return;
         const deep = open ? h.offsetHeight || 56 : 0;
@@ -1726,7 +1913,7 @@
         const sign = names.join() + now;
         if (sort.tsugiSign === sign) return;
         sort.tsugiSign = sign;
-        sort.replaceChildren(...all.map((a, i) => { const b = el('button', i === now ? 'now' : '', names[i]); b.addEventListener('click', e => { if (!real(e)) return; e.preventDefault(); e.stopPropagation(); for (const o of sort.children) o.className = o === b ? 'now' : ''; talk.scrollTop = 0; a.click(); }); return b; }));
+        sort.replaceChildren(...all.map((a, i) => { const b = el('button', i === now ? 'now' : '', names[i]); quick(b, () => { for (const o of sort.children) o.className = o === b ? 'now' : ''; talk.scrollTop = 0; a.click(); }); return b; }));
         talk?.toggleAttribute('data-tsugi-sorted', all.length > 1);
     };
     // YouTube fetches the comments when their place comes into sight. That is told to it anew.
@@ -1746,7 +1933,7 @@
         if (/^https:\/\/[\w.-]+\.(ggpht|googleusercontent)\.com\//.test(src) && i.src !== src) i.src = src;
     };
     // The sheet and what is in it move as one.
-    const sheets = () => split ? [split.h, split.say, split.copy, split.open === 'about' ? split.about : split.talk].filter(Boolean) : [];
+    const sheets = () => split ? [split.h, split.say, split.copy, split.open === 'parts' ? split.parts : split.open === 'about' ? split.about : split.talk].filter(Boolean) : [];
     const heave = (y, ms = 0) => { for (const e of sheets()) { e.style.setProperty('transition', ms && !still() ? `translate ${ms}ms cubic-bezier(.2,.8,.25,1)` : 'none', 'important'); e.style.setProperty('translate', y ? `0 ${Math.round(y)}px` : 'none', 'important'); } };
     const settled = () => { for (const e of sheets()) { e.style.removeProperty('transition'); e.style.removeProperty('translate'); } };
     // As YouTube had it: nothing stays open below the film.
@@ -1788,7 +1975,7 @@
     addEventListener('touchstart', e => {
         drag = null;
         if (!split?.open || e.touches.length !== 1 || !real(e)) return;
-        const path = e.composedPath(), me = split.open === 'about' ? split.about : split.talk, top = path.includes(split.h), box = path.includes(split.copy) ? split.copy : path.includes(me) ? me : null;
+        const path = e.composedPath(), me = split.open === 'parts' ? split.parts : split.open === 'about' ? split.about : split.talk, top = path.includes(split.h), box = path.includes(split.copy) ? split.copy : path.includes(me) ? me : null;
         if (top || box) drag = { x: e.touches[0].clientX, y: e.touches[0].clientY, top, box, on: false, dy: 0, v: 0, at: performance.now() };
     }, { capture: true, passive: true });
     addEventListener('touchmove', e => {
@@ -1821,20 +2008,27 @@
     // In a pane of its own width YouTube's front page gets as many columns as have room.
     const columns = () => {
         // On the whole width three, as in the app; in a narrow place as many as can still be read.
-        const d = document.documentElement, n = String(innerWidth >= 900 ? Math.min(4, Math.floor(innerWidth / 380)) : Math.max(1, Math.floor(innerWidth / 270)));
+        const d = document.documentElement, n = String(innerWidth >= 860 ? innerWidth >= 1560 ? 4 : 3 : Math.max(1, Math.floor(innerWidth / 300)));
+        d.toggleAttribute('data-tsugi-home', location.pathname === '/');
         const k = String(Math.max(2, Math.min(7, Math.round(innerWidth / 196))));
         if (d.style.getPropertyValue('--tsugi-shorts') !== k) d.style.setProperty('--tsugi-shorts', k);
         if (d.getAttribute('data-tsugi-cols') === n) return;
         if (n) { d.setAttribute('data-tsugi-cols', n); d.style.setProperty('--tsugi-cols', n); } else { d.removeAttribute('data-tsugi-cols'); d.style.removeProperty('--tsugi-cols'); }
     };
     globalThis.tsugiTalk = open => talkTo(open);
-    globalThis.tsugiPaned = (on, w = 0) => { wide = w; if (document.documentElement.getAttribute('data-tsugi-film') === 'short') { fit(); pin(); } if (on === paned) return columns(); paned = on; columns(); divide(); };
-    // The title opens the description, as in the app.
-    addEventListener('click', e => {
-        if (!real(e) || !split) return;
-        const h1 = split.title.querySelector('#title,h1');
-        if (h1 && e.composedPath().includes(h1) && !e.composedPath().some(x => x instanceof HTMLAnchorElement)) { e.preventDefault(); talkTo('about'); }
-    }, true);
+    globalThis.tsugiPaned = (on, w = 0) => { wide = w; if (document.documentElement.getAttribute('data-tsugi-film') === 'short') { fit(); pin(); } if (on === paned) return columns(); paned = on; document.documentElement.toggleAttribute('data-tsugi-paned', on); row(); columns(); divide(); };
+    // The title opens the description, as in the app, and as soon as the finger leaves it.
+    const onTitle = e => {
+        if (!real(e) || !split) return false;
+        const h1 = split.title.querySelector('#title,h1'), path = e.composedPath();
+        return !!h1 && path.includes(h1) && !path.some(x => x instanceof HTMLAnchorElement);
+    };
+    let headed = null, headedAt = -1e9;
+    addEventListener('touchstart', e => { headed = e.touches.length === 1 && onTitle(e) ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { capture: true, passive: true });
+    addEventListener('touchmove', e => { if (headed && Math.hypot(e.touches[0].clientX - headed.x, e.touches[0].clientY - headed.y) > 10) headed = null; }, { capture: true, passive: true });
+    addEventListener('touchcancel', () => { headed = null; }, true);
+    addEventListener('touchend', e => { if (!headed) return; headed = null; headedAt = performance.now(); if (e.cancelable) e.preventDefault(); talkTo('about'); }, { capture: true, passive: false });
+    addEventListener('click', e => { if (!onTitle(e)) return; e.preventDefault(); if (performance.now() - headedAt > 700) talkTo('about'); }, true);
 
     // ---- The list anew, without the page ----
 
@@ -1845,13 +2039,15 @@
     addEventListener('touchmove', e => {
         if (!topmost || !real(e)) return;
         const dx = e.touches[0].clientX - topmost.x, dy = e.touches[0].clientY - topmost.y;
-        if (topmost.down === null && Math.hypot(dx, dy) > 3) { topmost.down = dy > Math.abs(dx); if (topmost.down) setTimeout(round, 60); }
+        if (topmost.down === null && Math.hypot(dx, dy) > 3) { topmost.down = dy > Math.abs(dx); if (topmost.down) for (const ms of [30, 90, 200, 400, 800]) setTimeout(round, ms); }
         if (topmost.down) e.stopPropagation();
     }, { capture: true, passive: true });
     addEventListener('pointermove', e => { if (topmost?.down && e.pointerType === 'touch') e.stopPropagation(); }, { capture: true, passive: true });
     // Should the mark come all the same: a small round thing with an arrow in it, over the pictures.
+    // In a pane it may stand beside the middle, and it may be left standing there.
     const round = () => {
-        for (const y of [70, 100, 130, 160, 200, 240]) for (let e = document.elementFromPoint(innerWidth / 2, y); e && e !== document.body; e = e.parentElement) {
+        if (on() || scrollY > 300) return;
+        for (const y of [60, 84, 108, 132, 160, 200, 240]) for (const x of [0, -24, 24]) for (let e = document.elementFromPoint(innerWidth / 2 + x, y); e && e !== document.body; e = e.parentElement) {
             const q = e.getBoundingClientRect(), c = getComputedStyle(e);
             if (q.width < 28 || q.width > 72 || Math.abs(q.width - q.height) > 3 || !/fixed|absolute/.test(c.position) || parseFloat(c.borderTopLeftRadius) < q.width * 0.3 || !e.querySelector('svg,yt-icon') || e.closest('a,button,#masthead-container,#movie_player')) continue;
             e.setAttribute('data-tsugi-round', '');
@@ -1918,16 +2114,23 @@
 
     // ---- The menu below, where the app has it ----
 
+    // Each is a few lines of the same weight. What is solid in one stands out of it once the whole is filled.
     const PLACES = [
-        ['ホーム', '/', 'M12 3.2 3 10.6V21h6.5v-6.2h5V21H21V10.6z'],
-        ['ショート', '/shorts/', 'M17.8 10.1l-1.3-.5 1.3-.7a4 4 0 0 0-3.7-7.1L6.2 5.9a4 4 0 0 0 .3 7.3l1.3.5-1.3.7a4 4 0 0 0 3.7 7.1l7.9-4.1a4 4 0 0 0-.3-7.3zM10 14.6V9.2l4.8 2.7z'],
-        ['登録チャンネル', '/feed/subscriptions', 'M18.5 7h-13V5.3h13zM16.5 2.5h-9v1.7h9zM21.5 9.2v11.3h-19V9.2zM15.6 14.9 10 11.8V18z'],
-        ['マイページ', '/feed/you', 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 3.6a3.2 3.2 0 1 1 0 6.4 3.2 3.2 0 0 1 0-6.4zm0 13a7.4 7.4 0 0 1-5.7-2.7c.9-1.7 3.1-2.5 5.7-2.5s4.8.8 5.7 2.5A7.4 7.4 0 0 1 12 19.6z'],
+        ['ホーム', '/', 'M12 3.8 4 10.4V20c0 .4.2.6.6.6h4.8v-5.5h5.2v5.5h4.8c.4 0 .6-.2.6-.6v-9.6z', '', ''],
+        ['ショート', '/shorts/', 'M17.5 10.4l-1.5-.7 1.3-.7a3.9 3.9 0 0 0-3.6-6.9L6.5 6a3.9 3.9 0 0 0 .2 7l1.5.7-1.3.7a3.9 3.9 0 0 0 3.6 6.9l7.2-3.9a3.9 3.9 0 0 0-.2-7z', 'M10.3 8.9v5.7l4.9-2.9z', ''],
+        ['登録チャンネル', '/feed/subscriptions', 'M6.4 7.6h11.2a2.6 2.6 0 0 1 2.6 2.6v7.8a2.6 2.6 0 0 1-2.6 2.6H6.4a2.6 2.6 0 0 1-2.6-2.6v-7.8a2.6 2.6 0 0 1 2.6-2.6z', 'M10.2 11v6.2l5.2-3.1z', 'M7.2 4h9.6'],
+        ['マイページ', '/feed/you', 'M12 3.4a8.6 8.6 0 1 0 0 17.2 8.6 8.6 0 0 0 0-17.2z', 'M12 7.1a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.6zM7.2 17.1c1-1.8 2.8-2.8 4.8-2.8s3.8 1 4.8 2.8a7 7 0 0 1-9.6 0z', ''],
     ];
-    let foot = null, footY = 0;
+    const sign = ([, , shape, solid, line]) => {
+        const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        svg.setAttribute('viewBox', '0 0 24 24');
+        for (const [d, c] of [[shape, 'o'], [solid, 's'], [line, 'l']]) if (d) { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); p.setAttribute('class', c); svg.append(p); }
+        return svg;
+    };
+    // It stays while one reads on.
+    let foot = null;
     const footHigh = () => foot && foot.on ? 56 : 0;
     const footAt = () => { const p = location.pathname; return p === '/' ? 0 : /^\/shorts/.test(p) ? 1 : p === '/feed/subscriptions' ? 2 : /^\/(feed\/(you|library|history|playlists)|playlist)/.test(p) ? 3 : -1; };
-    const footShow = yes => { if (!foot || foot.shown === yes) return; foot.shown = yes; foot.bar.classList.toggle('off', !yes); };
     const footing = () => {
         const root = document.documentElement, at = footAt();
         // Not where a film has the page to itself, and not over a window of YouTube's.
@@ -1936,31 +2139,35 @@
         if (!foot) {
             const host = el('div'), tree = host.attachShadow({ mode: 'closed' }), look = new CSSStyleSheet(), bar = el('nav');
             look.replaceSync(`:host{all:initial;position:fixed;left:0;right:0;bottom:0;z-index:2015;pointer-events:none}
-                nav{position:relative;display:flex;height:52px;pointer-events:auto;color:var(--fg);transition:transform .24s cubic-bezier(.2,.8,.3,1);font:500 10px/1.1 -apple-system,system-ui,sans-serif}
-                nav.off{transform:translateY(calc(100% + 40px))}
+                nav{position:relative;display:flex;justify-content:center;height:52px;pointer-events:auto;color:var(--fg);font:500 10px/1.1 -apple-system,system-ui,sans-serif}
                 nav::before{content:"";position:absolute;inset:0 0 -40px;background:var(--bg);opacity:.96}
                 @supports ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){nav::before{opacity:1;background:color-mix(in srgb,var(--bg) 58%,#0000);-webkit-backdrop-filter:blur(26px) saturate(1.8);backdrop-filter:blur(26px) saturate(1.8)}}
-                button{all:unset;position:relative;flex:1 1 0;min-width:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;-webkit-tap-highlight-color:#0000;opacity:.78;white-space:nowrap}
+                button{all:unset;position:relative;flex:0 1 134px;min-width:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;-webkit-tap-highlight-color:#0000;opacity:.78;white-space:nowrap}
                 button.at{opacity:1;font-weight:700}button:active{transform:scale(.94)}
-                svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;pointer-events:none}.at svg{fill:currentColor;stroke:none}
+                svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}.s{fill:currentColor;stroke:none}.at .o{fill:currentColor}.at .s{fill:var(--bg)}
+                img{display:none;width:24px;height:24px;border-radius:50%;object-fit:cover;pointer-events:none}.me img{display:block}.me svg{display:none}.me.at img{box-shadow:0 0 0 1.5px var(--bg),0 0 0 3px currentColor}
                 button.new::after{content:"";position:absolute;top:7px;left:calc(50% + 9px);width:7px;height:7px;border-radius:50%;background:#f03}`);
             tree.adoptedStyleSheets = [look];
-            const keys = PLACES.map(([name, way, path], i) => {
-                const b = el('button', '', icon(path), el('span', '', name));
+            const keys = PLACES.map((place, i) => {
+                const [name, way] = place, b = el('button', '', sign(place), ...(i === 3 ? [el('img')] : []), el('span', '', name));
                 b.setAttribute('aria-label', name);
                 b.addEventListener('click', e => { if (!(e.isTrusted || e.bench)) return; e.preventDefault(); e.stopPropagation(); footGo(i, way); });
                 return b;
             });
             bar.append(...keys); tree.append(bar);
             host.className = 'tsugi-foot';
-            foot = { host, bar, keys, on: false, shown: true };
+            foot = { host, bar, keys, on: false };
         }
         if (!foot.host.isConnected) root.append(foot.host);
-        if (!foot.on) { foot.on = true; foot.host.style.display = ''; footY = scrollY; footShow(true); setTimeout(() => keep(200)); }
+        if (!foot.on) { foot.on = true; foot.host.style.display = ''; setTimeout(() => keep(200)); }
         tint(foot.host);
         const v = at === 3 ? 'you' : 'on';
         if (root.getAttribute('data-tsugi-foot') !== v) root.setAttribute('data-tsugi-foot', v);
         const fresh = !!document.querySelector('ytd-guide-entry-renderer[line-end-style="dot"],ytd-guide-entry-renderer #newness-dot:not([hidden])');
+        // One's own picture, where the page shows it above.
+        const face = document.querySelector('ytd-masthead #avatar-btn img')?.src ?? '', me = foot.keys[3], img = me.querySelector('img');
+        if (/^https:/.test(face) && img.src !== face) img.src = face;
+        me.classList.toggle('me', !!face && /^https:/.test(img.src));
         foot.keys.forEach((b, i) => { b.classList.toggle('at', i === at); b.classList.toggle('new', i === 2 && fresh && at !== 2); });
     };
     const footGo = (i, way) => {
@@ -1970,29 +2177,34 @@
         const a = [...document.querySelectorAll('ytd-mini-guide-entry-renderer a[href],ytd-guide-entry-renderer a[href]')].find(same);
         if (a) a.click(); else location.assign(way);
     };
-    addEventListener('scroll', e => {
-        if (!foot?.on || e.target !== document) return;
-        const y = scrollY;
-        if (y < 40) { footY = y; return footShow(true); }
-        if (foot.shown ? y < footY : y > footY) footY = y;
-        if (foot.shown && y - footY > 24) { footShow(false); footY = y; } else if (!foot.shown && footY - y > 16) { footShow(true); footY = y; }
-    }, { capture: true, passive: true });
-
     let due = 0;
     let moved = -1e9, spent = 0;
-    const all = () => { const t = performance.now(); columns(); footing(); settle(); bare(); row(); maker(); divide(); shorts(); small(); keep(0); areas(); spent = performance.now() - t; };
+    const all = () => { const t = performance.now(); columns(); footing(); settle(); bare(); row(); maker(); divide(); chapters(); shorts(); small(); keep(0); areas(); spent = performance.now() - t; };
     // Nothing of it while a finger moves the page, and less often where it takes longer.
     const soon = () => { due ||= setInterval(() => { if (performance.now() - moved < 200) return; clearInterval(due); due = 0; all(); }, Math.max(200, spent * 40)); };
     addEventListener('scroll', () => { moved = performance.now(); }, { capture: true, passive: true });
     // The player's clock and its buttons change all the time; that moves nothing on the page.
+    // What YouTube puts together anew is given its shape before it is drawn, not a moment later.
+    const SHAPED = 'ytd-feed-filter-chip-bar-renderer,#chips-wrapper,yt-chip-cloud-chip-renderer,yt-chip-cloud-renderer,ytd-masthead,ytd-topbar-menu-button-renderer', LAID = 'ytd-watch-metadata,ytd-video-owner-renderer,ytd-menu-renderer,ytd-comments,#description,#secondary,#related';
+    let firm = 0, firmed = -1e9;
+    const firmly = list => {
+        let a = false, b = false;
+        for (const m of list) for (const n of m.addedNodes ?? []) if (n.nodeType === 1) {
+            if (/refresh/.test(n.localName) && /pull/.test(n.localName)) n.setAttribute('data-tsugi-round', '');
+            if (!a && !on() && (n.matches(SHAPED) || m.target.matches?.(SHAPED) || n.querySelector(SHAPED))) a = true;
+            if (!b && on() && n.matches(LAID)) b = true;
+        }
+        if (!(a || b) || firm) return;
+        firm = requestAnimationFrame(() => { firm = 0; if (performance.now() - firmed < 50) return; firmed = performance.now(); if (a) { columns(); bare(); row(); } if (b) divide(); });
+    };
     const outside = m => !(m.target.nodeType === 1 && m.target.closest('.ytp-chrome-bottom,.ytp-chrome-top,.ytp-caption-window-container,.ytp-tooltip,.ytp-spinner,ytd-video-preview,tp-yt-paper-tooltip'));
-    new MutationObserver(list => { if (!due && list.some(outside)) soon(); }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    new MutationObserver(list => { firmly(list); if (!due && list.some(outside)) soon(); }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
     document.addEventListener('fullscreenchange', () => { state(); tick(); divide(); });
     addEventListener('resize', () => { if (refitting) return; columns(); if (document.documentElement.getAttribute('data-tsugi-film') === 'short') { fit(); pin(); } if (dock) grow(); setTimeout(() => { keep(0); areas(); }, 300); if (split) { split.ox = split.oy = 0; } row(); divide(); });
     addEventListener('popstate', () => { if (dock) grow(); uncover(); shorts(); });
     document.addEventListener('yt-navigate-start', () => setTimeout(shorts));
     document.addEventListener('yt-navigate-finish', () => { if (dock) grow(); bare(); if (document.documentElement.getAttribute('data-tsugi-row')) document.documentElement.setAttribute('data-tsugi-row', 'on'); row(); shorts(); keep(0); settle(); divide(); areas(); setTimeout(measure, 1500); });
-    setInterval(() => { if (!document.hidden && performance.now() - moved > 200) { all(); dimOut(); if (dock && !on()) grow(); } }, 1000);
+    setInterval(() => { if (!document.hidden && performance.now() - moved > 200) { all(); dimOut(); round(); if (dock && !on()) grow(); } }, 1000);
     bare();
     settle();
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', all, { once: true }); else soon();

@@ -22,7 +22,7 @@ char *tsugi_shield_move(const tsugi_shield *shield, const char *request);
 char *tsugi_shield_site(const char *url);
 void tsugi_shield_free(char *text);
 
-/// Finds a face and where its eyes are. `out` has room for eleven numbers.
+/// Finds a face and where its eyes are. `out` has room for seven numbers.
 typedef struct tsugi_faces tsugi_faces;
 tsugi_faces *tsugi_faces_open(const char *folder);
 void tsugi_faces_close(tsugi_faces *faces);

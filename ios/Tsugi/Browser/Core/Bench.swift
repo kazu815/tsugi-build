@@ -240,6 +240,18 @@ extension Demo {
                 browser.folder(); let h = browser.naming; browser.naming = nil
                 if let h { browser.name(h, "ゲーム"); browser.dress(h, icon: "e:🎮", tint: nil); browser.pin(folder: h, true) }
             }
+            // For the tests: where everything stands, and in what order.
+            let begun = Date.now
+            while begun > .now - 400 {
+                func box(_ r: CGRect) -> String { "\(Int(r.midX)) \(Int(r.midY)) \(Int(r.width)) \(Int(r.height))" }
+                let names = Dictionary(uniqueKeysWithValues: browser.tabs.sorted { $0.id.uuidString < $1.id.uuidString }.enumerated().map { ($1.id, "t\($0)") })
+                var lines = browser.tabs.map { t in "\(names[t.id]!) \(browser.shelf.folder(browser.shelf.place[t.id])?.name ?? "-") \((browser.overview ? browser.cards[t.id] : browser.spots[t.id]).map(box) ?? "0 0 0 0")" }
+                lines += browser.folds.map { "f \($0.value.node.folder?.name ?? "") \(box($0.value.at))" }
+                lines += browser.reels.map { "reel \($0.key) \(box($0.value))" }
+                lines.append("held \(Grab.shared.load == nil ? "-" : "yes") landing \(browser.landing == nil ? "-" : "yes") split \(browser.panes?.split == true ? "yes" : "-")")
+                try? lines.joined(separator: "\n").write(toFile: "/tmp/tsugi-shots/spots.txt", atomically: true, encoding: .utf8)
+                await wait(0.15)
+            }
         case "rail":
             UserDefaults.standard.set(true, forKey: Wish.side)
             UserDefaults.standard.set(true, forKey: Wish.sideOpen)

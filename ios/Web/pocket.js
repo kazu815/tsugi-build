@@ -36,6 +36,8 @@
         [data-tsugi-tags] .chip-bar-contents>:first-child{margin-left:0!important}
         [data-tsugi-tagrow]{height:0!important;min-height:0!important;padding:0!important;margin:0!important;border:0!important;overflow:visible!important;background:none!important;box-shadow:none!important;z-index:5!important}
         ytm-shorts-lockup-view-model{position:relative!important;display:block!important}
+        [data-tsugi-paned] :is(#header-bar,.ytTopBarViewModelHost) :is(ytm-home-logo,[class*="omeLogo"]){opacity:0!important;pointer-events:none!important}
+        html:not([data-tsugi-pocket]) ${BAR}{transform:none!important}
         @media (prefers-reduced-motion:no-preference){
         @keyframes tsugi-rise{from{transform:translateY(60%)}}
         @media (max-width:549px) and (orientation:portrait){ytm-engagement-panel{animation:tsugi-rise .26s cubic-bezier(.2,.8,.25,1)}}
@@ -372,7 +374,16 @@
     // anew with every tap in between; so several taps only made it later. The film's page comes up at
     // once, with what the list knows of it, and lies over the list until YouTube has its own.
     let cover = null;
-    const uncover = () => { const c = cover; if (!c) return; cover = null; clearInterval(c.watch); c.page.classList.add('away'); setTimeout(() => c.host.remove(), 170); };
+    const uncover = () => { const c = cover; if (!c) return; cover = null; clearInterval(c.watch); for (const e of [c.rest, c.v]) e.classList.add('away'); setTimeout(() => c.host.remove(), 150); };
+    // The app sees nothing but one colour where the page should be.
+    globalThis.tsugiMend = () => {
+        const at = [[0.3, 0.2], [0.5, 0.6], [0.3, 0.85]].map(([x, y]) => { const e = document.elementFromPoint(innerWidth * x, innerHeight * y); return e ? e.localName + (e.id ? '#' + e.id.slice(0, 20) : '') : '-'; }).join('/');
+        const how = `${location.pathname.split('/')[1].slice(0, 12)}、巻${Math.round(scrollY)}、印${[...root.attributes].map(a => a.name).filter(n => n.startsWith('data-tsugi-')).map(n => n.slice(11)).join('+')}、点${at}、覆${cover ? 1 : 0}畳${fold ? 1 : 0}`;
+        uncover();
+        dispatchEvent(new Event('resize'));
+        setTimeout(all);
+        return how.slice(0, 400);
+    };
     globalThis.tsugiOpened = (a, id) => {
         if (!/^[\w-]{6,20}$/.test(id) || !document.body) return;
         uncover();
@@ -381,26 +392,36 @@
         const light = (getComputedStyle(document.documentElement).backgroundColor + getComputedStyle(document.body).backgroundColor).match(/[\d.]+/g)?.map(Number) ?? [], dark = root.hasAttribute('dark') ? root.getAttribute('dark') !== 'false' : light.length > 2 && light[0] + light[1] + light[2] < 380;
         const host = el('div', 'tsugi-cover'), tree = host.attachShadow({ mode: 'closed' }), look = new CSSStyleSheet(), again = on() && !fold;
         look.replaceSync(`:host{all:initial;position:fixed;inset:0;z-index:2050;overflow:hidden;touch-action:none}
-            .p{position:absolute;inset:0;background:${dark ? '#0f0f0f' : '#fff'};color:${dark ? '#f1f1f1' : '#0f0f0f'};transform:translateY(100%)}.p.now{transform:none}.p.up{animation:u .24s cubic-bezier(.2,.8,.25,1) forwards}@keyframes u{to{transform:none}}.p.away{opacity:0;transition:opacity .15s}
-            .v{width:100%;aspect-ratio:16/9;background:#000 center/cover no-repeat}h1{margin:12px 16px 8px;font:600 18px/24px -apple-system,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-            i{display:block;background:${dark ? '#272727' : '#ececec'};border-radius:8px;margin:0 16px 12px}`);
+            .p{position:absolute;inset:0;transform:translateY(100%)}.r{position:absolute;left:0;right:0;top:calc(100vw*9/16);bottom:0;overflow:hidden;background:${dark ? '#0f0f0f' : '#fff'};color:${dark ? '#f1f1f1' : '#0f0f0f'}}.p.now{transform:none;animation:n .1s linear}@keyframes n{from{opacity:0}}.p.up{animation:u .24s cubic-bezier(.2,.8,.25,1) forwards}@keyframes u{to{transform:none}}
+            .away{opacity:0;transition:opacity .14s}
+            .v{position:absolute;left:0;right:0;top:0;aspect-ratio:16/9;background:#000}h1{margin:12px 16px 8px;font:600 18px/24px -apple-system,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+            i{display:block;background:${dark ? '#272727' : '#ececec'};border-radius:8px;margin:0 16px 12px}
+            .s{display:flex;gap:8px;margin:0 16px 14px}.s i{margin:0;height:34px;border-radius:17px;flex:0 0 76px}.s i:first-child{flex-basis:120px}.f{display:flex;gap:12px;align-items:center;margin:0 16px 14px}.f i{margin:0}.f i:first-child{width:36px;height:36px;border-radius:50%}.f i+i{width:140px;height:12px}.f i:last-child{width:96px;height:36px;border-radius:18px;margin-left:auto}.c{width:auto;aspect-ratio:16/9;margin:0 0 12px;border-radius:0}`);
         tree.adoptedStyleSheets = [look];
-        const v = el('div', 'v'), page = el('div', `p ${again || matchMedia('(prefers-reduced-motion:reduce)').matches ? 'now' : 'up'}`, v);
-        v.style.backgroundImage = `url("https://i.ytimg.com/vi/${id}/hqdefault.jpg")`;
-        if (title) page.append(el('h1', '', title));
-        for (const [w, h] of [[180, 14], [0, 40], [0, 84], [0, 190]]) { const i = el('i'); i.style.height = `${h}px`; if (w) i.style.width = `${w}px`; page.append(i); }
+        // As in the app: the film's place black at once, the new title, all else in outline; no picture of it.
+        const v = el('div', 'v'), rest = el('div', 'r'), page = el('div', `p ${again || matchMedia('(prefers-reduced-motion:reduce)').matches ? 'now' : 'up'}`, rest, v);
+        const box = (w, h, cls = '') => { const i = el('i', cls); if (w) i.style.width = `${w}px`; if (h) i.style.height = `${h}px`; return i; };
+        if (title) rest.append(el('h1', '', title)); else rest.append(box(220, 18));
+        rest.append(box(170, 12), el('div', 'f', el('i'), el('i'), el('i')), el('div', 's', el('i'), el('i'), el('i'), el('i')), box(0, 84), box(0, 0, 'c'), el('div', 'f', el('i'), el('i')), box(0, 0, 'c'));
         tree.append(page);
         // The way back stays open, and a tap on it isn't one on the list below.
         for (const n of ['click', 'touchstart', 'touchmove', 'touchend', 'pointerdown', 'pointerup', 'mousedown', 'mouseup']) host.addEventListener(n, e => { e.stopPropagation(); if (e.cancelable && n !== 'touchstart') e.preventDefault(); }, { passive: false });
         root.append(host);
         const old = again ? film() : null, was = !!old && !old.paused, from = location.href, since = performance.now();
         if (was) old.pause();
-        let there = 0;
-        const c = cover = { host, page, watch: setInterval(() => {
+        const heading = () => document.querySelector('ytm-slim-video-metadata-section-renderer,ytm-slim-video-information-renderer,.slim-video-information-title')?.textContent.replace(/\s+/g, ' ').trim() ?? '', before = again ? heading() : '';
+        let there = 0, shown = 0;
+        const c = cover = { host, page, v, rest, watch: setInterval(() => {
             if (cover !== c) return clearInterval(c.watch);
             const now = performance.now(), moved = location.href !== from, v = film();
-            if (moved && document.querySelector('ytm-watch') && idOf(location.href) === id) there ||= now;
-            if (there && (v && !v.paused && v.readyState > 2 && now - since > 240 || now - there > 900) || now - since > 9000) uncover();
+            const h = moved && idOf(location.href) === id && document.querySelector('ytm-watch') ? heading() : '';
+            const plays = moved && v && !v.paused && v.readyState > 2 && (!again || v.currentTime < 30 || now - since > 1500);
+            if (h && (title ? h.includes(title.slice(0, 40)) : h !== before) || h && now - since > 3000) there ||= now;
+            if (!h && plays && now - since > 900) there ||= now;
+            // First the film, as soon as it moves; then, once, all the rest.
+            if (!shown && now - since > 220 && (plays || there && now - there > 1500)) { shown = now; c.v.classList.add('away'); native.postMessage({ t: 'opened', what: 'film', ms: Math.round(now - since) }).catch(() => {}); }
+            if (there && !c.told && now - there > 60) { c.told = true; c.rest.classList.add('away'); native.postMessage({ t: 'opened', what: 'page', ms: Math.round(now - since) }).catch(() => {}); }
+            if (shown && c.told || now - since > 9000) uncover();
             else if (moved && !on()) uncover();
             else if (!moved && now - since > 8000) { if (was) old.play().catch(() => {}); uncover(); }
         }, 60) };
@@ -411,12 +432,15 @@
     // that can't be seen to have worked, the row is given back.
     let tags = null, failed = 0;
     const loose = () => { if (!tags) return; const { strip, row, next } = tags; tags = null; for (const a of ['data-tsugi-tags', 'data-tsugi-off']) strip.removeAttribute(a); for (const n of ['left', 'top', 'width']) strip.style.removeProperty(n); row.removeAttribute('data-tsugi-tagrow'); next?.style.removeProperty('margin-top'); };
+    // Beside another page there is no room for YouTube's name: the subjects begin there.
+    let paned = false;
+    globalThis.tsugiPaned = on => { if (paned === on) return; paned = on; document.documentElement.toggleAttribute('data-tsugi-paned', on); subjects(); };
     const subjects = () => {
         const head = document.querySelector('#header-bar,.ytTopBarViewModelHost'), logo = head?.querySelector('ytm-home-logo,[class*="omeLogo"],[id*="logo"]'), find = head && [...head.querySelectorAll('button')].filter(b => b.offsetWidth && !logo?.contains(b))[0];
         const list = location.pathname === '/' ? [...document.querySelectorAll('.page-container .chip-bar-contents,ytm-browse .chip-bar-contents')].find(e => e.children.length > 1 && (tags?.strip.contains(e) || e.getBoundingClientRect().height)) : null;
         if (tags && (!list || !tags.strip.isConnected || !tags.strip.contains(list))) loose();
         if (!list || failed > 2 || !head || !logo?.offsetWidth) { if (tags) tags.strip.toggleAttribute('data-tsugi-off', !logo?.offsetWidth); return; }
-        const h = head.getBoundingClientRect(), a = logo.getBoundingClientRect(), b = find?.getBoundingClientRect(), from = a.right + 2, to = (b ? b.left : h.right) - 2;
+        const h = head.getBoundingClientRect(), a = logo.getBoundingClientRect(), b = find?.getBoundingClientRect(), from = paned ? h.left + 12 : a.right + 2, to = (b ? b.left : h.right) - 2;
         if (to - from < 90 || h.height < 30 || h.height > 70) return loose();
         const fresh = !tags;
         if (fresh) {

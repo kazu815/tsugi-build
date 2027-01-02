@@ -18,7 +18,6 @@ final class Bed {
     private(set) var beside = Beside()
     /// The turn the cards were laid out for.
     private(set) var turn = 0.0
-    private(set) var holding = Holding()
     /// No face to be seen for a while, right after the start.
     private(set) var lost = false
     var keys = false { didSet { if keys { fade() } } }
@@ -40,8 +39,6 @@ final class Bed {
     @ObservationIgnored private var roomy = false
     @ObservationIgnored private var written: Pose?
     @ObservationIgnored private var laid = false
-    @ObservationIgnored private var tongue = Date.distantPast
-    @ObservationIgnored private var dozing = false
     @ObservationIgnored private var looked = Date.distantPast
     @ObservationIgnored private var shape: (aspect: Double, bounds: CGSize)?
     @ObservationIgnored private var within = CGSize.zero
@@ -51,7 +48,8 @@ final class Bed {
 
     private init() {
         eyes.seen = { [weak self] in self?.saw($0) }
-        eyes.calm = { [weak self] in self?.calm() ?? false }
+        eyes.calm = { [weak self] in self?.steady.still ?? 0 > 10 }
+        eyes.wakes = { [weak self] in self?.steady.wakes($0) ?? true }
         eyes.stopped = { [weak self] words in if let words { self?.stop(); Browser.shared.say(Notice(kind: .word, words: words)) } }
     }
 
@@ -91,7 +89,6 @@ final class Bed {
         link = nil
         flat()
         leave()
-        holding = Holding()
     }
 
     /// Tsugi is put away or comes back.
@@ -178,28 +175,6 @@ final class Bed {
         if lost { lost = false }
         if l.first { steady.set(l.pose) } else { steady.push(l.pose, l.dt) }
         if link?.isPaused == true { wake() }
-        dozing = l.shut
-        if l.tongue { tongue = .now }
-        let tab = stage ?? Browser.shared.tab
-        guard Wish.on(Wish.tongue, true), tab?.playing != nil, let tab else { return }
-        var h = holding
-        let did = h.see(tongue: l.tongue, shut: l.shut, next: !near.isEmpty && stage != nil, l.dt)
-        if h != holding { holding = h }
-        switch did {
-        case .back: Task { await tab.video("skip(-10)") }
-        case .next: if let n = near.first { play(n) }
-        case nil: break
-        }
-    }
-
-    /// Whether it is enough to look now and then. Not while anything moves, for a tongue, while the
-    /// eyes are shut and shortly before the end, because then something may be wanted.
-    private func calm() -> Bool {
-        guard steady.still > 10, Date.now.timeIntervalSince(tongue) > 3 else { return false }
-        if Wish.on(Wish.tongue, true), let p = (stage ?? Browser.shared.tab)?.reel, p.playing {
-            return !dozing && !(p.length > 60 && p.length - p.time < 20)
-        }
-        return true
     }
 
     // MARK: The picture
@@ -231,7 +206,7 @@ final class Bed {
         written = p
         let e = p.eye / Lens.points, turn = Lie.turn(p, lean: lean) * 180 / .pi
         func n(_ d: Double) -> String { String(Int(d.rounded())) }
-        Diary.shared.note(.lie, nil, "目 \(n(e.x)), \(n(e.y)), \(n(e.z))mm、頭 \(n(p.roll))度、回した角度 \(n(turn))度、画面の向き \(root?.window?.windowScene?.effectiveGeometry.interfaceOrientation.rawValue ?? 0)")
+        Diary.shared.note(.lie, nil, "追いつくまで \(String(format: "%.2f", steady.took))秒、目 \(n(e.x)), \(n(e.y)), \(n(e.z))mm、頭 \(n(p.roll))度、回した角度 \(n(turn))度、画面の向き \(root?.window?.windowScene?.effectiveGeometry.interfaceOrientation.rawValue ?? 0)")
     }
 
     /// Lays the cards into the room beside the film, if there is enough of it.

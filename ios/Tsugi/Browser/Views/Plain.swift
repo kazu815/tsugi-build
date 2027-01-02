@@ -165,7 +165,7 @@ private struct PlainBar: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .overlay(alignment: .bottom) { if !Phone.on, !start { line.frame(height: 1) } }
         .overlay(alignment: Phone.on ? .top : .bottom) {
-            if let t = browser.tab, t.loading {
+            if let t = browser.tab, t.coming {
                 GeometryReader { s in Rectangle().fill(Theme.text).frame(width: s.size.width * max(0.04, t.progress), height: 2) }.frame(height: 2).animation(.easeOut(duration: 0.3), value: t.progress).allowsHitTesting(false)
             }
         }

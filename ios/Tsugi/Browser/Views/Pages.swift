@@ -181,7 +181,6 @@ struct Settings: View {
     @AppStorage(Wish.memo) private var memo = true
     @AppStorage(Wish.rushing) private var rush = 2.0
     @AppStorage(Wish.near) private var near = true
-    @AppStorage(Wish.tongue) private var tongue = true
     @AppStorage("browser.dark") private var dark = false
     @State private var clearing = false
     @State private var cleared = false
@@ -241,8 +240,6 @@ struct Settings: View {
             section("寝ながらモード") {
                 Toggle("動画だけを合わせ、空いた所に関連動画を出す", isOn: $near).onChange(of: near) { Bed.shared.stop() }
                 Text(near ? "オフにすると、ページも検索もボタンも、ブラウザの画面全体が寝た向きに合います。" : "ブラウザの画面全体が寝た向きに合います。").font(.footnote).foregroundStyle(Theme.quiet)
-                Toggle("ベロを1秒出して操作する", isOn: $tongue)
-                Text("目を開けて出すと10秒戻り、目を閉じて出すと関連動画の一番上を再生します。引っ込めれば取り消せます。").font(.footnote).foregroundStyle(Theme.quiet)
                 Stepper("傾きの強さ \(Bed.shared.strength)", value: Binding { Bed.shared.strength } set: { Bed.shared.strength = $0 }, in: 0...10)
                 Text("顔はこの\(Phone.word)の中だけで読みます。カメラの映像は、保存も送信もしません。").font(.footnote).foregroundStyle(Theme.quiet)
             }

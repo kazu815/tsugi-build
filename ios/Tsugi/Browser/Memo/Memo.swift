@@ -157,9 +157,11 @@ extension UIImage {
     }
 }
 
-/// From the right border inwards, in its lower part: the corner itself is the iPad's own, and higher
+/// From the right border inwards, in the lowest quarter: the corner itself is the iPad's own, and higher
 /// up the same movement goes forward a page.
 final class EdgePull: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
+    /// What the memo leaves free below.
+    static var end: Double { Phone.on ? Browser.shared.bare ? 92 : 104 : 64 }
     init() {
         super.init(target: nil, action: nil)
         maximumNumberOfTouches = 1
@@ -170,7 +172,9 @@ final class EdgePull: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
     func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         guard Wish.on(Wish.memo, true), !Memo.shared.open, let w = view, (w as? UIWindow)?.rootViewController?.presentedViewController == nil, Bed.shared.stage == nil else { return false }
         let p = touch.location(in: w)
-        return p.x > w.bounds.width - 28 && p.y > w.bounds.height * 0.55 && p.y < w.bounds.height - (Phone.on ? Browser.shared.bare ? 172 : 104 : 64)
+        // The lowest quarter; all above it goes forward a page, also where there is none to go to. On an iPhone
+        // whose rows are put away the very end brings those back.
+        return p.x > w.bounds.width - 28 && p.y > w.bounds.height * 0.75 && p.y < w.bounds.height - Self.end
     }
     func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool { let v = velocity(in: nil); return v.x < 0 && -v.x > abs(v.y) * 1.2 }
     /// Everything else that moves waits for it; it knows after a few points whether it is meant.

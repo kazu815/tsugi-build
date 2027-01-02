@@ -140,6 +140,17 @@ final class Browser {
     @ObservationIgnored var spots: [UUID: CGRect] = [:]
     @ObservationIgnored var rail = CGRect.zero
     @ObservationIgnored var row = CGRect.zero
+    /// The same for folders, the names over pages side by side and the cards of the overview.
+    @ObservationIgnored var folds: [UUID: (at: CGRect, node: Shelf.Node)] = [:]
+    @ObservationIgnored var heads: [UUID: CGRect] = [:]
+    @ObservationIgnored var cards: [UUID: CGRect] = [:]
+    /// Who said so last: a tab may stand in two places for the moment in which one of them goes.
+    @ObservationIgnored var tellers: [UUID: UUID] = [:]
+    /// The lists themselves, as far as they can be seen.
+    enum Reel { case rail, strip, pocket }
+    @ObservationIgnored var reels: [Reel: CGRect] = [:]
+    /// Shuts the window in which a folder shows what is in it.
+    @ObservationIgnored var shutPocket: (() -> Void)?
     /// Where tabs stand beside each other in an iPhone's bar, and in the plain look everywhere; and whether there are more than fit.
     @ObservationIgnored var strand = CGRect.zero
     @ObservationIgnored var flowing = false
@@ -644,6 +655,13 @@ final class Browser {
         let home = n.folder.map(\.parent) ?? n.tabs.first.flatMap { shelf.place[$0] }
         if case .folder(let f)? = carried { guard shelf.put(folder: f, in: home) else { return } } else { shelf.put(loaded, in: home) }
         sort(Order.moved(tabs.map(\.id), loaded, to: n.tabs))
+        keepSoon()
+    }
+
+    /// On the overview: a card takes the place of another one.
+    func place(_ id: UUID, at other: UUID) {
+        guard let a = tabs.firstIndex(where: { $0.id == id }), let b = tabs.firstIndex(where: { $0.id == other }), Order.may(a, b, pins: tabs.map(\.pinned)) else { return }
+        sort(Order.moved(tabs.map(\.id), [id], to: [other]))
         keepSoon()
     }
 

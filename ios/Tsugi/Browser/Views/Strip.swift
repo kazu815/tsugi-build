@@ -51,6 +51,7 @@ struct Strip: View {
                     }
                         .animation(.spring(duration: 0.35, bounce: 0.2), value: held.map(\.id) + (fronts + nodes).flatMap { [$0.id] + $0.tabs })
                 }
+                .modifier(Reel(.strip))
                 .scrollIndicators(.hidden)
                 .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
                 .onChange(of: browser.current, initial: true) { withAnimation(.spring(duration: 0.3)) { way.scrollTo(browser.current.flatMap { browser.shelf.way(browser.shelf.place[$0]).first?.id } ?? browser.current, anchor: .center) } }

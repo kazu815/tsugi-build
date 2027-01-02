@@ -142,10 +142,44 @@
         made = performance.now(); making = true;
         try { (t.target.isConnected && typeof t.target.click === 'function' ? t.target : t.a).click(); } finally { making = false; }
     };
+    // The same for everything else that can be pressed: thumbs, saving, subscribing, a row of a menu. WebKit
+    // takes a tap for mere pointing when something on the page shows up or goes just then. It is pressed
+    // once, whatever comes late: a second press of a thumb would take the first one back.
+    const KEY = 'button,[role="button"],a[href],[role="tab"],[role="menuitem"],[role="option"],tp-yt-paper-item,yt-chip-cloud-chip-renderer,summary';
+    const named = e => `${e.localName} ${e.getAttribute('aria-label') ?? e.textContent.trim().slice(0, 60)}`;
+    let key = null;
+    addEventListener('touchstart', e => {
+        if (!e.isTrusted && !e.again) return;
+        key = null;
+        if (touch || e.touches.length !== 1 || inPlayer(e)) return;
+        const path = e.composedPath().filter(x => x instanceof Element), b = path.find(x => x.matches(KEY));
+        if (!b || path.some(x => x.matches('input,textarea,select,[contenteditable="true"]')) || b.matches('[disabled],[aria-disabled="true"]')) return;
+        const p = e.touches[0];
+        key = { b, on: path[0], x: p.clientX, y: p.clientY, at: performance.now(), name: named(b), from: location.href };
+    }, { capture: true, passive: true });
+    addEventListener('touchmove', e => { const p = e.touches[0]; if (key && p && Math.hypot(p.clientX - key.x, p.clientY - key.y) > 10) key = null; }, { capture: true, passive: true });
+    addEventListener('touchcancel', () => { key = null; }, true);
+    addEventListener('touchend', e => {
+        const k = key; if (!k || !e.isTrusted && !e.again) return;
+        if (performance.now() - k.at > 450) { key = null; return; }
+        later(() => {
+            if (key !== k) return;
+            key = null;
+            // Tsugi took it, or it has led on already.
+            if (e.defaultPrevented || location.href !== k.from) return;
+            let b = k.on.isConnected && typeof k.on.click === 'function' ? k.on : k.b.isConnected ? k.b : null;
+            // Made anew under the finger: the one that stands there now, if it says the same.
+            if (!b) { const now = document.elementFromPoint(k.x, k.y)?.closest(KEY); if (now && named(now) === k.name) b = now; }
+            if (!b) return;
+            made = performance.now(); making = true;
+            try { b.click(); } finally { making = false; }
+        }, 330);
+    }, { capture: true, passive: true });
     addEventListener('click', e => {
         if (!e.isTrusted && !e.again && !making) return;
+        if (e.isTrusted || e.again) key = null;
         // The real one, late after all.
-        if (e.isTrusted && performance.now() - made < 1600 && finger < made) { made = -1e9; e.preventDefault(); e.stopImmediatePropagation(); return; }
+        if ((e.isTrusted || e.again) && !making && performance.now() - made < 3000 && finger < made) { made = -1e9; e.preventDefault(); e.stopImmediatePropagation(); return; }
         touch = null;
         const a = linkOf(e), id = a && film(a.href);
         if (id && !e.metaKey && !e.ctrlKey && !onKey(e, a)) arrive(a.href, id);

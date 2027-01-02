@@ -74,33 +74,66 @@ struct Lie: Equatable {
     }
 }
 
-/// Follows a move at once and otherwise so slowly that nobody sees it tremble.
+/// Follows a move at once, all of it together: the turn and the slant begin and end at the same time.
+/// At rest the picture stands still altogether; only where it has come to lie visibly wrong does it
+/// go there, in about half a second.
 struct Steady {
-    private var raw: [Double]?, shown: [Double]?
+    private var raw: [Double]?, mean: [Double]?, shown: [Double]?
     private(set) var moving = false
-    private var calm = 0.0
+    private var calm = 0.0, mending = false
     /// For how long it has been still.
     private(set) var still = 0.0
+    /// For how long the move that goes on, or went last, took until it was nearly done. Numbers for the notes.
+    private(set) var took = 0.0
+    private var far = 0.0, begun = 0.0
+
+    /// Halfway to a new place takes the eyes' own trembling away and costs a fifteenth of a second.
+    private static let heed = 0.07, chase = 0.085
 
     mutating func push(_ p: Pose, _ dt: Double) {
         let v = [p.eye.x / p.eye.z, p.eye.y / p.eye.z, log(p.eye.z), p.line.x, p.line.y, p.line.z]
-        guard let raw else { self.raw = v; return }
-        let k = 1 - exp(-dt / 0.16)
+        guard let raw, let mean else { (self.raw, self.mean) = (v, v); return }
+        let k = 1 - exp(-dt / Self.heed), l = 1 - exp(-dt / 0.45)
         self.raw = zip(raw, v).map { $0 + k * ($1 - $0) }
+        self.mean = zip(mean, v).map { $0 + l * ($1 - $0) }
     }
 
     /// Taken as it is, for one look after a pause.
     mutating func set(_ p: Pose) { raw = nil; push(p, 0) }
 
+    /// How far apart two places are; at 1 anybody sees it.
+    private static func apart(_ a: [Double], _ b: [Double]) -> Double {
+        let d = zip(a, b).map { $0 - $1 }
+        return max(hypot(d[0], d[1]) / 0.05, abs(d[2]) / 0.1, (d[3] * d[3] + d[4] * d[4] + d[5] * d[5]).squareRoot() / 0.05)
+    }
+    /// Whether this look is the beginning of a move: then the next one must not wait.
+    func wakes(_ p: Pose) -> Bool {
+        guard let mean, !moving else { return false }
+        return Self.apart([p.eye.x / p.eye.z, p.eye.y / p.eye.z, log(p.eye.z), p.line.x, p.line.y, p.line.z], mean) > 1
+    }
+
     mutating func step(_ dt: Double) -> Pose? {
-        guard let raw else { return nil }
+        guard let raw, let mean else { return nil }
         if shown == nil { shown = [0, 0, raw[2], 1, 0, 0]; moving = true }
-        let d = zip(raw, shown!).map { $0 - $1 }
-        let e = max(hypot(d[0], d[1]) / 0.05, abs(d[2]) / 0.1, (d[3] * d[3] + d[4] * d[4] + d[5] * d[5]).squareRoot() / 0.05)
-        if e > 1 { moving = true; calm = 0 } else if e < 0.25 { calm += dt; if calm > 0.35 { moving = false } }
+        let e = Self.apart(raw, shown!)
+        if e > 1 {
+            if !moving { (far, begun) = (0, 0) }
+            (moving, calm, mending) = (true, 0, false)
+        } else if moving, e < 0.35 {
+            calm += dt
+            if calm > 0.3 { moving = false; self.mean = raw; mending = false }
+        }
+        if moving {
+            begun += dt
+            far = max(far, e)
+            if e > 0.1 * far { took = begun }
+        }
         still = moving ? 0 : still + dt
-        let k = 1 - exp(-dt / (moving ? 0.22 : 3))
-        var s = zip(shown!, d).map { $0 + k * $1 }
+        // At rest it is the longer look that counts, and only once it is off by more than a trembling.
+        let off = Self.apart(mean, shown!)
+        if !moving { if off > 0.45 { mending = true } else if off < 0.08 { mending = false } }
+        let k = moving ? 1 - exp(-dt / Self.chase) : mending ? 1 - exp(-dt / 0.16) : 0
+        var s = zip(shown!, moving ? raw : mean).map { $0 + k * ($1 - $0) }
         if (s[3] * s[3] + s[4] * s[4] + s[5] * s[5]).squareRoot() < 0.2 { s = raw }
         shown = s
         let z = exp(s[2]), l = (s[3] * s[3] + s[4] * s[4] + s[5] * s[5]).squareRoot()
@@ -165,33 +198,5 @@ struct Beside: Equatable {
             if x.max()! <= y.min()! || y.max()! <= x.min()! { return false }
         }
         return true
-    }
-}
-
-/// Something done with the face takes a second, and can be taken back until then.
-struct Holding: Equatable {
-    enum Act: Equatable { case back, next }
-    private(set) var act: Act?
-    private(set) var part = 0.0
-    private var rest = 0.0, lost = 0.0
-
-    /// True once for each time it is done. Held on, going back is done again each second.
-    mutating func see(tongue: Bool, shut: Bool, next: Bool, _ dt: Double) -> Act? {
-        if !tongue {
-            // One look that misses it doesn't undo it.
-            lost += dt
-            if lost > 0.2 { (act, part, rest) = (nil, 0, 0) }
-            return nil
-        }
-        lost = 0
-        if rest > 0 { return nil }
-        let now: Act = shut ? .next : .back
-        if now == .next, !next { (act, part) = (nil, 0); return nil }
-        if now != act { (act, part) = (now, 0) }
-        part += dt
-        guard part >= 1 else { return nil }
-        part = 0
-        if now == .next { rest = 1; act = nil }
-        return now
     }
 }

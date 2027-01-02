@@ -150,11 +150,11 @@ pub unsafe extern "C" fn tsugi_faces_close(faces: *mut Faces) {
 
 /// Looks for a face in a picture (four bytes a point: blue, green, red, one more), `fov` degrees
 /// wide along its longer side. True if it was read; then `out` holds eye x y z in millimetres,
-/// line x y z, how open the eyes are, the mouth's gap, light and red, and the face's size.
+/// line x y z and the face's size.
 ///
 /// # Safety
 /// `faces` comes from `tsugi_faces_open` and is used by one thread at a time; `bgra` holds
-/// `stride` × `height` bytes; `out` has room for eleven numbers.
+/// `stride` × `height` bytes; `out` has room for seven numbers.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tsugi_faces_look(faces: *mut Faces, bgra: *const u8, width: usize, height: usize, stride: usize, fov: f32, out: *mut f32) -> bool {
     let Some(faces) = (unsafe { faces.as_mut() }) else { return false };
@@ -163,7 +163,7 @@ pub unsafe extern "C" fn tsugi_faces_look(faces: *mut Faces, bgra: *const u8, wi
     }
     let picture = unsafe { std::slice::from_raw_parts(bgra, stride * height) };
     let Some(s) = faces.look(picture, width, height, stride, fov) else { return false };
-    let all = [s.eye[0], s.eye[1], s.eye[2], s.line[0], s.line[1], s.line[2], s.open, s.mouth.gap, s.mouth.light, s.mouth.red, s.size];
+    let all = [s.eye[0], s.eye[1], s.eye[2], s.line[0], s.line[1], s.line[2], s.size];
     unsafe { std::ptr::copy_nonoverlapping(all.as_ptr(), out, all.len()) };
     true
 }

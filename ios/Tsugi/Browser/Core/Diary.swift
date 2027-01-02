@@ -8,7 +8,7 @@ final class Diary {
     static let shared = Diary()
 
     enum Kind: String, Codable {
-        case sheet, busy, silent, renewed, ended, film, filmWent, filmStayed, pictures, picturesCame, line, page, away, lie, face, talk, slow, told, again, aside, sight, fresh, screen
+        case sheet, busy, silent, renewed, ended, film, filmWent, filmStayed, pictures, picturesCame, line, page, away, lie, face, talk, slow, told, again, aside, sight, fresh, screen, opened
     }
     struct Entry: Codable, Identifiable {
         var at: Date
@@ -39,6 +39,7 @@ final class Diary {
             case .aside: "ホームへ戻った時の小窓（試作）：" + (what ?? "")
             case .screen: "全画面：" + (what ?? "") + (n > 0 ? "（\(n)ミリ秒）" : "")
             case .fresh: "引いて一覧を新しくした：" + (what ?? "") + (n > 0 ? "、\(n)ミリ秒" : "")
+            case .opened: "動画を押してから\(what ?? "")まで：\(n)ミリ秒"
             case .again: "Tsugiがページを開き直した：" + (what ?? "")
             case .told: "「いま止まってる」が押された：" + (what ?? "")
             case .slow: "待たされた：" + (what ?? "")

@@ -87,7 +87,6 @@ struct BrowserView: View {
                 MemoEdge().frame(width: 0, height: 0)
                 if Memo.shared.open { MemoView(room: room(space.size, low, alone), flat: flat, lid: max(0, board - low)).opacity(Memo.shared.ducked ? 0 : 1).transition(.move(edge: .trailing)) }
                 Notices().padding(.bottom, Phone.on && !browser.bare && !alone ? sill : 0)
-                if Bed.shared.stage == nil { VStack { Spacer(); Gauge() }.padding(.bottom, 40).frame(maxWidth: .infinity) }
                 if let t = Bed.shared.stage { BedView(tab: t).id(t.id).transition(.opacity) }
                 if let said = browser.read {
                     Color.black.opacity(0.4).ignoresSafeArea().onTapGesture { browser.read = nil }.transition(.opacity)
@@ -171,8 +170,9 @@ struct BrowserView: View {
     /// Where the bar went: two short lines at the upper borders. A sweep from there brings it back,
     /// a tap does, too.
     private var marks: some View {
+        // On YouTube's pages the one at the left isn't to be seen. It is there all the same.
         HStack {
-            mark
+            mark.opacity(ShieldCore.site(browser.upper.first?.url) == "youtube.com" ? 0.011 : 1)
             Spacer()
             mark
         }

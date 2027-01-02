@@ -1,20 +1,15 @@
 import SwiftUI
 
-/// Something carried over a tab or a folder. Going on past the middle it takes that place; held
-/// still on a tab the two make a folder, and on a folder it goes in.
-struct Shuffle: DropDelegate {
-    let browser: Browser
-    let node: Shelf.Node
-    /// The row on top runs sideways, the lists go down.
-    var flat: Bool
-    var size: CGSize
-
-    func validateDrop(info: DropInfo) -> Bool { browser.loaded != nil }
-    func dropEntered(info: DropInfo) { browser.nesting(over: node, along(info)) }
-    func dropUpdated(info: DropInfo) -> DropProposal? { browser.nesting(over: node, along(info)); return DropProposal(operation: .move) }
-    func dropExited(info: DropInfo) { browser.nesting(off: node) }
-    func performDrop(info: DropInfo) -> Bool { browser.nested(node); return true }
-    private func along(_ i: DropInfo) -> Double { min(1, max(0, flat ? i.location.x / max(1, size.width) : i.location.y / max(1, size.height))) }
+/// A list tabs can be taken from and put into. It says where it stands.
+struct Reel: ViewModifier {
+    @Environment(Browser.self) private var browser
+    var which: Browser.Reel
+    init(_ which: Browser.Reel) { self.which = which }
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { browser.reels[which] = $0 }
+            .onDisappear { browser.reels[which] = nil }
+    }
 }
 
 /// The empty places around the tabs: what comes from a folder is outside of it there.
@@ -30,45 +25,36 @@ struct Outside: ViewModifier {
                         .shadow(color: Theme.aura(0.8), radius: 6).allowsHitTesting(false).transition(.opacity)
                 }
             }
-            .onDrop(of: [.text], delegate: Net(browser: browser))
-    }
-    private struct Net: DropDelegate {
-        let browser: Browser
-        func validateDrop(info: DropInfo) -> Bool { browser.mayOut }
-        func dropEntered(info: DropInfo) { Buzz.tick(); withAnimation(.easeOut(duration: 0.15)) { browser.outing = true } }
-        func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: .move) }
-        func dropExited(info: DropInfo) { withAnimation(.easeOut(duration: 0.15)) { browser.outing = false } }
-        func performDrop(info: DropInfo) -> Bool { browser.out(); return true }
     }
 }
 
-/// Lifted with a long press a tab can be dropped beside the page or among the others; held still
-/// it shows its menu.
+/// Held for a moment a tab goes along with the finger, beside the page or among the others; held still
+/// it shows its menu. What carries it hangs on the window (Uproot) and needs to know only where it stands.
 struct Handle: ViewModifier {
     @Environment(Browser.self) private var browser
     var tab: Tab
     var flat = false
     var close: () -> Void
     var frame: (CGRect) -> Void
+    @State private var me = UUID()
     func body(content: Content) -> some View {
         content
             .contentShape(.rect)
             .contextMenu { TabMenu(tab: tab, close: close) }
-            .onDrag { browser.carry(.tab(tab.id)); return NSItemProvider(object: tab.id.uuidString as NSString) }
-            .modifier(Nest(node: .tabs(tab.pinned ? [tab.id] : browser.together(tab.id)), flat: flat))
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame($0); browser.spots[tab.id] = $0 }
+            .opacity(browser.lifted == tab.id ? 0.45 : 1)
+            .modifier(Nest(id: tab.pinned ? tab.id : browser.together(tab.id).first ?? tab.id))
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame($0); browser.spots[tab.id] = $0; browser.tellers[tab.id] = me }
+            .onDisappear { if browser.tellers[tab.id] == me { browser.spots[tab.id] = nil; browser.tellers[tab.id] = nil } }
             .id(tab.id)
     }
 }
 
-/// Takes what is dropped, and shows beforehand that it would go in.
+/// Shows that what a finger carries would go in.
 private struct Nest: ViewModifier {
     @Environment(Browser.self) private var browser
-    var node: Shelf.Node
-    var flat: Bool
-    @State private var size = CGSize.zero
+    var id: UUID
     func body(content: Content) -> some View {
-        let here = browser.nest == node.id
+        let here = browser.nest == id
         content
             .overlay {
                 if here {
@@ -81,8 +67,6 @@ private struct Nest: ViewModifier {
                 }
             }
             .scaleEffect(here ? 1.04 : 1)
-            .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
-            .onDrop(of: [.text], delegate: Shuffle(browser: browser, node: node, flat: flat, size: size))
     }
 }
 
@@ -103,13 +87,17 @@ private struct Haul: ViewModifier {
     @Environment(Browser.self) private var browser
     var folder: Folder
     var node: Shelf.Node
-    var flat: Bool
+    @State private var me = UUID()
+    @State private var at = CGRect.zero
     func body(content: Content) -> some View {
         content
             .contentShape(.rect)
             .contextMenu { FolderMenu(folder: folder) }
-            .onDrag { browser.carry(.folder(folder.id)); return NSItemProvider(object: folder.id.uuidString as NSString) }
-            .modifier(Nest(node: node, flat: flat))
+            .opacity(browser.carried == .folder(folder.id) ? 0.45 : 1)
+            .modifier(Nest(id: folder.id))
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { at = $0; browser.folds[folder.id] = ($0, node); browser.tellers[folder.id] = me }
+            .onChange(of: node) { if browser.tellers[folder.id] == me { browser.folds[folder.id] = (at, node) } }
+            .onDisappear { if browser.tellers[folder.id] == me { browser.folds[folder.id] = nil; browser.tellers[folder.id] = nil } }
             .accessibilityIdentifier("folder")
     }
 }
@@ -172,7 +160,7 @@ struct FolderKey: View {
         .buttonStyle(.plain)
         .frame(height: flat ? 34 : nil)
         .modifier(Chip(on: on))
-        .modifier(Haul(folder: folder, node: node, flat: flat))
+        .modifier(Haul(folder: folder, node: node))
         .accessibilityLabel("フォルダ、\(folder.name)、\(node.tabs.count)個")
         .accessibilityAddTraits(on ? .isSelected : [])
         .popover(isPresented: $out, attachmentAnchor: .rect(.bounds), arrowEdge: flat ? .top : .leading) {
@@ -203,6 +191,8 @@ struct FolderKey: View {
             .frame(maxHeight: min(560, 120 + Double(Shelf.lines(nodes).reduce(0) { $0 + (($1.node.tabs.count > 1 && !$1.folded) ? $1.node.tabs.count : 1) }) * 48))
             .presentationBackground(Theme.skin == .liquid ? AnyShapeStyle(.regularMaterial) : AnyShapeStyle(Theme.panel))
             .presentationCompactAdaptation(.popover)
+            .modifier(Reel(.pocket))
+            .onAppear { browser.shutPocket = done }
             .onChange(of: browser.shelf.folder(folder) == nil) { done() }
             .onChange(of: browser.naming) { if browser.naming != nil { done() } }
         }
@@ -250,7 +240,7 @@ struct TabLines: View {
         }
         .buttonStyle(.plain)
         .background { if here { Color.clear.modifier(Chip(on: true)) } }
-        .modifier(Haul(folder: f, node: n, flat: false))
+        .modifier(Haul(folder: f, node: n))
         .accessibilityLabel("フォルダ、\(f.name)、\(n.tabs.count)個")
         .accessibilityValue(f.open ? "開いています" : "閉じています")
     }

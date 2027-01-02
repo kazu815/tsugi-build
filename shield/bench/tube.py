@@ -86,7 +86,7 @@ if part in ("", "1"):
     t.js(f"pullBy({r[0] + 20},{r[1] - 8},{r[2] / 2 - 20},-4);0", WORLD); spin(0.1); shot(t, "5-scrubbing")
     t.js(f"go('touchend',0,0);0", WORLD); spin(0.4); ok("赤い線を引くと移る", abs(t.js("v.currentTime/v.duration") - 0.5) < 0.2, t.js("[v.currentTime,v.duration]"))
     t.js("v.pause();v.currentTime=20;0"); spin(0.2); a = t.js("v.currentTime"); t.js("if(box().includes('on'))tap(300,200);0", WORLD); spin(0.4)
-    t.js("tap(40,200);tap(40,200);0", WORLD); spin(0.3); b = t.js("v.currentTime"); ok("左を2回押すと戻る", b < a or a == 0, [a, b]); t.js("v.play();0")
+    t.js("tap(40,200);tap(40,200);0", WORLD); spin(0.3); b = t.js("v.currentTime"); ok("左を2回押すと戻る", b < a or a == 0, [a, b]); t.js("v.play();0"); spin(0.3)
     ok("引いた時、ページの読み直しは起こらない", t.js("pullBy(300,150,0,200)", WORLD) is True); spin(0.1); shot(t, "6-pulling")
     t.js("go('touchend',300,350);0", WORLD); spin(1.5); shot(t, "7-small")
     ok("YouTubeの小窓を先に頼む", t.js("log.includes('key i')"))
@@ -98,7 +98,7 @@ if part in ("", "1"):
     ok("別の動画を押すと、前のはすぐ止まり、題名が替わる", t.js(f"[v.paused,{cover}?.shadowRoot.querySelector('h1').textContent,!!{cover}?.shadowRoot.querySelector('.p.now')]", WORLD) == [True, "海の夕方の映像", True], t.js(f"[v.paused,{cover}?.shadowRoot.querySelector('h1')?.textContent]", WORLD))
     spin(2.5); ok("新しい動画が流れ、覆いは消える", t.js(f"[!{cover},v.paused,location.search]", WORLD) == [True, False, "?v=bbbbbbbbbbb"], t.js(f"[!{cover},v.paused,location.search]", WORLD))
     # Two columns
-    spin(0.5); p0 = rect("#movie_player")
+    spin(2); p0 = rect("#movie_player")
     high = t.js("innerHeight")
     ok("再生画面では上の段が無く、動画は左上の端から、右の一覧も一番上から", p0[:2] == [0, 0] and rect("#secondary")[1] == 0 and t.js("getComputedStyle(document.querySelector('#masthead-container')).display") == "none", [p0, rect("#secondary")])
     ok("題名は動画のすぐ下に見える", 315 <= rect("#t")[1] < 345 and rect("#under")[1] >= p0[3] - 1, [rect("#t"), rect("#under")])
@@ -191,6 +191,46 @@ if part in ("", "5"):
     was = t.js("v.paused"); t.js("tap(60,200);0", WORLD); spin(0.4); ok("外を押すと閉じるだけで、動画は止まらない", "list" not in t.js("box()", WORLD) and t.js("v.paused") == was and t.js("getComputedStyle(document.querySelector('.ytp-settings-menu')).display") == "none", t.js("box()", WORLD))
     wheel(); push("画面のロック"); t.js("tap(300,110);0", WORLD); spin(0.3); ok("ロック中は触っても鍵が出るだけ", "unlock" in t.js("box()", WORLD) and " on" not in " " + t.js("box()", WORLD).replace("unlock", "") and t.js("v.paused") == was, t.js("box()", WORLD))
     lock = t.js("(r=>[r.left+r.width/2,r.top+r.height/2])(R().querySelector('.lock').getBoundingClientRect())", WORLD); t.js(f"tap({lock[0]},{lock[1]});0", WORLD); spin(0.3); ok("鍵を押すと外れる", "locked" not in t.js("box()", WORLD) and "on" in t.js("box()", WORLD), t.js("box()", WORLD))
+if part in ("", "7"):
+    # YouTube's own menu takes its time, goes by itself when one taps beside it, and may or may not say that it is open.
+    SLOW = """(()=>{const b=document.querySelector('.ytp-settings-button'),m=document.querySelector('.ytp-settings-menu');let on=false;globalThis.seen=0;globalThis.presses=0;const say=()=>{if(SAYS)b.setAttribute('aria-expanded',on)};say();
+        const turn=yes=>{if(on===yes)return;on=yes;say();if(yes)setTimeout(()=>{if(on){m.style.display='';gears(m)}},LATE);else setTimeout(()=>{if(!on)m.style.display='none'},250)};
+        b.onclick=()=>{presses++;turn(!on)};for(const n of ['touchend','pointerup','click'])addEventListener(n,e=>{if(SELF&&on&&!e.target.closest?.('.ytp-settings-button'))turn(false)},true);
+        setInterval(()=>{if(m.style.display!=='none'&&Number(getComputedStyle(m).opacity)>0)seen++},16);globalThis.theirs=()=>on||m.style.display!=='none'})();0"""
+    for says in ("true", "false"):
+        for late, own in (("0", "false"), ("500", "false"), ("500", "true"), ("1200", "false")):
+            t = start("off", "?gears=1"); choose(t, "a"); spin(3.2); t.js(SLOW.replace("SAYS", says).replace("LATE", late).replace("SELF", own)); spin(0.4)
+            what = f"(言う{says} 遅れ{late} 自分で閉じる{own})"
+            rows = lambda: t.js("[...R().querySelectorAll('.leaf:not(.gone) .row')].map(r=>r.querySelector('span').textContent)", WORLD)
+            gear = t.js("(r=>[r.left+r.width/2,r.top+r.height/2])([...R().querySelectorAll('.rt button')].find(b=>b.getAttribute('aria-label')==='設定').getBoundingClientRect())", WORLD)
+            for k in range(2):
+                t.js("if(!box().includes('on'))tap(300,250);0", WORLD); spin(0.25); t.js(f"tap({gear[0]},{gear[1]});0", WORLD); spin(0.5)
+                ok(f"すぐに新しいメニューが出る{what}", "画面のロック" in rows(), rows()); spin(2.4, lambda: "画質" in rows()); ok(f"中身もそろう{what}", "画質" in rows() and "その他" in rows(), rows())
+                t.js("tap(60,200);0", WORLD); spin(0.8); spin(3.6, lambda: t.js("theirs()") is False); ok(f"閉じたあと、元のメニューは残らない{what}", t.js("theirs()") is False and "list" not in t.js("box()", WORLD), (t.js("theirs()"), t.js("presses"), t.js("box()", WORLD)))
+            ok(f"元のメニューは一度も見えない{what}", t.js("seen") == 0, t.js("seen"))
+    # Left open by something else: it goes, unseen.
+    t.js("document.querySelector('.ytp-settings-button').click();0"); spin(4.5); ok("ほかの理由で開いても、見えないまま閉じる", t.js("theirs()") is False and t.js("seen") == 0, (t.js("theirs()"), t.js("seen")))
+if part in ("", "8"):
+    # A finger of which no click comes, or a late one; the button may be made anew under it.
+    t = start(); choose(t, "a"); spin(3.2)
+    t.js("globalThis.ups=0;globalThis.made=()=>{const m=document.querySelector('#menu ytd-menu-renderer'),h=m.innerHTML;globalThis.anew=()=>{m.innerHTML=h};m.addEventListener('click',e=>{if(e.target.closest('button')?.getAttribute('aria-label')==='高評価')ups++})};made();0")
+    up = lambda: t.js("(r=>[r.left+r.width/2,r.top+r.height/2])(document.querySelector('[aria-label=\"高評価\"]').getBoundingClientRect())")
+    real = lambda: t.js("(()=>{const e=new MouseEvent('click',{bubbles:true,cancelable:true,composed:true});e.bench=true;document.querySelector('[aria-label=\"高評価\"]').dispatchEvent(e)})();0", WORLD)
+    q = up(); tap = f"tap({q[0]},{q[1]});0"
+    t.js(tap, WORLD); spin(0.6); ok("押しても何も届かない時は、代わりに1回だけ押す", t.js("ups") == 1, t.js("ups"))
+    real(); spin(0.3); ok("遅れて届いた本物は数えない(取り消しにならない)", t.js("ups") == 1, t.js("ups")); spin(3.2)
+    t.js("ups=0;0"); t.js(tap, WORLD); spin(0.06); real(); spin(0.6); ok("すぐ届いた時は、本物の1回だけ", t.js("ups") == 1, t.js("ups"))
+    t.js("ups=0;0"); t.js(tap, WORLD); t.js("anew();0"); spin(0.6); ok("押した瞬間に作り直されても、1回届く", t.js("ups") == 1, t.js("ups"))
+    t.js("ups=0;0"); t.js(f"go('touchstart',{q[0]},{q[1]});go('touchmove',{q[0]},{q[1]-40});go('touchend',0,0);0", WORLD); spin(0.6); ok("動かした指では押さない", t.js("ups") == 0, t.js("ups"))
+    # What lies beside the film begins below the browser's bar, and comes with the first finger.
+    for lift in (0, 88):
+        t.js(f"tsugiLift({lift});0", WORLD); spin(1.2)
+        mid = lambda b: t.js(f"(r=>[r.left+r.width/2,r.top+r.height/2,r.top])({b}.getBoundingClientRect())", WORLD)
+        for what, b, me in (("コメント", door, "#comments"), ("概要", "document.querySelector('.tsugi-meta').shadowRoot.querySelector('button')", "#description"), ("題名から概要", "document.querySelector('#t')", "#description")):
+            t.js(f"{b}.scrollIntoView({{block:'center'}});0", WORLD); spin(0.2); p = mid(b); t.js(f"tap({p[0]},{p[1]});0", WORLD); spin(0.8); c, x = rect(me), mid(shut)
+            ok(f"{what}が指1回で出て、上も隠れない(バー{lift})", hits(me) == [True] * 3 and c[1] >= 56 and x[2] >= 0 and t.js(f"{shut}.getRootNode().elementFromPoint({x[0]},{x[1]})!==null", WORLD), [c, x, hits(me)])
+            if lift and what == "コメント": shot(t, "lifted")
+            t.js(f"tap({x[0]},{x[1]});0", WORLD); spin(0.7); ok(f"{what}の×も指1回で閉じる", t.js(f"getComputedStyle(document.querySelector('.tsugi-head')).display") == "none")
 if part in ("", "6"):
     # The menu below the lists, and how many films stand beside each other.
     t = Tab("off"); t.view.load_uri("http://www.youtube.com/top"); spin(8, lambda: not t.moving and not t.view.is_loading())
@@ -202,8 +242,9 @@ if part in ("", "6"):
     ok("下に4つのボタンが並び、今の場所が分かる", got and [g[0] for g in got] == ["ホーム", "ショート", "登録チャンネル", "マイページ"] and got[0][1] and all(g[2] >= 44 and 44 <= g[3] <= 60 for g in got), got)
     ok("左の列は消える", t.js("getComputedStyle(document.querySelector('ytd-mini-guide-renderer')).display") == "none")
     ok("3列で、ショートは5つか6つ", t.js("[document.documentElement.getAttribute('data-tsugi-cols'),innerWidth,document.documentElement.style.getPropertyValue('--tsugi-shorts')]", WORLD)[0] in ("2", "3"), t.js("[document.documentElement.getAttribute('data-tsugi-cols'),innerWidth]", WORLD))
-    t.js("scrollTo(0,300);0"); spin(0.6); ok("下へ読むと隠れる", t.js(f"{nav}.shadowRoot.querySelector('nav').className", WORLD) == "off")
-    t.js("scrollTo(0,240);0"); spin(0.6); ok("上へ戻すと出る", t.js(f"{nav}.shadowRoot.querySelector('nav').className", WORLD) == "")
+    low = lambda: t.js(f"(r=>[Math.round(r.top),Math.round(r.height),innerHeight])({nav}.shadowRoot.querySelector('nav').getBoundingClientRect())", WORLD); was = low()
+    t.js("scrollTo(0,300);0"); spin(0.6); ok("下へ読んでも隠れない", low() == was and was[0] + was[1] == was[2], (was, low()))
+    t.js("scrollTo(0,0);0"); spin(0.4)
     t.js(f"(()=>{{const e=new MouseEvent('click',{{bubbles:true,cancelable:true}});e.bench=true;{nav}.shadowRoot.querySelectorAll('button')[2].dispatchEvent(e)}})();0", WORLD); spin(1.5)
     ok("押すとYouTube自身の道で移る", t.js("log.join()") == "to /feed/subscriptions" and look()[2][1], [t.js("log.join()"), look()])
     t.js("short();0"); spin(1.6); ok("ショートの画面では出ない", look() is None, look())
@@ -267,7 +308,7 @@ if part in ("", "3"):
     m.js("v.pause();0"); spin(1); press(m, "short"); spin(0.4); m.js("history.back();0"); spin(0.8); ok("止めてあった時は、止まったまま出る", seen(m) == ["visible", True], seen(m))
     m.js("v.play();v.currentTime=20;0"); spin(0.8); m.js("loads=0;0"); press(m, "long"); spin(0.15)
     ok("別の動画を押すと、小窓はすぐ消えて止まる", seen(m) == ["hidden", True], seen(m)); spin(2.6)
-    now = lambda t: t.js("(()=>{const r=R(),w=s=>r.querySelector(s);const l=[...r.querySelectorAll('.lb>*')].map(x=>x.textContent);return [l[0],l[1],parseFloat(r.querySelectorAll('.line b')[2].style.width)]})()", WORLD)
+    now = lambda t: t.js("(()=>{const r=R(),w=s=>r.querySelector(s);const l=[...r.querySelectorAll('.lb>div>*')].map(x=>x.textContent);return [l[0],l[1],parseFloat(r.querySelectorAll('.line b')[2].style.width)]})()", WORLD)
     n = now(m); ok("再生バーは新しい動画のもの", n[1] == " / 1:00" and n[2] < 12 and m.js("loads") == 1, [n, m.js("loads")])
     m = small(5000); m.js("v.currentTime=20;loads=0;0"); press(m, "now"); spin(4.6); ok("5秒かかっても、ページを開き直さない", m.js("typeof loads==='number'&&location.pathname") == "/small", m.js("location.href")); spin(3)
     n = now(m); ok("ライブは、いまの所から始まる", m.js("[v.currentTime>44,v.playbackRate,loads]") == [True, 1, 1] and n[:2] == ["ライブ", ""] and n[2] > 90, [m.js("[v.currentTime,v.playbackRate,loads]"), n])

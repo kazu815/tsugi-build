@@ -81,7 +81,7 @@ struct Bar: View {
                 Color.clear.contentShape(.rect).onTapGesture {}.accessibilityHidden(true)
             } else { Ledge(secret: browser.secret).ignoresSafeArea(edges: .top) }
         }
-        .overlay(alignment: .bottom) { LoadingCrack(progress: tab?.progress ?? 0, active: tab?.loading == true).offset(y: 3) }
+        .overlay(alignment: .bottom) { LoadingCrack(progress: tab?.progress ?? 0, active: tab?.coming == true).offset(y: 3) }
     }
 
     private struct Still: ViewModifier {

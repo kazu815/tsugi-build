@@ -3,16 +3,18 @@ import CoreMotion
 import UIKit
 
 /// Where the person's eyes are, read with the front camera on this iPad. No picture is kept, shown
-/// or sent; only a few numbers and the tongue leave this file.
+/// or sent; only a few numbers leave this file.
 ///
 /// Read the way the trial page read them: the very wide camera, whole, and the face looked for four
 /// ways round (`shield/src/face.rs`). While everything lies still it only looks three times a second.
 @MainActor
 final class Eyes {
-    struct Look { var pose: Pose; var tongue: Bool; var shut: Bool; var dt: Double; var first: Bool }
+    struct Look { var pose: Pose; var dt: Double; var first: Bool }
     var seen: ((Look) -> Void)?
-    /// Whether nothing moves and nothing is wanted: then it looks less often.
+    /// Whether nothing moves: then it looks less often.
     var calm: (() -> Bool)?
+    /// Whether a look is the beginning of a move. The next ones follow at once.
+    var wakes: ((Pose) -> Bool)?
     /// The camera is not to be had, for example because two apps share the screen.
     var stopped: ((String?) -> Void)?
 
@@ -28,7 +30,7 @@ final class Eyes {
     private var camera: Camera?
     private var on = false
     private var last = Date.distantPast, met = Date.distantPast, told = Date.now, moved = Date.distantPast
-    private var looks = 0, hits = 0, cost = 0.0, open = 0.0, lost = false
+    private var looks = 0, hits = 0, cost = 0.0, lost = false
     private var ticking: Task<Void, Never>?
     private var up: CMAcceleration?
 
@@ -99,16 +101,12 @@ final class Eyes {
         guard let n = r.numbers, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first(where: { $0.activationState != .background && $0.activationState != .unattached }) else { return }
         hits += 1
         let at = Lens.place(scene.effectiveGeometry.interfaceOrientation, scene.screen.bounds.size), dt = Date.now.timeIntervalSince(last)
-        // How wide this person's eyes are when open differs: shut is less than half of that.
-        let wide = Double(n[6])
-        open = max(wide, open * 0.999)
-        // A tongue fills the open mouth: bright where it would be dark, and redder than the cheeks.
-        let tongue = n[7] > 0.12 && n[8] > 0.5 && n[9] > 0.035
         met = .now
         last = .now
         lost = false
-        seen?(Look(pose: Pose(eye: (SIMD3(Double(n[0]), Double(n[1]), Double(n[2])) + at) * Lens.points, line: SIMD3(Double(n[3]), Double(n[4]), Double(n[5]))),
-                   tongue: tongue, shut: wide < max(0.1, open * 0.45), dt: min(0.3, dt), first: dt > 1.5))
+        let pose = Pose(eye: (SIMD3(Double(n[0]), Double(n[1]), Double(n[2])) + at) * Lens.points, line: SIMD3(Double(n[3]), Double(n[4]), Double(n[5])))
+        if camera?.pace ?? 0 > 0, wakes?(pose) == true { camera?.pace = 0 }
+        seen?(Look(pose: pose, dt: min(0.3, dt), first: dt > 1.5))
     }
 
     #if targetEnvironment(simulator)
@@ -120,7 +118,7 @@ final class Eyes {
             var first = true
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(100))
-                self?.seen?(Look(pose: Pose(eye: SIMD3(n[0], n[1], n[2]), line: SIMD3(n[3], n[4], n[5])), tongue: UserDefaults.standard.bool(forKey: "tongue"), shut: false, dt: 0.1, first: first))
+                self?.seen?(Look(pose: Pose(eye: SIMD3(n[0], n[1], n[2]), line: SIMD3(n[3], n[4], n[5])), dt: 0.1, first: first))
                 first = false
             }
         }
@@ -131,7 +129,7 @@ final class Eyes {
 /// The very wide camera in front, and what reads its pictures. Both work beside the main thread;
 /// a picture that comes while one is being read is dropped.
 final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
-    /// Eleven numbers if a face was read, and how long it took.
+    /// Seven numbers if a face was read, and how long it took.
     struct Read { var numbers: [Float]?; var took: Double }
 
     static var device: AVCaptureDevice? {
@@ -241,7 +239,7 @@ final class Camera: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unc
         guard let p = CVPixelBufferGetBaseAddress(b) else { return }
         // Some connections hand it over as in a mirror: that would put the eyes on the wrong side.
         if connection.isVideoMirrored, connection.isVideoMirroringSupported { connection.automaticallyAdjustsVideoMirroring = false; connection.isVideoMirrored = false; return }
-        var n = [Float](repeating: 0, count: 11)
+        var n = [Float](repeating: 0, count: 7)
         let found = tsugi_faces_look(faces, p.assumingMemoryBound(to: UInt8.self), UInt(CVPixelBufferGetWidth(b)), UInt(CVPixelBufferGetHeight(b)), UInt(CVPixelBufferGetBytesPerRow(b)), fov, &n)
         next = now + pace
         told(Read(numbers: found ? n : nil, took: CACurrentMediaTime() - now))
