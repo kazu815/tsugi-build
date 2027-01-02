@@ -143,7 +143,45 @@ extension PlainBase {
     }
 }
 
+extension PlainBase {
+    /// While the line between two pages is pulled there is page everywhere, and what one reads doesn't move.
+    func pulling(_ phone: Bool) {
+        let app = start("drift", more: "stone", skin: phone ? "obsidian" : "plain", phone: phone), all = app.windows.firstMatch.frame
+        pull(app, tabs(app, phone ? "phonetab" : "plaintab")[1], phone ? point(app, all, 0.5, 0.2) : point(app, all, 0.92, 0.5)); XCTAssert(wait("panes", "2")); sleep(6)
+        for away in phone ? [CGVector(dx: 0, dy: -130), CGVector(dx: 0, dy: 130)] : [CGVector(dx: -230, dy: 0), CGVector(dx: 230, dy: 0)] {
+            let g = any(app, "grip").frame, n = lines.count; print("note grip", g)
+            point(app, g).press(forDuration: 0.1, thenDragTo: point(app, CGRect(x: g.midX + away.dx, y: g.midY + away.dy, width: 1, height: 1)), withVelocity: 140, thenHoldForDuration: 1); sleep(2)
+            func of(_ k: String) -> [Int] { lines.suffix(max(1, lines.count - n)).compactMap { l in l.lastIndex(of: k).flatMap { Int(l[$0 + 1]) } } }
+            print("note pull", away.dx, away.dy, "cover", of("cover").min() ?? -999, "reach", of("reach").max() ?? 0, "high", Set(of("high")).sorted())
+            XCTAssertGreaterThanOrEqual(of("cover").min() ?? -999, -1, "nothing empty"); XCTAssertEqual(of("reach").last, 0)
+            if phone, away.dy < 0 { XCTAssertGreaterThan(of("reach").max() ?? 0, 50, "more of it is ready") }
+        }
+        shot("pulled")
+    }
+    /// The full screen stays in its pane, asked for in either way.
+    func fullInside(_ phone: Bool) {
+        let app = start("box", more: "stone", skin: phone ? "obsidian" : "plain", phone: phone), all = app.windows.firstMatch.frame, name = phone ? "phonetab" : "plaintab"
+        pull(app, tabs(app, name)[1], phone ? point(app, all, 0.5, 0.8) : point(app, all, 0.92, 0.5)); if phone, !wait("panes", "2") { pull(app, tabs(app, name)[1], point(app, all, 0.5, 0.2)) }; XCTAssert(wait("panes", "2")); sleep(4)
+        for name in ["箱を全画面", "動画を全画面"] {
+            let b = app.webViews.buttons[name].firstMatch; XCTAssert(b.waitForExistence(timeout: 10)); b.tap(); sleep(3); shot("full-" + (name.hasPrefix("箱") ? "box" : "film"))
+            print("note full fill", now("fill"), now("fill", 2), now("fill", 3), "paned", now("fill", 4), "frames", now("fill", 5), "inner", now("fill", 6), "panes", now("panes"), app.webViews.firstMatch.frame)
+            XCTAssert(wait("inner", "1", 6), name); if phone { XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "panehead").count, 2, "both panes are there") }
+            let out = app.webViews.buttons[name.hasPrefix("箱") ? name : "全画面を終わる"].firstMatch
+            if out.exists { out.tap() } else { XCTFail("no way out"); return }
+            XCTAssert(wait("inner", "0", 6), "and back")
+        }
+    }
+    /// The page anew, with one tap in the field.
+    func again(_ phone: Bool) {
+        let app = start("head", phone: phone), k = any(app, "plainagain"); XCTAssert(k.waitForExistence(timeout: 8)); sleep(2); shot("again")
+        let f = k.frame, p = any(app, "place").frame; XCTAssert(p.insetBy(dx: -1, dy: -2).contains(f), "in the field \(f) \(p)"); k.tap(); sleep(3); XCTAssertEqual(now("sheet"), "-", "no typing"); XCTAssertEqual(now("at"), "/head")
+    }
+}
+
 final class PlainTests: PlainBase {
+    func testPull() { pulling(false) }
+    func testFull() { fullInside(false) }
+    func testAgain() { again(false) }
     func test1Rows() { rows(false) }
     func test2Taps() { taps(false, split: false) }
     func test3Split() { Self.chosen = "four"; defer { Self.chosen = nil }; split(false) }
@@ -161,33 +199,19 @@ final class PlainPhoneTests: PlainBase {
     func testLumen() { old("lumen") }
     func testComb() { old("comb") }
     func test8Tempo() { tempo(true) }
-    /// While the line between two pages is pulled there is page everywhere, and what one reads doesn't move.
-    func testPull() {
-        let app = start("drift", more: "stone", skin: "obsidian", phone: true), all = app.windows.firstMatch.frame
-        pull(app, tabs(app, "phonetab")[1], point(app, all, 0.5, 0.2)); XCTAssert(wait("panes", "2")); sleep(6)
-        let g = any(app, "grip").frame, n = lines.count; print("note grip", g)
-        point(app, g).press(forDuration: 0.1, thenDragTo: point(app, CGRect(x: g.midX, y: g.midY - 130, width: 1, height: 1)), withVelocity: 120, thenHoldForDuration: 1); sleep(1)
-        point(app, any(app, "grip").frame).press(forDuration: 0.1, thenDragTo: point(app, CGRect(x: g.midX, y: g.midY + 130, width: 1, height: 1)), withVelocity: 120, thenHoldForDuration: 1); sleep(3)
-        func of(_ k: String) -> [Int] { lines.suffix(max(1, lines.count - n)).compactMap { l in l.lastIndex(of: k).flatMap { Int(l[$0 + 1]) } } }
-        print("note pull cover", of("cover").min() ?? -999, "reach", of("reach").max() ?? 0, "high", Set(of("high")).sorted())
-        XCTAssertGreaterThan(of("reach").max() ?? 0, 50, "more of it is ready"); XCTAssertGreaterThanOrEqual(of("cover").min() ?? -999, -1, "nothing empty"); XCTAssertEqual(of("reach").last, 0); shot("pulled")
-    }
-    /// The full screen stays in its pane, asked for in either way.
-    func testFull() {
-        let app = start("box", more: "stone", skin: "obsidian", phone: true), all = app.windows.firstMatch.frame
-        pull(app, tabs(app, "phonetab")[1], point(app, all, 0.5, 0.9 - 0.1)); if !wait("panes", "2") { pull(app, tabs(app, "phonetab")[1], point(app, all, 0.5, 0.2)); XCTAssert(wait("panes", "2")) }; sleep(4)
-        for name in ["箱を全画面", "動画を全画面"] {
-            let b = app.webViews.buttons[name].firstMatch; XCTAssert(b.waitForExistence(timeout: 10)); b.tap(); sleep(3); shot("full-" + (name.hasPrefix("箱") ? "box" : "film"))
-            print("note full", lines.last { $0.contains("inner") }.flatMap { l in l.lastIndex(of: "inner").map { l[$0 + 1] } } ?? "", now("panes"), app.webViews.firstMatch.frame)
-            XCTAssert(wait("inner", "1", 6), name); XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "panehead").count, 2, "both panes are there")
-            if name.hasPrefix("箱") { app.webViews.buttons[name].firstMatch.tap() } else { app.webViews.buttons["全画面を終わる"].firstMatch.tap() }
-            XCTAssert(wait("inner", "0", 6), "and back")
+    func testPull() { pulling(true) }
+    func testFull() { fullInside(true) }
+    func testAgain() { again(true) }
+    /// With the bars away the page reaches the very end of the screen, and a row of its own stands there.
+    func testSole() {
+        for skin in ["obsidian", "plain"] {
+            let app = start("foot", more: "stone", skin: skin, phone: true); shot("sole-" + skin + "-with")
+            if skin == "plain" { any(app, "plainhide").tap() } else { any(app, "phonetabs").pinch(withScale: 4, velocity: 4) }
+            sleep(6); XCTAssertFalse(any(app, "menu").exists, skin); shot("sole-" + skin)
+            let row = app.webViews.staticTexts["ショート"].firstMatch.frame, all = app.windows.firstMatch.frame; print("note row", skin, row, all); XCTAssertGreaterThan(row.maxY, all.maxY - 62, "at the end"); XCTAssertLessThan(row.maxY, all.maxY - 30, "over the home line")
+            if skin == "plain" { any(app, "plainhide").tap() } else { let y = 0.93; app.coordinate(withNormalizedOffset: CGVector(dx: 0.003, dy: y)).press(forDuration: 0.02, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: y)), withVelocity: 700, thenHoldForDuration: 0.1) }
+            sleep(2); XCTAssert(any(app, "menu").exists, "back"); let now = app.webViews.staticTexts["ショート"].firstMatch.frame; print("note row back", now); XCTAssertLessThan(now.maxY, any(app, "menu").frame.minY, "above the bars again")
         }
-    }
-    /// The page anew, with one tap in the field.
-    func testAgain() {
-        let app = start("head", phone: true), k = any(app, "plainagain"); XCTAssert(k.waitForExistence(timeout: 8)); sleep(2); shot("again")
-        let f = k.frame, p = any(app, "place").frame; XCTAssert(p.insetBy(dx: -1, dy: -2).contains(f), "in the field"); k.tap(); sleep(3); XCTAssertEqual(now("sheet"), "-", "no typing"); XCTAssertEqual(now("at"), "/head")
     }
     /// A real one, only its numbers: it counts 30 times a second.
     func test9Real() { tempo(true, "https://orteil.dashnet.org/cookieclicker/") }

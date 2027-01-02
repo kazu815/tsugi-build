@@ -6,6 +6,8 @@ import WebKit
 final class PageView: WKWebView {
     private(set) var lift = 0.0
     private var foot = 0.0
+    /// The home line's place, when the page goes on behind it: a page with a row of its own below leaves room for it there.
+    private var sole = 0.0
     private var told = false
 
     /// Where a finger belongs to a film on the page, in parts of what is seen of the page. With
@@ -49,26 +51,28 @@ final class PageView: WKWebView {
         var i = super.safeAreaInsets
         if lift > 0 || Phone.on { i.top = 0 }
         // What covers the lower edge there is said by `foot` alone; a film held sideways has all of it.
-        if Phone.on { i.bottom = 0 }
+        if Phone.on { i.bottom = sole }
         return i
     }
 
     /// What is on screen stays where it is.
-    func lie(under new: Double, foot low: Double) {
-        guard new != lift || low != foot || (new > 0 && !told) else { return }
+    func lie(under new: Double, foot low: Double, sole deep: Double = 0) {
+        if deep != sole { sole = deep; told = false; safeAreaInsetsDidChange() }
+        guard new != lift || low != foot || ((new > 0 || Phone.on) && !told) else { return }
         // The bars only go or come over the page: nothing that can be seen moves, unless it is the page's very beginning.
         let s = scrollView, over = Browser.shared.turning && told && s.contentOffset.y > -lift + 1
         let y = over ? s.contentOffset.y : s.contentOffset.y - (new - lift), i = UIEdgeInsets(top: new, left: 0, bottom: low, right: 0)
         (lift, foot) = (new, low)
-        s.contentInsetAdjustmentBehavior = new > 0 || low > 0 ? .never : .always
+        s.contentInsetAdjustmentBehavior = new > 0 || low > 0 || sole > 0 ? .never : .always
         obscuredContentInsets = i
         // How high "the window" is for a page that asks: what can be seen of it, without the part
         // behind the bar. Otherwise what is as high as the window (a Short, a film) is cut off below.
         // A page that has no size yet is told once it has one.
         told = bounds.height > i.top + i.bottom + 40
         if told { setMinimumViewportInset(i, maximumViewportInset: i) }
-        s.contentInset = i
-        s.verticalScrollIndicatorInsets = i
+        // The end of the page can be pushed up over the home line.
+        s.contentInset = UIEdgeInsets(top: new, left: 0, bottom: max(low, sole), right: 0)
+        s.verticalScrollIndicatorInsets = s.contentInset
         s.contentOffset.y = max(y, -new)
     }
 

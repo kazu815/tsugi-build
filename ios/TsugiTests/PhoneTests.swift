@@ -37,7 +37,6 @@ final class PhoneTests: XCTestCase {
         let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.003, dy: 0.93))
         from.press(forDuration: 0.02, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.93)), withVelocity: 700, thenHoldForDuration: 0.1); sleep(2)
         XCTAssert(any(app, "menu").exists, "back by a sweep"); shot("back")
-        if !any(app, "menu").exists { any(app, "mark").tap(); sleep(2); XCTAssert(any(app, "menu").exists, "by its mark") }
         any(app, "menu").tap(); sleep(3); shot("menu")
         let p = any(app, "menupanel").frame
         print("panel", p); XCTAssert(p.minX >= 0 && p.maxX <= all.maxX && p.minY >= 0 && p.maxY <= all.maxY, "\(p)")
